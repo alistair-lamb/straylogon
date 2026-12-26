@@ -16,4 +16,7 @@ with tempfile.TemporaryDirectory() as tmp, sync_playwright() as p:
     check('first time on this machine' in text(page) and 'of it from the baseline' in text(page), 'with the older log as the baseline, it does')
     page.click('#baseline'); time.sleep(1); check('Add a baseline' in text(page, '#sub') and 'first time on this machine' not in text(page), 'and the baseline comes off again')
     page.close(); page = opened(b, errs); load(page, tmp + '/old.jsonl', 'old.jsonl'); page.set_input_files('#basefile', tmp + '/new.xml'); until(page, "() => /isn't older/.test(document.querySelector('#toast').innerText)"); check(True, 'a newer log is refused as the baseline')
+    # Safari's worker can't read anything from a page opened as a file. Chrome's can, so spoil it, and the page must do the reading itself
+    page.close(); page = new_page(b, errs); page.add_init_script("(() => { const B = Blob; window.Blob = function (parts, o) { return new B(o && o.type === 'text/javascript' ? ['Blob.prototype.arrayBuffer=function(){return Promise.reject(new DOMException(\"The I/O read operation failed.\",\"NotReadableError\"))};Blob.prototype.stream=function(){throw new DOMException(\"The I/O read operation failed.\",\"NotReadableError\")};Blob.prototype.slice=function(){return this};'].concat(parts) : parts, o); }; window.Blob.prototype = B.prototype; })()")
+    page.goto(URL + '#all=1'); ready(page); load(page, str(D / 'kerbrute.evtx'), 'kerbrute.evtx'); check('spraying' in text(page), 'where the worker can\'t read files, the page does it')
     b.close(); finish(errs)

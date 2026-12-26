@@ -52,7 +52,7 @@
   const engine = { w: null, here: null, starting: null, turn: Promise.resolve() };
   function startWorker() {
     const src = document.getElementById('straylogon-parser').textContent + '\nconst engineDo=' + engineDo.toString() + '\nconst session=StraylogonSession.create();' +
-      '\nself.onmessage=async function(e){var m=e.data;if(m==="ping"){self.postMessage({type:"pong"});return;}' +
+      '\nself.onmessage=async function(e){var m=e.data;if(m.ping){m.ping.arrayBuffer().then(function(){self.postMessage({type:"pong"})},function(){self.postMessage({type:"pong",blind:true})});return;}' +
       'try{var r=await engineDo(session,m.op,m.x,function(p,n,w){self.postMessage({type:"progress",p:p,n:n,w:w})});' +
       'var move=r&&r.log?Object.values(r.log).filter(function(x){return ArrayBuffer.isView(x)}).map(function(x){return x.buffer}):[];' +
       'self.postMessage({type:"done",r:r},Array.from(new Set(move)));}' +
@@ -62,8 +62,9 @@
       try { w = new Worker(URL.createObjectURL(new Blob([src], { type: 'text/javascript' }))); } catch (e) { res(null); return; }
       const no = setTimeout(() => { w.terminate(); res(null); }, 2000);
       w.onerror = (e) => { e.preventDefault(); clearTimeout(no); w.terminate(); res(null); };
-      w.onmessage = () => { clearTimeout(no); w.onerror = w.onmessage = null; res(w); };
-      w.postMessage('ping');
+      // Safari won't let a worker read anything from a page that was opened as a file, so have it try before relying on it
+      w.onmessage = (e) => { clearTimeout(no); w.onerror = w.onmessage = null; if (e.data.blind) { w.terminate(); res(null); } else res(w); };
+      w.postMessage({ ping: new Blob(['x']) });
     });
   }
   // One job at a time, in order. When the worker dies (out of memory, nearly always) what it held is gone, so say so.
@@ -81,7 +82,7 @@
         w.postMessage({ op, x });
       });
       // some browsers won't let a worker read a file the page was given: read it here instead
-      if (op === 'add' && !r.added.length && r.files.length === 0 && r.errors.some((e) => /could not be read|not readable|NotReadable/i.test(e.message))) { w.terminate(); engine.w = null; engine.here = StraylogonSession.create(); return engineDo(engine.here, op, x, prog); }
+      if (op === 'add' && !r.added.length && r.files.length === 0 && r.errors.some((e) => e.denied)) { w.terminate(); engine.w = null; engine.here = StraylogonSession.create(); return engineDo(engine.here, op, x, prog); }
       return r;
     };
     const p = engine.turn.then(job, job);

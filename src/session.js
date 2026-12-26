@@ -14,7 +14,7 @@
   function create() {
     let open = [], next = 1, trouble = [];
 
-    // opt: { names }. onProgress(fraction, records). -> [{ name, message }] for files that couldn't be read
+    // opt: { names }. onProgress(fraction, records). -> [{ name, message, denied }] for files that couldn't be read
     async function add(files, opt, onProgress) {
       files = Array.from(files);
       const total = files.reduce((s, f) => s + f.size, 0) || 1, errors = [];
@@ -22,7 +22,7 @@
       for (const file of files) {
         const r = await Readers.read(file, opt, onProgress && ((at, n) => onProgress((before + at) / total, records + n)));
         before += file.size; records += r.stats.records;
-        if (r.error) errors.push({ name: r.name, message: r.error });
+        if (r.error) errors.push({ name: r.name, message: r.error, denied: r.denied });
         if (r.part.n || r.part.priv.t.length || !r.error) open.push({ id: next++, name: r.name, size: r.size, format: r.format, stats: r.stats, part: r.part, zone: null });
       }
       trouble = errors;

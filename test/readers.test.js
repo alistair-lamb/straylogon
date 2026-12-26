@@ -158,3 +158,10 @@ test('broken lines are counted, not fatal', async () => {
   const x = await Readers.open([file(events.slice(0, 5).map(synth.toXML).join('\n') + '\n<Event><System><EventID>4769</Ev')]);
   assert.strictEqual(x.stats.records, 5); assert.strictEqual(x.stats.bad, 1);
 });
+
+test('a file the browser won\'t let it read is told apart from one that isn\'t a log', async () => {
+  const { Session } = await load(), no = () => Promise.reject(new DOMException('The I/O read operation failed.', 'NotReadableError'));
+  const locked = { name: 'locked.evtx', size: 9, slice() { return this; }, arrayBuffer: no, stream: no }, other = new Blob(['hello']); other.name = 'hello.txt';
+  const r = await Session.create().add([locked, other], {});
+  assert.deepStrictEqual(r.map((e) => [e.name, e.denied]), [['locked.evtx', true], ['hello.txt', false]]);
+});

@@ -5,8 +5,8 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>straylogon</title>
-<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'sha256-8glLv2FBs1lyLE/kVOtsSw8OQswQzHr5IfwVj864ZTk=' 'sha256-gobbXWqgScxuilRnCJQ7ed+02q77DM9Cr2dOwO5Mhr4=' 'sha256-arXtbatPV2xrP/bssEaTaHR0ORNuR5UyQnLc4L6RZLs=' 'sha256-qC4V968sjjb2osMO6HD6uHSGRimUrB+n9xyKU/xY1SQ=' 'sha256-o+zOn874dlwiK7cfqPINWVV4dLLEp5feh62BpAH0LlQ=' blob:; worker-src blob:; style-src 'unsafe-inline'; img-src data: blob:; connect-src 'none'; form-action 'none'; base-uri 'none'">
-<meta name="version" content="0.1.0-rc.7">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'sha256-8glLv2FBs1lyLE/kVOtsSw8OQswQzHr5IfwVj864ZTk=' 'sha256-gobbXWqgScxuilRnCJQ7ed+02q77DM9Cr2dOwO5Mhr4=' 'sha256-LsNpAH/tkRu6CtDAxX8raFLjmsjKd/vE+WfD8a9VNoM=' 'sha256-qC4V968sjjb2osMO6HD6uHSGRimUrB+n9xyKU/xY1SQ=' 'sha256-LdWJoq3uWAEoQ6g7C9zdEYVCgRcPErghwoXK4FZSrQ8=' blob:; worker-src blob:; style-src 'unsafe-inline'; img-src data: blob:; connect-src 'none'; form-action 'none'; base-uri 'none'">
+<meta name="version" content="0.1.0-rc.8">
 <meta name="description" content="Windows sign-in logs as an animated flow map. Drop in Security.evtx files and see who signed in to what, from where, with the odd ones first. Nothing leaves your browser.">
 <style>
 :root{color-scheme:light dark;
@@ -2914,11 +2914,12 @@ root.StraylogonWinevtx = { parseEvtxFileAsync };
   const FORMAT = { evtx: 'EVTX', 'evtx.gz': 'EVTX', xml: 'event XML', json: 'JSON', csv: 'CSV', text: 'Splunk text', zeek: 'Zeek' };
 
   // One file, read into what the collector keeps of it. onProgress(bytes read, records). A file that can't be read is
-  // reported and whatever came before the trouble is kept. -> { part, stats, error }
+  // reported and whatever came before the trouble is kept. -> { part, stats, error, denied: the browser
+  // wouldn't let it be read }
   async function read(file, opt, onProgress) {
     const c = (root.StraylogonCollect || require('./collect.js')).create();
     const stats = { records: 0, other: 0, bad: 0, expected: 0, got: 0, badChunks: 0, ap: 0, noTime: 0, cloud: 0 };
-    let last = 0, kind = null, error = null;
+    let last = 0, kind = null, error = null, denied = false;
     const tick = async (at) => { const now = Date.now(); if (onProgress && now - last > 120) { last = now; onProgress(at, stats.records); await new Promise((r) => setTimeout(r, 0)); } };
     const add = (e) => {
       if (e.cloud) { const t = F.time(e.t).t; if (!(t > 0)) { stats.noTime++; return; } c.add(e.id, t, e.logged == null ? e : { ...e, logged: F.time(e.logged).t }, 0, false); return; }
@@ -2934,8 +2935,8 @@ root.StraylogonWinevtx = { parseEvtxFileAsync };
       if (kind === 'evtx') await readEVTX(file, add, tick, stats);
       else if (kind === 'evtx.gz') await readEVTX(await new Response(file.stream().pipeThrough(new DecompressionStream('gzip'))).blob(), add, tick, stats);
       else await { xml: readXML, json: readJSON, csv: readCSV, text: readText, zeek: readZeek }[kind](textOf(file, tick), add, stats, { ...opt, file: file.name });
-    } catch (e) { error = e.message; }
-    return { name: file.name, size: file.size, format: stats.cloud ? 'Entra ' + FORMAT[kind] : FORMAT[kind] || '?', stats, error, part: c.part() };
+    } catch (e) { error = e.message; denied = e.name === 'NotReadableError'; }
+    return { name: file.name, size: file.size, format: stats.cloud ? 'Entra ' + FORMAT[kind] : FORMAT[kind] || '?', stats, error, denied, part: c.part() };
   }
 
   // Several files, merged. files: File or Blob objects with a name. opt: { names: {role: field}, zones: {name: zone} }.
@@ -2969,7 +2970,7 @@ root.StraylogonWinevtx = { parseEvtxFileAsync };
   function create() {
     let open = [], next = 1, trouble = [];
 
-    // opt: { names }. onProgress(fraction, records). -> [{ name, message }] for files that couldn't be read
+    // opt: { names }. onProgress(fraction, records). -> [{ name, message, denied }] for files that couldn't be read
     async function add(files, opt, onProgress) {
       files = Array.from(files);
       const total = files.reduce((s, f) => s + f.size, 0) || 1, errors = [];
@@ -2977,7 +2978,7 @@ root.StraylogonWinevtx = { parseEvtxFileAsync };
       for (const file of files) {
         const r = await Readers.read(file, opt, onProgress && ((at, n) => onProgress((before + at) / total, records + n)));
         before += file.size; records += r.stats.records;
-        if (r.error) errors.push({ name: r.name, message: r.error });
+        if (r.error) errors.push({ name: r.name, message: r.error, denied: r.denied });
         if (r.part.n || r.part.priv.t.length || !r.error) open.push({ id: next++, name: r.name, size: r.size, format: r.format, stats: r.stats, part: r.part, zone: null });
       }
       trouble = errors;
@@ -4476,7 +4477,7 @@ root.StraylogonWinevtx = { parseEvtxFileAsync };
   const engine = { w: null, here: null, starting: null, turn: Promise.resolve() };
   function startWorker() {
     const src = document.getElementById('straylogon-parser').textContent + '\nconst engineDo=' + engineDo.toString() + '\nconst session=StraylogonSession.create();' +
-      '\nself.onmessage=async function(e){var m=e.data;if(m==="ping"){self.postMessage({type:"pong"});return;}' +
+      '\nself.onmessage=async function(e){var m=e.data;if(m.ping){m.ping.arrayBuffer().then(function(){self.postMessage({type:"pong"})},function(){self.postMessage({type:"pong",blind:true})});return;}' +
       'try{var r=await engineDo(session,m.op,m.x,function(p,n,w){self.postMessage({type:"progress",p:p,n:n,w:w})});' +
       'var move=r&&r.log?Object.values(r.log).filter(function(x){return ArrayBuffer.isView(x)}).map(function(x){return x.buffer}):[];' +
       'self.postMessage({type:"done",r:r},Array.from(new Set(move)));}' +
@@ -4486,8 +4487,9 @@ root.StraylogonWinevtx = { parseEvtxFileAsync };
       try { w = new Worker(URL.createObjectURL(new Blob([src], { type: 'text/javascript' }))); } catch (e) { res(null); return; }
       const no = setTimeout(() => { w.terminate(); res(null); }, 2000);
       w.onerror = (e) => { e.preventDefault(); clearTimeout(no); w.terminate(); res(null); };
-      w.onmessage = () => { clearTimeout(no); w.onerror = w.onmessage = null; res(w); };
-      w.postMessage('ping');
+      // Safari won't let a worker read anything from a page that was opened as a file, so have it try before relying on it
+      w.onmessage = (e) => { clearTimeout(no); w.onerror = w.onmessage = null; if (e.data.blind) { w.terminate(); res(null); } else res(w); };
+      w.postMessage({ ping: new Blob(['x']) });
     });
   }
   // One job at a time, in order. When the worker dies (out of memory, nearly always) what it held is gone, so say so.
@@ -4505,7 +4507,7 @@ root.StraylogonWinevtx = { parseEvtxFileAsync };
         w.postMessage({ op, x });
       });
       // some browsers won't let a worker read a file the page was given: read it here instead
-      if (op === 'add' && !r.added.length && r.files.length === 0 && r.errors.some((e) => /could not be read|not readable|NotReadable/i.test(e.message))) { w.terminate(); engine.w = null; engine.here = StraylogonSession.create(); return engineDo(engine.here, op, x, prog); }
+      if (op === 'add' && !r.added.length && r.files.length === 0 && r.errors.some((e) => e.denied)) { w.terminate(); engine.w = null; engine.here = StraylogonSession.create(); return engineDo(engine.here, op, x, prog); }
       return r;
     };
     const p = engine.turn.then(job, job);

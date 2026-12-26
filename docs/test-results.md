@@ -81,6 +81,14 @@ node tools/lanl.mjs test auth.txt.gz redteam.txt.gz
 
 It reads the week that ends on the red team's busiest day and prints how the red team's sign-ins scored beside everybody else's, which rules did it, and how far down the list the first one is. Counts only, no names. So far it has only been run on made-up rows in the same format: 81 million of them took three and a half minutes and 5.2 GB of memory on 2 cores.
 
+## Browsers
+
+All ten browser scripts pass in Chrome, in Firefox 136, and in WebKitGTK 2.52, which is Safari's engine on Linux. **Safari itself hasn't been tried.** It's the same engine with different file, window and download handling.
+
+Up to 0.1.0-rc.7 the page didn't work in WebKit when it was opened from disk: a background worker there can't read any file the page hands it, not even the demo. Now the page finds that out when it starts and reads the logs itself. That costs smoothness, not results: a 250 MB log (138,000 sign-ins) opened in 13 seconds with one freeze of just under a second. In Firefox the worker does it, in 23 seconds.
+
+Not covered outside Chrome: a list of every request the page makes. The policy that blocks them was tested in all three.
+
 ## Size
 
 Chrome on Linux, 2 cores, 8 GB of memory, synthetic logs from `tools/make_evtx.mjs`:

@@ -306,11 +306,12 @@
   const FORMAT = { evtx: 'EVTX', 'evtx.gz': 'EVTX', xml: 'event XML', json: 'JSON', csv: 'CSV', text: 'Splunk text', zeek: 'Zeek' };
 
   // One file, read into what the collector keeps of it. onProgress(bytes read, records). A file that can't be read is
-  // reported and whatever came before the trouble is kept. -> { part, stats, error }
+  // reported and whatever came before the trouble is kept. -> { part, stats, error, denied: the browser
+  // wouldn't let it be read }
   async function read(file, opt, onProgress) {
     const c = (root.StraylogonCollect || require('./collect.js')).create();
     const stats = { records: 0, other: 0, bad: 0, expected: 0, got: 0, badChunks: 0, ap: 0, noTime: 0, cloud: 0 };
-    let last = 0, kind = null, error = null;
+    let last = 0, kind = null, error = null, denied = false;
     const tick = async (at) => { const now = Date.now(); if (onProgress && now - last > 120) { last = now; onProgress(at, stats.records); await new Promise((r) => setTimeout(r, 0)); } };
     const add = (e) => {
       if (e.cloud) { const t = F.time(e.t).t; if (!(t > 0)) { stats.noTime++; return; } c.add(e.id, t, e.logged == null ? e : { ...e, logged: F.time(e.logged).t }, 0, false); return; }
@@ -326,8 +327,8 @@
       if (kind === 'evtx') await readEVTX(file, add, tick, stats);
       else if (kind === 'evtx.gz') await readEVTX(await new Response(file.stream().pipeThrough(new DecompressionStream('gzip'))).blob(), add, tick, stats);
       else await { xml: readXML, json: readJSON, csv: readCSV, text: readText, zeek: readZeek }[kind](textOf(file, tick), add, stats, { ...opt, file: file.name });
-    } catch (e) { error = e.message; }
-    return { name: file.name, size: file.size, format: stats.cloud ? 'Entra ' + FORMAT[kind] : FORMAT[kind] || '?', stats, error, part: c.part() };
+    } catch (e) { error = e.message; denied = e.name === 'NotReadableError'; }
+    return { name: file.name, size: file.size, format: stats.cloud ? 'Entra ' + FORMAT[kind] : FORMAT[kind] || '?', stats, error, denied, part: c.part() };
   }
 
   // Several files, merged. files: File or Blob objects with a name. opt: { names: {role: field}, zones: {name: zone} }.
