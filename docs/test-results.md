@@ -2,7 +2,7 @@
 
 [← README](../README.md)
 
-**In short:** the reading is well checked. The rules fire on the attacks they were written for. How often they fire on a real company's ordinary traffic is not known, and nothing here says otherwise.
+**In short:** the reading is well checked. The rules fire on the attacks they were written for. On the one real network they were tried and tuned on, they give about eight leads a day for 14,000 machines. How that carries over to another company is not known.
 
 ## Reading EVTX
 
@@ -36,7 +36,7 @@ The last two rules are new in rc.7. On the 12,353 paths below they changed 36, a
 
 `test/merge.test.js` loads one controller's log with a second copy of itself, six ways: identical, in whole seconds, rounded, with a short machine name, with no record numbers, and with no record numbers or ports. Every time the sign-ins, paths, tags and scores are those of one copy. Files added one at a time in any order give what opening them together gives, and a saved file opened again gives what was saved. These are synthetic logs and one public one. Real exports from Splunk and Sentinel haven't been tried.
 
-Zeek beside Windows was tried on a made-up company: one controller as EVTX, and Zeek logs of both. All 16,612 requests that were in both counted once, and the total was what one log from each controller gives. No real Zeek log has been tried.
+Zeek beside Windows was tried on a made-up company: one controller as EVTX, and Zeek logs of both. All 16,612 requests that were in both counted once, and the total was what one log from each controller gives. PicoDomain's Zeek logs have been read since, on their own.
 
 Adding all this changed no score: 12,353 paths, from three made-up companies and the public EVTX samples that hold sign-ins, have the same score and tags as in 0.1.0-rc.2.
 
@@ -69,7 +69,7 @@ A 445 MB portal export (100,000 sign-ins on one line, the most it gives) opens i
 
 ## Workstation or server
 
-The map's guess was right for every one of about 235 machines in two made-up companies. Real networks are messier, so expect it to be wrong more often there. No score uses it.
+The map's guess was right for every one of about 235 machines in two made-up companies. Real networks are messier, so expect it to be wrong more often there. No score uses it. The rules about people's computers have their own, stricter test, and a machine that passes it is drawn as a workstation.
 
 ## A real network: Los Alamos
 
@@ -108,6 +108,8 @@ The noise held. Finding the red team was harder: it did far less in those two we
 
 **What's left** is about seven leads a day, more than half of them someone or something failing many times on one account. Nobody but Los Alamos can say how many of those were worth a look.
 
+The tables above are rc.10. rc.11 added four rules for quiet sign-ins, below.
+
 What the real network taught, over rc.9 and rc.10:
 
 - **What's new, not only what's a lot.** A burst over servers an account always uses counts for less, or not at all.
@@ -125,6 +127,59 @@ To run it, and to pack those days into one small file for trying other threshold
 ```
 node tools/lanl.mjs test auth.txt.gz redteam.txt.gz
 node tools/lanl.mjs pack auth.txt.gz redteam.txt.gz lanl-days.bin.gz
+```
+
+## Quiet intruders
+
+Los Alamos showed the weak spot: someone with a valid password, no failures and no hurry. So for rc.11 the question was what else bad sign-ins have in common, and four more datasets were read for it:
+
+| | What it is | What it showed |
+|---|---|---|
+| [PicoDomain](https://github.com/iHeartGraph/PicoDomain) | Zeek logs of a six-machine domain over three days, taken over step by step, with the attacker's diary | every step used a valid password, and rc.10 gave the whole takeover **no points at all** |
+| [OpTC](https://github.com/FiveDirections/OpTC-data) | the red team's diary from DARPA's exercise with about 1,000 machines. Only the diary and the published labels were read: the logs are about a terabyte | it went from one person's computer to the next until it got to a domain controller |
+| [Security-Datasets](https://github.com/OTRF/Security-Datasets) | 29 lateral movement clips and the APT29 exercise | nearly all of it goes from one workstation to another |
+| [Hopper](https://www.usenix.org/conference/usenixsecurity21/presentation/ho) | research on 780 million sign-ins at a real company | what gives an intruder away is a change of account together with getting somewhere new |
+
+What they share isn't in any one sign-in. People sign in to servers; intruders go **from one person's computer to another's**, as **whoever's password was lying around on the last one**, and they do their quiet work **from the same machine as their loud work**. Those became four rules: `sideways`, `borrowed`, `stepping-stone` and `bad-company` ([what each looks for](scoring.md)).
+
+**PicoDomain** is now one lead at the top of the list, 65 points, with 14 paths from the first computer to the last. Its first day, before the intruder moved, gives nothing. The rules were made with these logs in view, so that shows they work, not how well they'd do on logs they haven't seen.
+
+**Los Alamos again**, the same 16 days:
+
+| | rc.10 | rc.11 |
+|---|---|---|
+| **Days 1 to 9:** leads of 40 or more | 72 | 81 |
+| Red team paths at 40 or more | 85% | 87% |
+| **Days 10 to 16:** leads of 40 or more | 68 | 80 |
+| Red team paths at 40 or more | 78% | 93% |
+| The same week with no history before it | 63% | 90% |
+| **All 16 days:** leads of 40 or more | 116 | 133, about eight a day |
+| Everyone else's paths at 40 or more, of 289,000 | 10,244 | 10,293 |
+
+All of that gain is `bad-company`, and nearly all of this red team's work came from a single machine. An intruder who moves around would gain less from it. The other three brought none of its other paths up to 40: only six were a first visit to somebody's computer.
+
+**So quiet intruders were planted** among the real sign-ins: made-up ones, with valid passwords and Kerberos, between machines and accounts drawn at random. Three draws, 40 of each kind in every one:
+
+| Planted | rc.10 | rc.11 |
+|---|---|---|
+| Computer to computer, as whoever uses each one | 0% | 93 of 120 (78%) |
+| One stolen account, on three other people's computers | 0% | 94 of 120 (78%) |
+| Its own account, on one other computer | 0% | 3 of 120 |
+| One stolen account, only back into its own computer | 0% | none |
+| One stolen account, only to servers it always uses | 0% | none |
+
+rc.10 was run on one of the draws. Routes drawn at random are easier to spot than ones an intruder picks with care, so take this as which kinds are found, not how often.
+
+**The last two rows are the honest limit.** They score 10 to 39 and stay under the line. In this network it happens thousands of times in two weeks that somebody uses their account at another person's machine to get to a server, and nothing in a sign-in log tells that apart from a thief. Program starts or the server's own logs might.
+
+**Nothing got worse elsewhere.** Of 20,609 paths in the public clips and made-up companies, these rules changed 13, and none reached 40 because of it: nine were quiet sign-ins from machines in the middle of a spraying clip (0 to 25), and four one administrator's first visits to two workstations (10 to 15), in a made-up company that's in there twice. Entra ID scores didn't change. 24 made-up ordinary companies gave no new lead.
+
+**Not tested yet:** days 17 to 30 with these rules, and any labelled Windows log that wasn't looked at while making them.
+
+To plant them yourself, with the file that `tools/lanl.mjs pack` makes:
+
+```
+node tools/lanl_plant.mjs lanl-days.bin.gz 11
 ```
 
 ## Browsers

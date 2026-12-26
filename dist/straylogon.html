@@ -5,8 +5,8 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>straylogon</title>
-<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'sha256-8glLv2FBs1lyLE/kVOtsSw8OQswQzHr5IfwVj864ZTk=' 'sha256-gobbXWqgScxuilRnCJQ7ed+02q77DM9Cr2dOwO5Mhr4=' 'sha256-shF6znETJ5W17FdF4tz6XiYy1mHLIBGokhpgWp8HqI4=' 'sha256-RLUD3afKfQTwMCG2PnUbd/MLLHsKXsw1rvTwVnbj3x0=' 'sha256-6rX8rV6zot7e/CdQ8eNg46BtKRYgGbOA4RxcNuGqgWo=' blob:; worker-src blob:; style-src 'unsafe-inline'; img-src data: blob:; connect-src 'none'; form-action 'none'; base-uri 'none'">
-<meta name="version" content="0.1.0-rc.10">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'sha256-8glLv2FBs1lyLE/kVOtsSw8OQswQzHr5IfwVj864ZTk=' 'sha256-gobbXWqgScxuilRnCJQ7ed+02q77DM9Cr2dOwO5Mhr4=' 'sha256-mkeuDphUEDk8FFsTmIzZvATFPlt7FAQZkTNzI1Uk76g=' 'sha256-ALPyznoSR6UC/GriUhRBJ3n9157VhMhGJXK9WXCBtcw=' 'sha256-giOHzz9S0+CUZjiLSeadkNplSuQhjLRWTEMp9lYRXTM=' blob:; worker-src blob:; style-src 'unsafe-inline'; img-src data: blob:; connect-src 'none'; form-action 'none'; base-uri 'none'">
+<meta name="version" content="0.1.0-rc.11">
 <meta name="description" content="Windows sign-in logs as an animated flow map. Drop in Security.evtx files and see who signed in to what, from where, with the odd ones first. Nothing leaves your browser.">
 <style>
 :root{color-scheme:light dark;
@@ -3080,6 +3080,9 @@ root.StraylogonWinevtx = { parseEvtxFileAsync };
     GUESS_WINDOW: 600, GUESS: 10, GUESS_WRONG: 3, GUESS_HIT: HOUR, GUESS_BIG: 30, MANY: 20, // failures for one account in ten minutes, and a sign-in soon after
     SWEEP_WINDOW: 10, SWEEP: 10, SWEEP_BIG: 20, SWEEP_GAP: HOUR,                            // servers one account reached in ten seconds
     HOP_WINDOW: DAY, HOP: 5, HOP_MANY: 20, HOP_TIMES: 3,                               // accounts new to one machine, in a day
+    SEAT_DAYS: 2, SEAT_SHARE: 0.5, SEATS: 4, VISITORS: 3,     // whose computer it is: there on two days, and half of all the days anyone was; not one of a dozen; and few others visit it
+    STEP: DAY, STEP_MANY: 20,                               // reached, and then used to go on, within a day
+    BAD: 3, BAD_SHARE: 0.3,                                 // accounts with medium or high scores from one machine, and out of how many
     NEW_SHARE: 0.5,                                         // of a burst's servers, how many the account had never used
     COMMON: 0.02,                                           // what more than this share of pairs do is ordinary in this log
     HABIT: 5,                                               // accounts doing the same from one machine, on three days, make it that machine's habit
@@ -3103,6 +3106,10 @@ root.StraylogonWinevtx = { parseEvtxFileAsync };
     'guessing-hit': { points: 30, name: 'Signed in after the guessing', why: 'The account signed in within an hour of those wrong passwords, from the same source, which it had never signed in from before.', limit: 'In a short log, someone who forgot their password and then remembered it can look the same.' },
     'new-machine': { points: 15, name: 'First time on this machine', why: 'The account had never signed in from here before.', limit: 'People do get new laptops. Only judged after three days of history, for accounts seen on three earlier days. For an address with no machine name, only a new network counts, since addresses move: the /24, or in Entra ID\'s log the network\'s owner (its ASN). An account that\'s on a new machine every other day isn\'t tagged.' },
     'many-accounts': { points: 30, name: 'Many accounts new to this machine', why: 'Five or more accounts that normally sign in elsewhere used this machine for the first time within a day. Someone working through stolen passwords does that from one place.', limit: 'A new terminal server or a shared computer in a new office looks the same. Only judged after three days of history, and only when more accounts are new in a day than had ever used the machine before. It adds 10 when the log has hardly seen the machine, unless it\'s 20 accounts or more.' },
+    sideways: { points: 15, name: 'Onto somebody else\'s computer', why: 'The account signed in over the network to a computer that one other person uses, for the first time. People sign in to servers. Intruders go from one person\'s computer to the next.', limit: 'Nothing in a log says whose computer it is. It goes by who signed in from it on most days, needs two days of that, can take a server with one service account for a computer, and leaves out machines that several others visit. An account that goes round other people\'s computers on three or more days, like the help desk\'s, isn\'t tagged.' },
+    borrowed: { points: 25, name: 'Used from somebody else\'s computer', why: 'This account belongs to one person\'s computer. It was used from another person\'s, to get into a third one or back into its own. That is what a password taken from memory looks like.', limit: 'Somebody who sits down at a colleague\'s desk and connects to their own computer looks the same, so getting back into its own computer adds 20. Only judged when the log shows whose both computers are, and only for sign-ins to people\'s computers, not to servers.' },
+    'stepping-stone': { points: 25, name: 'Reached, then used to go further', why: 'A person\'s computer was signed in to from another machine, and within a day it was used to get into the next person\'s computer.', limit: 'Two unrelated visits on the same day can look like a chain. The one who arrived has to be new there, and so does the one who left. Machines reached in a burst of more than 20 don\'t count as a first step.' },
+    'bad-company': { points: 25, name: 'New to a machine that\'s in trouble', why: 'At least three other accounts have a score of 40 or more from this machine, and they\'re a good part of everyone seen there. This account turned up there, or went somewhere new from there, when that had begun. An intruder\'s quiet sign-ins come from the same place as the loud ones.', limit: 'Says something about the machine, not about this sign-in. Only added to sign-ins that are under 40 without it. Needs three accounts, and three in ten of everyone who signs in from there, so a gateway that everybody uses doesn\'t count.' },
     'new-service': { points: 10, name: 'First time to this service', why: 'The account had never asked for this server or service before.', limit: 'Only judged after three days of history, for accounts seen on three earlier days. A new project looks the same. An account that does it every other day isn\'t tagged, unless it\'s also new to the machine it came from.' },
     'fan-out': { points: 30, name: 'Suddenly reaching many servers', why: 'Many different servers in one hour, at least three times this account\'s or machine\'s busiest hour on earlier days.', limit: 'Admins do this on patch day. Without three days of history it takes 20 servers and only adds 20 points. It adds 15 when the account had used most of those servers before. A burst that goes on for three days isn\'t sudden, and isn\'t tagged. Domain controllers, and servers most machines talk to, don\'t count.' },
     sweep: { points: 40, name: 'Many servers in seconds', why: 'One account reached 10 or more servers in ten seconds. Tools that map a network, such as BloodHound, do that. People don\'t.', limit: 'Scanners, monitoring and software deployment do it too, so it isn\'t tagged when the account does it on three or more days. With three days of history, at least half of the servers have to be new to the account. A machine whose visitors all do it on three days has a logon script, and isn\'t tagged. Where twenty or more accounts do it in a log of three days or longer, a sweep of fewer than 20 servers adds 15. A short log can\'t tell. It replaces the fan-out tag, so the same burst doesn\'t count twice.' },
@@ -3322,6 +3329,7 @@ root.StraylogonWinevtx = { parseEvtxFileAsync };
         if (m.su.day !== day) { m.su.day = day; m.su.days++; }
         if (!m.su.seen) m.su.first = t[i];
         if (!m.uv.seen) m.uv.born = t[i];
+        if (s !== v && m.uv.day !== day) { m.uv.day = day; m.uv.days++; }
         if (!m.su.seen) m.s.accounts = (m.s.accounts || 0) + 1;
         m.su.seen++; m.uv.seen++; if (m.un) m.un.seen++;
       }
@@ -3337,6 +3345,71 @@ root.StraylogonWinevtx = { parseEvtxFileAsync };
           if (p.kerb >= T.NTLM_KERB && p.kerbDays >= T.NTLM_DAYS && p.ntlm <= T.NTLM_SHARE * p.kerb) { tag(c, 'ntlm-switch', { kerb: p.kerb, byServer: p === m.uv }); if (p === m.uv && !p.flip) { p.flip = true; switched.push(c); } }
           p.ntlm++;
         } else for (const q of [m.su, m.uv]) { q.kerb++; if (q.kerbDay !== day) { q.kerbDay = day; q.kerbDays++; if (q === m.uv && q.kerbDays === T.NTLM_DAYS) steady++; } }
+      }
+    }
+
+    // ---- from one person's computer to another's. Whose computer it is shows in who signed in from it, on how many days
+    function sideways() {
+      const seats = new Map(), homes = new Map(), owner = new Map(), visits = new Map(), closed = new Set(Array.from(dcs, (x) => P[x]));
+      for (const [k, p] of st.pair) {
+        const [what, a, b] = k.split('|');
+        if (what === 'su' && p.days) { let l = seats.get(a); if (!l) seats.set(a, l = []); l.push([b, p.days, p.first]); } else if (what === 'uv' && p.days >= T.SEAT_DAYS) visits.set(b, (visits.get(b) || 0) + 1);
+      }
+      for (const [s, l] of seats) {
+        if (closed.has(s) || s === '(unknown)' || /^[\d.]+$|:/.test(s)) continue;
+        const top = l.reduce((a, x) => (x[1] > a[1] ? x : a));
+        if (top[1] < T.SEAT_DAYS || top[1] < T.SEAT_SHARE * l.reduce((a, x) => a + x[1], 0)) continue;
+        owner.set(s, top); let h = homes.get(top[0]); if (!h) homes.set(top[0], h = new Set()); h.add(s);
+      }
+      for (const [s, [u]] of owner) if (homes.get(u).size > T.SEATS) owner.delete(s);          // a service account, or an administrator with a dozen servers
+      const theirs = (v) => { const o = log.svcType[v] === 1 && owner.get(P[v]); return o && (visits.get(P[v]) || 0) <= T.VISITORS ? o : null; };
+      const steps = [], rounds = new Map();
+      for (let c = 0; c < nC; c++) {
+        const s = log.convSrc[c], v = log.convSvc[c], u = log.convUser[c];
+        if (s === v || !people(c)) continue;
+        const o = theirs(v); if (!o) continue;
+        const at = firstOf(c); if (at < 0) continue;
+        const mine = o[0] === A[u];
+        if (!mine) { let d = rounds.get(M[c].u); if (!d) rounds.set(M[c].u, d = new Set()); for (let r = log.start[c]; r < log.start[c + 1]; r++) d.add(Math.floor(t[log.rows[r]] / DAY)); }
+        if (before + (at - t0) < DAY) continue;
+        const su = M[c].su, h = owner.get(P[s]), at2 = homes.get(A[u]);
+        const peer = !mine && o[2] < at && M[c].uv.born === at;
+        const lent = !!h && h[0] !== A[u] && h[2] < su.first && !!at2 && !at2.has(P[s]) && su.days <= T.KNOWN_DAYS && su.days < h[1];
+        if (peer || lent) steps.push({ c, s, v, u, at, peer, lent, mine, owner: o[0], from: h ? h[0] : '' });
+      }
+      for (const [e, d] of rounds) e.rounds = (e.rounds || 0) + d.size;
+      const moves = steps.filter((x) => (M[x.c].u.rounds || 0) < T.REGULAR_DAYS), many = new Map(), arrivals = new Map(), up = new Map();
+      for (const x of moves) { const k = x.s * A.length + x.u; many.set(k, (many.get(k) || 0) + 1); }
+      for (const x of moves) {
+        x.big = many.get(x.s * A.length + x.u) > T.STEP_MANY;
+        const g = tags[x.c]; if (!g || !(g.has('sweep') || g.has('fan-out'))) {        // a burst already says so
+          if (g) g.delete('new-service'); if (x.peer) tag(x.c, 'sideways', { owner: x.owner }, undefined, undefined, x.at);
+          if (x.lent) tag(x.c, 'borrowed', { owner: x.from, own: x.mine }, undefined, x.mine ? 20 : undefined, x.at);
+        }
+        if (!x.big) { let l = arrivals.get(x.v); if (!l) arrivals.set(x.v, l = []); l.push(x); }
+      }
+      const top = (x) => { while (up.has(x)) x = up.get(x); return x; }, chained = new Set();
+      for (const y of moves) for (const x of arrivals.get(y.s) || []) if (!y.big && x.at < y.at && y.at - x.at <= T.STEP && y.v !== x.s) { chained.add(x); chained.add(y); const p = top(x), q = top(y); if (p !== q) up.set(q, p); }
+      const found = new Map();
+      for (const x of Array.from(chained).sort((a, b) => a.at - b.at)) {
+        const r = top(x); let f = found.get(r); if (f === undefined) { findings.push({ rule: 'stepping-stone', t0: x.at, t1: x.at, src: x.s, user: x.u, convs: new Set(), d: { route: [], accounts: new Set() } }); found.set(r, f = findings.length - 1); }
+        const y = findings[f]; y.t1 = Math.max(y.t1, x.at); y.convs.add(x.c); y.d.accounts.add(x.u); y.d.route.push([P[x.s], A[x.u], P[x.v]]); tag(x.c, 'stepping-stone', null, f, undefined, x.at);
+      }
+      return Array.from(owner.keys()).filter((p) => (visits.get(p) || 0) <= T.VISITORS);
+    }
+
+    // ---- the quiet sign-ins from a machine that the loud ones came from
+    function badCompany() {
+      const on = new Map();
+      for (let c = 0; c < nC; c++) { if (!people(c)) continue; const s = log.convSrc[c]; let x = on.get(s); if (!x) on.set(s, x = { all: new Set(), bad: new Map() }); const u = log.convUser[c]; x.all.add(u); if (score[c] >= MEDIUM) { let at = Infinity; for (const g of tags[c].values()) if (!RULES[g.id].context) at = Math.min(at, ...g.at); if (at < (x.bad.has(u) ? x.bad.get(u) : Infinity)) x.bad.set(u, at); } }
+      for (const [s, x] of on) if (x.bad.size < T.BAD || x.bad.size < T.BAD_SHARE * x.all.size) on.delete(s); else { x.at = Array.from(x.bad.values()).sort((a, b) => a - b); x.f = -1; }
+      if (!on.size) return;
+      for (let c = 0; c < nC; c++) {
+        const s = log.convSrc[c], x = on.get(s), u = log.convUser[c]; if (!x || score[c] >= MEDIUM || !people(c) || s === log.convSvc[c]) continue;
+        if (x.bad.size - (x.bad.has(u) ? 1 : 0) < T.BAD || (tags[c] && (tags[c].has('spray-hit') || tags[c].has('guessing-hit')))) continue;      // a hit already says what the machine was up to
+        const at = firstOf(c), since = x.at[0] - DAY; if (at < since || (M[c].su.first < since && M[c].uv.born < since)) continue;
+        if (x.f < 0) { findings.push({ rule: 'bad-company', t0: at, t1: at, src: s, user: u, convs: new Set(), d: { bad: new Set(x.bad.keys()), accounts: new Set() } }); x.f = findings.length - 1; }
+        const y = findings[x.f]; y.t0 = Math.min(y.t0, at); y.t1 = Math.max(y.t1, at); y.convs.add(c); y.d.accounts.add(u); tag(c, 'bad-company', null, x.f, undefined, at); add(c);
       }
     }
 
@@ -3443,20 +3516,23 @@ root.StraylogonWinevtx = { parseEvtxFileAsync };
     const tgtLog = checked.size < 10 ? 'short' : gaps > T.TGT_MISSING && missing.size > 3 ? 'gaps' : 'ok';
     if (tgtLog === 'ok') for (const [c, i] of noTgt) tag(c, 'no-tgt', null, undefined, undefined, t[i]);
 
+    const firstOf = (c) => { for (let r = log.start[c]; r < log.start[c + 1]; r++) { const i = log.rows[r]; if (!(flags[i] & FLAG.FAIL)) return t[i] < until ? t[i] : -1; } return -1; };
+    const people = (c) => M[c] && !isCloud(c) && !log.isMachine[log.convUser[c]] && !log.isSystem[log.convUser[c]] && A[log.convUser[c]] !== '(no name)' && P[log.convSrc[c]] !== '(unknown)';
+    const desks = sideways();
+
     // ---- scores
     const score = new Uint8Array(nC), out = new Array(nC);
-    for (let c = 0; c < nC; c++) {
-      const l = tags[c] ? Array.from(tags[c].values()).sort((a, b) => b.points - a.points) : [];
-      score[c] = Math.min(100, l.reduce((a, x) => a + x.points, 0));
-      out[c] = l;
-    }
+    const add = (c) => { let a = 0; if (tags[c]) for (const x of tags[c].values()) a += x.points; score[c] = Math.min(100, a); };
+    for (let c = 0; c < nC; c++) add(c);
+    badCompany();
+    for (let c = 0; c < nC; c++) out[c] = tags[c] ? Array.from(tags[c].values()).sort((a, b) => b.points - a.points) : [];
     for (const e of st.ent.values()) { learn(e); e.today = 0; }
     for (const f of findings) f.convs = Array.from(f.convs);
     st.span = before + (n && !(log.cloud && log.cloud.only) ? Math.min(t[lastW], until) - t0 : 0);
     if (cloud) st.cloudSpan = beforeC + Math.max(0, lastC - c0);
     if (!st.from) st.from = t0; st.to = n ? t[last] : st.to;
     const starts = t0 + Math.max(0, T.HISTORY - before);
-    return { tags: out, score, findings, state: st, info: { history: before, starts: n && starts <= t[n - 1] ? Math.max(t0, starts) : null, tgtLog, tgtGaps: gaps, tickets: st.g.tickets, rc4: st.g.rc4, cloud: log.cloud ? { history: beforeC, starts: c0 + Math.max(0, T.HISTORY - beforeC) <= log.cloud.t1 ? Math.max(c0, c0 + T.HISTORY - beforeC) : null } : null } };
+    return { tags: out, score, findings, state: st, info: { desks, history: before, starts: n && starts <= t[n - 1] ? Math.max(t0, starts) : null, tgtLog, tgtGaps: gaps, tickets: st.g.tickets, rc4: st.g.rc4, cloud: log.cloud ? { history: beforeC, starts: c0 + Math.max(0, T.HISTORY - beforeC) <= log.cloud.t1 ? Math.max(c0, c0 + T.HISTORY - beforeC) : null } : null } };
   }
 
   const api = { RULES, POINTS, T, HIGH, MEDIUM, level, failure, judge, newState, isRC4, isAES };
@@ -4157,6 +4233,8 @@ root.StraylogonWinevtx = { parseEvtxFileAsync };
   }
 
   const list = (s, most) => { const l = Array.from(s), n = most || 3; return l.length <= n ? (l.length > 1 ? l.slice(0, -1).join(', ') + ' and ' + l[l.length - 1] : l[0] || '') : l.slice(0, n - 1).join(', ') + ' and ' + (l.length - n + 1) + ' others'; };
+  // the computers of a chain, in the order they were reached
+  const places = (route) => { const l = new Set(); for (const [s, , v] of route) { l.add(s); l.add(v); } return Array.from(l); };
   // one lead as something that happened
   function tell(x) {
     const who = x.who || x.users.size + ' accounts', d = x.d || {}, n = (v, one) => v + ' ' + one + (v === 1 ? '' : /s$/.test(one) ? 'es' : 's');
@@ -4165,6 +4243,8 @@ root.StraylogonWinevtx = { parseEvtxFileAsync };
       guessing: () => n(d.n, 'wrong password') + ' for ' + who, kerberoast: () => who + ' asked for tickets to ' + n(d.services.size, 'service account'), 'asrep-roast': () => who + ' signed in with no pre-authentication',
       'fan-out': () => (x.who || 'it') + ' reached ' + n(d.servers.size, 'server'), sweep: () => who + ' reached ' + n(d.servers.size, 'server') + ' in seconds',
       'mfa-push': () => 'MFA prompts to ' + who + ' were turned down ' + d.n + ' times', 'mfa-probe': () => 'was stopped as ' + who + ', then tried ' + n(d.apps, 'app'), 'device-code': () => 'signed in as ' + who + ' with a device code', 'session-moved': () => who + '\'s session was used here too',
+      'stepping-stone': () => 'went from ' + d.route[0][0] + ' to ' + list(places(d.route).slice(1)) + ', one computer to the next, as ' + list(new Set(d.route.map((r) => r[1]))), 'bad-company': () => n(d.accounts.size, 'account') + ' new to this machine did something quietly',
+      sideways: () => who + ' signed in to somebody else\'s computer', borrowed: () => who + ' was used from somebody else\'s computer',
       'many-accounts': () => n(d.accounts.size, 'account') + ' signed in from here for the first time, one after another', 'new-machine': () => who + ' signed in from here for the first time', 'ntlm-switch': () => who + ' used NTLM instead of Kerberos', 'rc4-change': () => who + ' got an RC4 ticket where AES is normal', 'entra-risk': () => 'Entra ID called ' + who + '\'s sign-in risky',
     }[x.rule];
     return (s ? s() : who + ': ' + RULES[x.rule].name.toLowerCase()) + (x.in.size ? ', then got in' + (x.who && x.in.has(x.who) ? '' : ' as ' + list(x.in)) : '') + (x.right.size ? (x.in.size ? ' and' : ', and') + ' had the right password for ' + list(x.right) : '') + (x.took.size && x.rule !== 'asrep-roast' ? ', and took a ticket to crack for ' + list(x.took) : '');
@@ -4199,7 +4279,7 @@ root.StraylogonWinevtx = { parseEvtxFileAsync };
     return { stories: out, rest: all.filter((l) => !used.has(l)) };
   }
 
-  const api = { leads, stories, tell, facts, link, APART };
+  const api = { leads, stories, tell, facts, link, places, APART };
   if (typeof module !== 'undefined' && module.exports) module.exports = api;
   root.StraylogonStory = api;
 })(typeof self !== 'undefined' ? self : typeof globalThis !== 'undefined' ? globalThis : this);
@@ -4215,9 +4295,10 @@ root.StraylogonWinevtx = { parseEvtxFileAsync };
 
   // What each place in a log is. Nothing in a sign-in log says "workstation", so a machine that several different people
   // sign in to over the network is taken for a server, and one that people only sign in from for a workstation. One with a
-  // single account that goes round many others from it, as backup and monitoring do, is a server too.
-  function kinds(L) {
-    const out = new Map(), dcs = new Set(L.dcs), into = new Map(), from = new Map(), round = new Map();
+  // single account that goes round many others from it, as backup and monitoring do, is a server too. desks: the machines
+  // the rules took for one person's computer, which stay that however many accounts an intruder brings.
+  function kinds(L, desks) {
+    const mine = new Set(desks || []), out = new Map(), dcs = new Set(L.dcs), into = new Map(), from = new Map(), round = new Map();
     for (let c = 0; c < L.convSrc.length; c++) {
       const u = L.convUser[c], s = L.convSrc[c], v = L.convSvc[c];
       if (L.svcType[v] === 5) { if (!from.has(s)) from.set(s, -1); continue; }
@@ -4227,7 +4308,7 @@ root.StraylogonWinevtx = { parseEvtxFileAsync };
     }
     L.places.forEach((p, i) => {
       const t = L.svcType[i], reached = into.has(i) ? into.get(i).size : 0;
-      out.set(p, i === L.entra ? 'entra' : t === 5 ? 'app' : dcs.has(i) ? 'dc' : t === 3 ? 'domain' : t === 4 ? 'ntlm' : t === 2 ? 'service' : /^[\d.]+$|:/.test(p) ? 'address' : reached >= 4 || !from.has(i) || (reached >= 2 && from.get(i) >= 0 && round.get(i) >= 10) ? 'server' : 'workstation');
+      out.set(p, i === L.entra ? 'entra' : t === 5 ? 'app' : dcs.has(i) ? 'dc' : t === 3 ? 'domain' : t === 4 ? 'ntlm' : t === 2 ? 'service' : /^[\d.]+$|:/.test(p) ? 'address' : (reached >= 4 && !mine.has(p)) || !from.has(i) || (reached >= 2 && from.get(i) >= 0 && round.get(i) >= 10) ? 'server' : 'workstation');
     });
     return out;
   }
@@ -4726,7 +4807,7 @@ root.StraylogonWinevtx = { parseEvtxFileAsync };
     const ids = Object.keys(L.counts).filter((k) => k !== '4672');
     D = {
       name, log: L, J, stats: r.stats, files: r.files, convs, n: L.n, t0: L.t0, t1: Math.max(L.t1, L.t0 + 1),
-      colSrc: colour(bySrc, L.places), colUser: colour(byUser, L.accounts), dcs: new Set(L.dcs.concat(L.cloud ? [L.entra] : []).map((x) => L.places[x])), kinds: StraylogonMap.kinds(L), type: new Map(L.places.map((p, i) => [p, L.svcType[i]])),
+      colSrc: colour(bySrc, L.places), colUser: colour(byUser, L.accounts), dcs: new Set(L.dcs.concat(L.cloud ? [L.entra] : []).map((x) => L.places[x])), kinds: StraylogonMap.kinds(L, J.info.desks), type: new Map(L.places.map((p, i) => [p, L.svcType[i]])),
       sorted: { accounts: L.accounts.slice().sort(), places: L.places.slice().sort() }, hidden: { tgt: 0, machine: 0 }, ready: BASE.state ? { ...BASE } : null,
       sugg: { user: sugg(byUser, L.accounts), src: sugg(bySrc, L.places), svc: sugg(bySvc, L.places), dc: sugg(byDC, L.places), event: ids.map((v) => ({ v, d: EVENT[v] })), enc: ['rc4', 'aes', 'aes256', 'aes128', 'des'].map((v) => ({ v, d: '' })),
         logon: ['network', 'interactive', 'rdp', 'batch', 'service', 'unlock', 'cleartext', 'new', 'cached'].concat(L.cloud ? ['noninteractive', 'app', 'managed'] : []).map((v) => ({ v, d: '' })), status: [['ok', ''], ['fail', 'any failure'], ['password', 'wrong password'], ['nouser', 'no such account'], ['blocked', 'disabled, locked or expired']].concat(L.cloud ? [['mfa', 'stopped at MFA'], ['policy', 'blocked by policy']] : []).map(([v, d]) => ({ v, d })),
@@ -5668,6 +5749,10 @@ root.StraylogonWinevtx = { parseEvtxFileAsync };
     'password-only': (d) => 'only a password (' + d.how + ')',
     'new-country': (d) => 'first time from ' + d.country + (d.t ? ', ' + fmtWhen(d.t) : ''),
     'entra-risk': (d) => 'Entra ID called it ' + d.level + ' risk',
+    sideways: (d) => 'onto a computer that ' + d.owner + ' uses',
+    borrowed: (d) => 'used from a computer that ' + d.owner + ' uses' + (d.own ? ', to get into its own' : ''),
+    'stepping-stone': (d, f) => { const l = StraylogonStory.places(f.d.route); return 'part of a chain: ' + l.slice(0, 5).join(', then ') + (l.length > 5 ? ' and ' + (l.length - 5) + ' more' : ''); },
+    'bad-company': (d, f) => 'new to a machine where ' + f.d.bad.size + ' accounts score 40 or more',
     'new-machine': (d) => 'first time on this machine' + (d.t ? ', ' + fmtWhen(d.t) : ''),
     'new-service': (d) => 'first time to this service' + (d.t ? ', ' + fmtWhen(d.t) : ''),
     'fan-out': (d, f) => (f.d.who === 'machine' ? 'this machine' : 'this account') + ' reached ' + f.d.servers.size + ' servers in ' + fmtDur(Math.max(1, f.t1 - f.t0)) + (f.d.knows ? ', ' + (f.d.usual ? 'never more than ' + f.d.usual + ' in an hour before' : 'none before') : ''),

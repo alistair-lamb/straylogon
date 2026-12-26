@@ -224,7 +224,7 @@
     const ids = Object.keys(L.counts).filter((k) => k !== '4672');
     D = {
       name, log: L, J, stats: r.stats, files: r.files, convs, n: L.n, t0: L.t0, t1: Math.max(L.t1, L.t0 + 1),
-      colSrc: colour(bySrc, L.places), colUser: colour(byUser, L.accounts), dcs: new Set(L.dcs.concat(L.cloud ? [L.entra] : []).map((x) => L.places[x])), kinds: StraylogonMap.kinds(L), type: new Map(L.places.map((p, i) => [p, L.svcType[i]])),
+      colSrc: colour(bySrc, L.places), colUser: colour(byUser, L.accounts), dcs: new Set(L.dcs.concat(L.cloud ? [L.entra] : []).map((x) => L.places[x])), kinds: StraylogonMap.kinds(L, J.info.desks), type: new Map(L.places.map((p, i) => [p, L.svcType[i]])),
       sorted: { accounts: L.accounts.slice().sort(), places: L.places.slice().sort() }, hidden: { tgt: 0, machine: 0 }, ready: BASE.state ? { ...BASE } : null,
       sugg: { user: sugg(byUser, L.accounts), src: sugg(bySrc, L.places), svc: sugg(bySvc, L.places), dc: sugg(byDC, L.places), event: ids.map((v) => ({ v, d: EVENT[v] })), enc: ['rc4', 'aes', 'aes256', 'aes128', 'des'].map((v) => ({ v, d: '' })),
         logon: ['network', 'interactive', 'rdp', 'batch', 'service', 'unlock', 'cleartext', 'new', 'cached'].concat(L.cloud ? ['noninteractive', 'app', 'managed'] : []).map((v) => ({ v, d: '' })), status: [['ok', ''], ['fail', 'any failure'], ['password', 'wrong password'], ['nouser', 'no such account'], ['blocked', 'disabled, locked or expired']].concat(L.cloud ? [['mfa', 'stopped at MFA'], ['policy', 'blocked by policy']] : []).map(([v, d]) => ({ v, d })),

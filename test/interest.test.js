@@ -57,7 +57,8 @@ test('the same log gives the same map, inside the window, with nothing on top of
   const g = once(false), id = g.nodes[0].id; assert.strictEqual(DomainMap.layout(g, 1000, 700, d3, wide, new Map([[id, [0.25, 0.5]]])).get(id).x, 250, 'and what was dragged stays there');
 });
 test('workstations, servers and the rest are told apart by who signs in to them', async () => {
-  const { DomainMap, Session } = await load(), S = await import('../tools/synth.mjs'), { events } = S.domain({ seed: 7 }), s = Session.create(); await s.add([new File([events.map(S.toXML).join('\n')], 'a.xml')]);
-  let n = 0; const wrong = []; for (const [p, k] of DomainMap.kinds(s.merge().log)) { const real = /^WS-/.test(p) ? 'workstation' : /^DC\d/.test(p) ? 'dc' : /^svc_/.test(p) ? 'service' : /^[\d.]+$/.test(p) ? 'address' : p === 'krbtgt' ? 'domain' : p === 'NTLM' ? 'ntlm' : 'server'; n++; if (k !== real) wrong.push(p + ' ' + k); }
-  assert.ok(n > 200 && wrong.length <= 2, wrong.join());
+  const { DomainMap, Session, Rules } = await load(), S = await import('../tools/synth.mjs'), { events } = S.domain({ seed: 7 }), s = Session.create(); await s.add([new File([events.map(S.toXML).join('\n')], 'a.xml')]);
+  const L = s.merge().log, desks = Rules.judge(L, {}).info.desks;
+  for (const d of [undefined, desks]) { let n = 0; const wrong = []; for (const [p, k] of DomainMap.kinds(L, d)) { const real = /^WS-/.test(p) ? 'workstation' : /^DC\d/.test(p) ? 'dc' : /^svc_/.test(p) ? 'service' : /^[\d.]+$/.test(p) ? 'address' : p === 'krbtgt' ? 'domain' : p === 'NTLM' ? 'ntlm' : 'server'; n++; if (k !== real) wrong.push(p + ' ' + k); }
+  assert.ok(n > 200 && wrong.length <= 2, wrong.join()); }
 });

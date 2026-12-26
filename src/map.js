@@ -9,9 +9,10 @@
 
   // What each place in a log is. Nothing in a sign-in log says "workstation", so a machine that several different people
   // sign in to over the network is taken for a server, and one that people only sign in from for a workstation. One with a
-  // single account that goes round many others from it, as backup and monitoring do, is a server too.
-  function kinds(L) {
-    const out = new Map(), dcs = new Set(L.dcs), into = new Map(), from = new Map(), round = new Map();
+  // single account that goes round many others from it, as backup and monitoring do, is a server too. desks: the machines
+  // the rules took for one person's computer, which stay that however many accounts an intruder brings.
+  function kinds(L, desks) {
+    const mine = new Set(desks || []), out = new Map(), dcs = new Set(L.dcs), into = new Map(), from = new Map(), round = new Map();
     for (let c = 0; c < L.convSrc.length; c++) {
       const u = L.convUser[c], s = L.convSrc[c], v = L.convSvc[c];
       if (L.svcType[v] === 5) { if (!from.has(s)) from.set(s, -1); continue; }
@@ -21,7 +22,7 @@
     }
     L.places.forEach((p, i) => {
       const t = L.svcType[i], reached = into.has(i) ? into.get(i).size : 0;
-      out.set(p, i === L.entra ? 'entra' : t === 5 ? 'app' : dcs.has(i) ? 'dc' : t === 3 ? 'domain' : t === 4 ? 'ntlm' : t === 2 ? 'service' : /^[\d.]+$|:/.test(p) ? 'address' : reached >= 4 || !from.has(i) || (reached >= 2 && from.get(i) >= 0 && round.get(i) >= 10) ? 'server' : 'workstation');
+      out.set(p, i === L.entra ? 'entra' : t === 5 ? 'app' : dcs.has(i) ? 'dc' : t === 3 ? 'domain' : t === 4 ? 'ntlm' : t === 2 ? 'service' : /^[\d.]+$|:/.test(p) ? 'address' : (reached >= 4 && !mine.has(p)) || !from.has(i) || (reached >= 2 && from.get(i) >= 0 && round.get(i) >= 10) ? 'server' : 'workstation');
     });
     return out;
   }

@@ -80,6 +80,8 @@
   }
 
   const list = (s, most) => { const l = Array.from(s), n = most || 3; return l.length <= n ? (l.length > 1 ? l.slice(0, -1).join(', ') + ' and ' + l[l.length - 1] : l[0] || '') : l.slice(0, n - 1).join(', ') + ' and ' + (l.length - n + 1) + ' others'; };
+  // the computers of a chain, in the order they were reached
+  const places = (route) => { const l = new Set(); for (const [s, , v] of route) { l.add(s); l.add(v); } return Array.from(l); };
   // one lead as something that happened
   function tell(x) {
     const who = x.who || x.users.size + ' accounts', d = x.d || {}, n = (v, one) => v + ' ' + one + (v === 1 ? '' : /s$/.test(one) ? 'es' : 's');
@@ -88,6 +90,8 @@
       guessing: () => n(d.n, 'wrong password') + ' for ' + who, kerberoast: () => who + ' asked for tickets to ' + n(d.services.size, 'service account'), 'asrep-roast': () => who + ' signed in with no pre-authentication',
       'fan-out': () => (x.who || 'it') + ' reached ' + n(d.servers.size, 'server'), sweep: () => who + ' reached ' + n(d.servers.size, 'server') + ' in seconds',
       'mfa-push': () => 'MFA prompts to ' + who + ' were turned down ' + d.n + ' times', 'mfa-probe': () => 'was stopped as ' + who + ', then tried ' + n(d.apps, 'app'), 'device-code': () => 'signed in as ' + who + ' with a device code', 'session-moved': () => who + '\'s session was used here too',
+      'stepping-stone': () => 'went from ' + d.route[0][0] + ' to ' + list(places(d.route).slice(1)) + ', one computer to the next, as ' + list(new Set(d.route.map((r) => r[1]))), 'bad-company': () => n(d.accounts.size, 'account') + ' new to this machine did something quietly',
+      sideways: () => who + ' signed in to somebody else\'s computer', borrowed: () => who + ' was used from somebody else\'s computer',
       'many-accounts': () => n(d.accounts.size, 'account') + ' signed in from here for the first time, one after another', 'new-machine': () => who + ' signed in from here for the first time', 'ntlm-switch': () => who + ' used NTLM instead of Kerberos', 'rc4-change': () => who + ' got an RC4 ticket where AES is normal', 'entra-risk': () => 'Entra ID called ' + who + '\'s sign-in risky',
     }[x.rule];
     return (s ? s() : who + ': ' + RULES[x.rule].name.toLowerCase()) + (x.in.size ? ', then got in' + (x.who && x.in.has(x.who) ? '' : ' as ' + list(x.in)) : '') + (x.right.size ? (x.in.size ? ' and' : ', and') + ' had the right password for ' + list(x.right) : '') + (x.took.size && x.rule !== 'asrep-roast' ? ', and took a ticket to crack for ' + list(x.took) : '');
@@ -122,7 +126,7 @@
     return { stories: out, rest: all.filter((l) => !used.has(l)) };
   }
 
-  const api = { leads, stories, tell, facts, link, APART };
+  const api = { leads, stories, tell, facts, link, places, APART };
   if (typeof module !== 'undefined' && module.exports) module.exports = api;
   root.StraylogonStory = api;
 })(typeof self !== 'undefined' ? self : typeof globalThis !== 'undefined' ? globalThis : this);

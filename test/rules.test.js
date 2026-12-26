@@ -287,3 +287,63 @@ test('accounts that came in a big burst don\'t make the next burst look ordinary
   const r = await run(known(crew, 11).concat(usual('owen', '10.9.9.9', 11), hop(0, 24, 5 * DAY), hop(24, 6, 8 * DAY)));
   assert.ok(r.tags('10.9.9.9 > puser26').includes('many-accounts'), r.tags('10.9.9.9 > puser26') + '');
 });
+
+// ---- quiet moves: valid passwords, no failures, nothing in a hurry (docs/test-results.md)
+// people who each have a computer, sign in there every day and use the same two servers
+const office = (n, who) => (who || ['ana', 'ben', 'cleo', 'dov', 'eva', 'finn']).flatMap((u, i) => days(n || 6, (d) => [[4768, d - 60 + i, { TargetUserName: 'WS-' + (i + 1) + '$', TargetDomainName: 'CORP', ServiceName: 'krbtgt', Status: '0x0', TicketEncryptionType: '0x12', PreAuthType: '2', IpAddress: '::ffff:10.0.1.' + (i + 1) }], tgt(u, '10.0.1.' + (i + 1), d + i * 60), ticket(u, '10.0.1.' + (i + 1), 'FILE01$', d + i * 60 + 5), ticket(u, '10.0.1.' + (i + 1), 'APP01$', d + i * 60 + 9)]));
+const go = (u, from, to, t) => [tgt(u, '10.0.1.' + from, t), ticket(u, '10.0.1.' + from, 'WS-' + to + '$', t + 1)];
+test('an ordinary office has nothing to say', async () => { const r = await run(office()); assert.deepStrictEqual([r.tags(), r.L.places.includes('WS-1')], [[], true]); });
+test('sideways: once onto somebody else\'s computer is a note, not a lead', async () => {
+  const r = await run(office().concat(go('ana', 1, 2, 4 * DAY + HOUR)));
+  assert.deepStrictEqual([r.tags('WS-1 > ana > WS-2'), r.score('WS-1 > ana > WS-2')], [['sideways'], 15]);
+  assert.deepStrictEqual((await run(office().concat(go('ana', 1, 2, 4 * DAY + HOUR), go('ana', 1, 2, 5 * DAY + HOUR)))).J.score.filter((x) => x > 0).length, 1, 'the same path again');
+  assert.deepStrictEqual((await run(office().concat(go('ana', 1, 2, HOUR)))).tags(), [], 'nothing is known on the first day');
+});
+test('sideways leaves out the help desk, shared computers and servers', async () => {
+  const desk = days(4, (d) => go('ana', 1, 2 + (d / DAY + 1) % 5, d + 5 * HOUR)); assert.ok(!(await run(office().concat(desk))).tags().includes('sideways'), 'four computers on four days');
+  const shared = days(5, (d) => ['ben', 'cleo', 'dov', 'eva'].flatMap((u, i) => go(u, i + 2, 1, d + 3 * HOUR + i * 60))); assert.ok(!(await run(office().concat(shared, go('finn', 6, 1, 5 * DAY + 4 * HOUR)))).tags('finn').includes('sideways'), 'four others are on it every day');
+});
+test('borrowed: an account that has a computer, used from another person\'s to get into a third', async () => {
+  const r = await run(office().concat(go('ben', 1, 3, 4 * DAY + HOUR))); assert.deepStrictEqual([r.tags('WS-1 > ben > WS-3'), r.score('WS-1 > ben > WS-3')], [['borrowed', 'new-machine', 'sideways'], 55]);
+  const home = await run(office().concat(go('ben', 1, 2, 4 * DAY + HOUR))); assert.deepStrictEqual([home.tags('WS-1 > ben > WS-2'), home.score('WS-1 > ben > WS-2')], [['borrowed', 'new-machine'], 35], 'from a colleague\'s desk to his own computer isn\'t a lead by itself');
+  const server = await run(office().concat([tgt('ben', '10.0.1.1', 4 * DAY + HOUR), ticket('ben', '10.0.1.1', 'FILE01$', 4 * DAY + HOUR + 1)])); assert.ok(!server.tags().includes('borrowed'), 'at a colleague\'s desk, to a server');
+});
+test('stepping-stone: reached, and then used to reach the next one, is one lead', async () => {
+  const at = 4 * DAY + HOUR, r = await run(office().concat(go('ana', 1, 2, at), go('ben', 2, 3, at + HOUR), go('cleo', 3, 4, at + 2 * HOUR))), f = r.J.findings.filter((x) => x.rule === 'stepping-stone');
+  assert.deepStrictEqual([f.length, f[0].convs.length, f[0].d.route.map((x) => x.join(' > '))], [1, 3, ['WS-1 > ana > WS-2', 'WS-2 > ben > WS-3', 'WS-3 > cleo > WS-4']]);
+  assert.deepStrictEqual(['WS-1 > ana > WS-2', 'WS-2 > ben > WS-3', 'WS-3 > cleo > WS-4'].map((k) => r.score(k)), [40, 40, 40]);
+  assert.ok(!(await run(office().concat(go('ana', 1, 2, 3 * DAY + HOUR), go('ben', 2, 3, 4 * DAY + 5 * HOUR)))).tags().includes('stepping-stone'), 'more than a day later');
+  assert.ok(!(await run(office().concat(go('ben', 2, 3, at), go('ana', 1, 2, at + HOUR)))).tags().includes('stepping-stone'), 'left before anybody arrived');
+  assert.ok(!(await run(office().concat(go('ana', 1, 2, at), go('ben', 2, 1, at + HOUR)))).tags().includes('stepping-stone'), 'there and back is two people helping each other');
+});
+test('quiet moves need no three days of history, and use an older log\'s', async () => {
+  const at = 2 * DAY + HOUR, moves = go('ana', 1, 2, at).concat(go('ben', 2, 3, at + HOUR));
+  assert.ok((await run(office(3).concat(moves))).tags().includes('stepping-stone'), 'on the third day');
+  assert.ok(!(await run(moves)).tags().length, 'an hour of log');
+  const { Collect, Rules } = await load(), before = Rules.judge(build(Collect, office(4)), {}), J = Rules.judge(build(Collect, office(1).concat(go('ana', 1, 2, HOUR), go('ben', 2, 3, 2 * HOUR)).map(([id, t, f, h]) => [id, t + 4 * DAY, f, h])), { state: before.state });
+  assert.ok(J.findings.some((f) => f.rule === 'stepping-stone'), 'with four days read first');
+});
+test('bad-company: a quiet first time on a machine where three others are in trouble', async () => {
+  const roasts = (n) => ['ben', 'cleo', 'dov', 'eva'].slice(0, n).flatMap((u, i) => roast(u, '10.9.9.9', 8, 4 * DAY + i * HOUR)), quiet = ticket('finn', '10.9.9.9', 'APP01$', 4 * DAY + 6 * HOUR);
+  let r = await run(office().concat(roasts(3), [quiet])); assert.deepStrictEqual([r.tags('10.9.9.9 > finn'), r.score('10.9.9.9 > finn')], [['bad-company', 'new-machine'], 40]);
+  assert.ok(!(await run(office().concat(roasts(2), [quiet]))).tags().includes('bad-company'), 'two others');
+  r = await run(office().concat(days(6, (d) => many(12, (u, i) => [ticket(u, '10.9.9.9', 'APP01$', d + i * 60)]).flat()), roasts(3), [quiet])); assert.ok(!r.tags().includes('bad-company'), 'a gateway that twelve others use');
+  r = await run(office().concat(usual('owen', '10.9.9.9', 6), roasts(3))); assert.ok(!r.tags('owen').includes('bad-company'), 'whoever was there before it began');
+});
+test('a burst that reaches people\'s computers is counted once', async () => {
+  const staff = many(30, (u) => u), r = await run(office(6, staff).concat(staff.slice(1, 26).flatMap((u, i) => go('user2', 1, i + 2, 4 * DAY + HOUR + i * 60)))); assert.deepStrictEqual(r.tags('WS-1 > user2 > WS-9'), ['fan-out', 'new-machine']);
+});
+test('quiet moves: what isn\'t new, isn\'t one person\'s, or happens on every desk', async () => {
+  const at = 4 * DAY + HOUR;
+  assert.deepStrictEqual((await run(office().concat(go('ana', 1, 2, HOUR), [ticket('ana', '10.0.1.99', 'WS-2$', at)]))).tags('10.0.1.99 > ana > WS-2').includes('sideways'), false, 'it had been on that computer before, from elsewhere');
+  const everywhere = [2, 3, 4, 5, 6].flatMap((i) => days(6, (d) => [tgt('svc_agent', '10.0.1.' + (i + 10), d), [4768, d - 60, { TargetUserName: 'WS-' + (i + 10) + '$', TargetDomainName: 'CORP', ServiceName: 'krbtgt', Status: '0x0', IpAddress: '::ffff:10.0.1.' + (i + 10) }]]));
+  assert.ok(!(await run(office().concat(everywhere, go('ana', 1, 12, at)))).tags('ana').includes('sideways'), 'five machines with the same service account on them are nobody\'s computers');
+  const shares = days(5, (d) => [tgt('ben', '10.0.1.1', d + 2 * HOUR)]); assert.ok(!(await run(office(6).concat(shares, go('ben', 1, 3, at + 3 * HOUR)))).tags('WS-1 > ben').includes('borrowed'), 'at that desk five days out of six');
+  const staff = many(30, (u) => u), tour = staff.slice(1, 26).flatMap((u, i) => go('user0', 1, i + 2, at + i * 1200)), next = go('user1', 2, 30, at + 10 * HOUR);
+  assert.ok(!(await run(office(6, staff).concat(tour, next))).tags('user1').includes('stepping-stone'), 'an inventory of 25 computers is no first step');
+  assert.ok((await run(office(6, staff).concat(tour.slice(0, 4), next))).tags('user1').includes('stepping-stone'));
+});
+test('one person\'s computer stays that on the map, however many accounts an intruder brings', async () => {
+  const { DomainMap } = await load(), at = 4 * DAY + HOUR, r = await run(office().concat(...['ana', 'cleo', 'dov', 'eva', 'finn'].map((u, i) => go(u, 1, 2, at + i * 600))));
+  assert.deepStrictEqual([DomainMap.kinds(r.L).get('WS-2'), DomainMap.kinds(r.L, r.J.info.desks).get('WS-2'), r.J.info.desks.includes('FILE01')], ['server', 'workstation', false]);
+});
