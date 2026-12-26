@@ -46,6 +46,6 @@ test('a machine or an account that everyone shares ties nothing together', async
   const two = (ip) => sweep('ana', ip, at).concat(sweep('bob', ip, at + HOUR, 'APP'));
   assert.strictEqual((await judged(two('10.0.0.66'))).stories.length, 1, 'one machine nobody else uses');
   assert.deepStrictEqual((await judged(office('10.0.0.66').concat(two('10.0.0.66')))).stories, [], 'a terminal server');
-  const everywhere = Array.from({ length: 4 }, (_, d) => many(8, (i) => ticket('svc_all', '10.0.1.' + i, 'FILE01$', d * DAY + i * 60))).flat(), pair = sweep('svc_all', '10.0.0.66', at).concat(sweep('svc_all', '10.0.0.77', at + HOUR, 'APP'));
+  const everywhere = Array.from({ length: 4 }, (_, d) => many(8, (i) => ticket('svc_all', '10.0.1.' + i, 'FILE01$', d * DAY + i * 60))).flat(), pair = sweep('svc_all', '10.0.0.66', at).concat(sweep('svc_all', '10.0.0.77', at + 3 * HOUR, 'APP'));
   assert.strictEqual((await judged(pair)).stories.length, 1); assert.deepStrictEqual((await judged(everywhere.concat(pair))).stories, []);
 });

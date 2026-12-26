@@ -13,13 +13,15 @@
     HISTORY: 3 * DAY, KNOWN_DAYS: 3,                        // before "first time" or "suddenly" means anything
     ROAST_WINDOW: 300, ROAST_RC4: 3, ROAST_ANY: 6,          // service accounts asked for, in five minutes
     SPRAY_WINDOW: 1800, SPRAY: 10, SPRAY_SHARE: 0.5,        // accounts failing from one source, in half an hour
+    OUTAGE: 5, OVERLAP: 0.7,                                // machines at it at once, and how few of their accounts are different
     FAST_WINDOW: 10, FAST: 5,                               // or this many in ten seconds, which nobody types
     FAN_WINDOW: HOUR, FAN: 10, FAN_TIMES: 3, FAN_NEW: 20,   // servers reached in an hour
-    GUESS_WINDOW: 600, GUESS: 10, GUESS_WRONG: 3, GUESS_HIT: HOUR, // failures for one account in ten minutes, and a sign-in soon after
-    SWEEP_WINDOW: 10, SWEEP: 10,                            // servers one account reached in ten seconds
-    HOP_WINDOW: DAY, HOP: 5, HOP_MANY: 20,                               // accounts new to one machine, in a day
+    GUESS_WINDOW: 600, GUESS: 10, GUESS_WRONG: 3, GUESS_HIT: HOUR, GUESS_BIG: 30, MANY: 20, // failures for one account in ten minutes, and a sign-in soon after
+    SWEEP_WINDOW: 10, SWEEP: 10, SWEEP_BIG: 20, SWEEP_GAP: HOUR,                            // servers one account reached in ten seconds
+    HOP_WINDOW: DAY, HOP: 5, HOP_MANY: 20, HOP_TIMES: 3,                               // accounts new to one machine, in a day
     NEW_SHARE: 0.5,                                         // of a burst's servers, how many the account had never used
     COMMON: 0.02,                                           // what more than this share of pairs do is ordinary in this log
+    HABIT: 5,                                               // accounts doing the same from one machine, on three days, make it that machine's habit
     REGULAR_DAYS: 3,                                        // the same burst on this many days is a routine
     AES_BEFORE: 10, RC4_SHARE: 0.05, RARE_TICKETS: 300, RARE_SHARE: 0.02,
     NTLM_KERB: 5, NTLM_DAYS: 2, NTLM_SHARE: 0.05,
@@ -33,16 +35,16 @@
     'roast-rc4': { points: 15, name: 'RC4 ticket to crack', why: 'The ticket came encrypted with RC4, which is much quicker to crack than AES.', limit: 'Some old service accounts have no AES keys and always get RC4.' },
     'rc4-change': { points: 30, name: 'RC4 where it normally gets AES', why: 'This account\'s tickets are normally AES, and this one was RC4. Roasting tools ask for RC4 on purpose. On domain controllers with Microsoft\'s 2026 updates, AES is the default, so RC4 means more.', limit: 'Needs at least 10 earlier tickets for the service (5 sign-ins for a user), 95% of them AES. The event shows the ticket the service got, not why.' },
     'rc4-rare': { points: 15, name: 'RC4 in a log that\'s nearly all AES', why: 'Almost every ticket in this log is AES. There isn\'t enough history for this service to say what it normally gets.', limit: 'An old service that\'s rarely used looks the same.' },
-    spray: { points: 45, name: 'Password spraying', why: 'One source failed to sign in to many different accounts that exist. Trying one password on everyone avoids locking anyone out.', limit: 'Needs 10 accounts in half an hour, or 5 in ten seconds, and at least half of the accounts active from that source failing. Slower spraying, or spraying from many addresses, stays under that. A broken app or an expired password on a shared machine can look similar.' },
+    spray: { points: 45, name: 'Password spraying', why: 'One source failed to sign in to many different accounts that exist. Trying one password on everyone avoids locking anyone out.', limit: 'Needs 10 accounts in half an hour, or 5 in ten seconds, and at least half of the accounts active from that source failing. Slower spraying, or spraying from many addresses, stays under that. A broken app or an expired password on a shared machine can look similar. When the same accounts fail on five or more machines at once, a service is probably down, and it only adds 20.' },
     'user-enum': { points: 45, name: 'User enumeration', why: 'One source tried many account names that don\'t exist. That\'s guessing at usernames.', limit: 'Needs 10 names in half an hour, or 5 failures in ten seconds. A script with an old staff list looks the same.' },
     'spray-hit': { points: 30, name: 'Signed in during the guessing', why: 'An account that had never signed in from this source did so while it was spraying passwords or trying names. One of the guesses may have worked.', limit: 'If the log starts just before the guessing, someone\'s ordinary sign-in from there can look new.' },
-    guessing: { points: 40, name: 'Password guessing', why: 'Many wrong passwords for one account in a few minutes.', limit: 'Needs 10 failures in ten minutes, at least 3 of them wrong passwords and the rest lockouts. An old password saved in a service, a phone or a mail app looks the same, so it only adds 20 points when all of it comes from machines the account normally uses, and isn\'t tagged when it happens on three or more days. Slower guessing stays under that.' },
+    guessing: { points: 40, name: 'Password guessing', why: 'Many wrong passwords for one account in a few minutes.', limit: 'Needs 10 failures in ten minutes, at least 3 of them wrong passwords and the rest lockouts. An old password saved in a service, a phone or a mail app looks the same, so it only adds 20 points when all of it comes from machines the account normally uses, when that machine sees this from many people, or when twenty or more accounts do it in a log of three days or longer and it\'s under 30 failures. It isn\'t tagged when it happens on three or more days. Slower guessing stays under that.' },
     'guessing-hit': { points: 30, name: 'Signed in after the guessing', why: 'The account signed in within an hour of those wrong passwords, from the same source, which it had never signed in from before.', limit: 'In a short log, someone who forgot their password and then remembered it can look the same.' },
     'new-machine': { points: 15, name: 'First time on this machine', why: 'The account had never signed in from here before.', limit: 'People do get new laptops. Only judged after three days of history, for accounts seen on three earlier days. For an address with no machine name, only a new network counts, since addresses move: the /24, or in Entra ID\'s log the network\'s owner (its ASN). An account that\'s on a new machine every other day isn\'t tagged.' },
-    'many-accounts': { points: 30, name: 'Many accounts new to this machine', why: 'Five or more accounts that normally sign in elsewhere used this machine for the first time within a day. Someone working through stolen passwords does that from one place.', limit: 'A new terminal server or a shared computer in a new office looks the same. Only judged after three days of history, and not when more accounts than that had used the machine before. It adds 10 when the log has hardly seen the machine, unless it\'s 20 accounts or more.' },
+    'many-accounts': { points: 30, name: 'Many accounts new to this machine', why: 'Five or more accounts that normally sign in elsewhere used this machine for the first time within a day. Someone working through stolen passwords does that from one place.', limit: 'A new terminal server or a shared computer in a new office looks the same. Only judged after three days of history, and only when more accounts are new in a day than had ever used the machine before. It adds 10 when the log has hardly seen the machine, unless it\'s 20 accounts or more.' },
     'new-service': { points: 10, name: 'First time to this service', why: 'The account had never asked for this server or service before.', limit: 'Only judged after three days of history, for accounts seen on three earlier days. A new project looks the same. An account that does it every other day isn\'t tagged, unless it\'s also new to the machine it came from.' },
-    'fan-out': { points: 30, name: 'Suddenly reaching many servers', why: 'Many different servers in one hour, at least three times this account\'s or machine\'s busiest hour on earlier days.', limit: 'Admins do this on patch day. Without three days of history it takes 20 servers and only adds 20 points. It adds 15 when the account had used most of those servers before. Domain controllers, and servers most machines talk to, don\'t count.' },
-    sweep: { points: 40, name: 'Many servers in seconds', why: 'One account reached 10 or more servers in ten seconds. Tools that map a network, such as BloodHound, do that. People don\'t.', limit: 'Scanners, monitoring and software deployment do it too, so it isn\'t tagged when the account does it on three or more days. With three days of history, at least half of the servers have to be new to the account. A short log can\'t tell. It replaces the fan-out tag, so the same burst doesn\'t count twice.' },
+    'fan-out': { points: 30, name: 'Suddenly reaching many servers', why: 'Many different servers in one hour, at least three times this account\'s or machine\'s busiest hour on earlier days.', limit: 'Admins do this on patch day. Without three days of history it takes 20 servers and only adds 20 points. It adds 15 when the account had used most of those servers before. A burst that goes on for three days isn\'t sudden, and isn\'t tagged. Domain controllers, and servers most machines talk to, don\'t count.' },
+    sweep: { points: 40, name: 'Many servers in seconds', why: 'One account reached 10 or more servers in ten seconds. Tools that map a network, such as BloodHound, do that. People don\'t.', limit: 'Scanners, monitoring and software deployment do it too, so it isn\'t tagged when the account does it on three or more days. With three days of history, at least half of the servers have to be new to the account. A machine whose visitors all do it on three days has a logon script, and isn\'t tagged. Where twenty or more accounts do it in a log of three days or longer, a sweep of fewer than 20 servers adds 15. A short log can\'t tell. It replaces the fan-out tag, so the same burst doesn\'t count twice.' },
     'ntlm-switch': { points: 25, name: 'NTLM where it normally uses Kerberos', why: 'This pair normally signs in with Kerberos. A stolen password hash only works with NTLM (pass the hash).', limit: 'Connecting by IP address instead of by name also falls back to NTLM. Where more than one in fifty pairs go back and forth, it only adds 10. A domain controller\'s 4776 names the workstation, not the server.' },
     'no-tgt': { points: 15, name: 'Service ticket with no ticket-granting ticket', why: 'No ticket-granting ticket for this account from this machine in the ten hours before. A forged one (a golden ticket) never shows up in the log.', limit: 'Another domain controller may have issued it. Not judged in the first ten hours of the log, with fewer than ten accounts to compare, or when more than one in ten sign-ins lack one, which means a controller\'s log is missing.' },
     privileged: { points: 5, name: 'Privileged sign-in', context: true, why: 'Signed in with administrator rights (4672). Context, not an alarm.', limit: 'Only seen in the log of the server that was signed in to.' },
@@ -91,6 +93,7 @@
 
     // each conversation's memory, looked up once
     const isIP = P.map((p) => /^[\d.]+$|:/.test(p));
+    const local = (u, s) => A[u].toLowerCase().startsWith(P[s].toLowerCase() + '\\');      // an account that exists only on the machine it signs in from
     const net = (p) => (p.includes(':') ? p.split(':').slice(0, 4).join(':') : p.slice(0, p.lastIndexOf('.')));
     const M = new Array(nC);
     // Entra's log has its own history: thirty days of it doesn't make one day of Windows logs a baseline, or the other way
@@ -122,10 +125,12 @@
       // ten in ten seconds: nobody clicks that fast
       if (who === 'account') {
         const quick = new Set(); for (let j = w.q.length - 1; j >= w.h && t[w.q[j]] >= t[i] - T.SWEEP_WINDOW; j--) quick.add(svc[w.q[j]]);
-        if (w.sweep && t[i] - w.sweep.last > T.SWEEP_WINDOW) w.sweep = null;
-        if (w.sweep) { w.sweep.last = t[i]; w.sweep.rows.push(i); } else if (quick.size >= T.SWEEP) {
+        if (w.sweep && t[i] - w.sweep.last > T.SWEEP_GAP) w.sweep = null;
+        if (quick.size >= T.SWEEP) {
           const day = Math.floor(t[i] / DAY); if (ent.sweepDay !== day) { ent.sweepDay = day; ent.sweeps = (ent.sweeps || 0) + 1; }
-          sweepBursts.push(w.sweep = { ent, knows: history(i) >= T.HISTORY && ent.days > T.KNOWN_DAYS, last: t[i], i, rows: w.q.slice(w.h).filter((y) => t[y] >= t[i] - T.SWEEP_WINDOW) });
+          if (!w.sweep) sweepBursts.push(w.sweep = { ent, knows: history(i) >= T.HISTORY && ent.days > T.KNOWN_DAYS, last: t[i], i, rows: new Set() });
+          for (let j = w.q.length - 1; j >= w.h && t[w.q[j]] >= t[i] - T.SWEEP_WINDOW && !(w.sweep.rows.has(w.q[j]) && j < w.q.length - 1); j--) w.sweep.rows.add(w.q[j]);
+          w.sweep.last = t[i];
         }
       }
       const m = w.in.size;
@@ -216,9 +221,9 @@
           const g = w || { q: [], burst: null }; if (!w) guesses.set(who, g);
           g.q.push([i, why]); while (t[g.q[0][0]] < t[i] - T.GUESS_WINDOW) g.q.shift();
           if (g.burst && t[i] - g.burst.last > T.GUESS_WINDOW) g.burst = null;
-          if (g.burst) { g.burst.last = t[i]; g.burst.rows.push(i); g.burst.src.add(s); if (m.su.days < 2) g.burst.own = false; } else if (g.q.length >= T.GUESS && g.q.reduce((a, x) => a + (x[1] === 'password'), 0) >= T.GUESS_WRONG) {
+          if (g.burst) { g.burst.last = t[i]; g.burst.rows.push(i); g.burst.src.add(s); if (m.su.days < 2 && !local(u, s)) g.burst.own = false; } else if (g.q.length >= T.GUESS && g.q.reduce((a, x) => a + (x[1] === 'password'), 0) >= T.GUESS_WRONG) {
             if (m.u.guessDay !== day) { m.u.guessDay = day; m.u.guessed = (m.u.guessed || 0) + 1; }
-            guessBursts.push(g.burst = { ent: m.u, last: t[i], i, rows: g.q.map((x) => x[0]), own: g.q.every((x) => { const p = mem(conv[x[0]]).su; return p.days >= 2; }), src: new Set(g.q.map((x) => src[x[0]])), hits: [] });
+            guessBursts.push(g.burst = { ent: m.u, last: t[i], i, rows: g.q.map((x) => x[0]), own: g.q.every((x) => { const p = mem(conv[x[0]]).su; return p.days >= 2 || local(user[x[0]], src[x[0]]); }), src: new Set(g.q.map((x) => src[x[0]])), hits: [] });
           }
         } else if (w && w.burst && (!(fl & FLAG.FAIL) || right) && t[i] - w.burst.last <= T.GUESS_HIT && !m.su.seen && w.burst.src.has(s)) w.burst.hits.push([c, i, right]);
       }
@@ -242,16 +247,19 @@
           if (!m.su.seen && s !== v && (!m.un || !m.un.seen)) {
             m.su.fresh = t[i]; if (m.u.newDay !== day) { m.u.newDay = day; m.u.newDays = (m.u.newDays || 0) + 1; }
             // ---- one machine, one account after another
-            let h = hops.get(s); if (!h) hops.set(s, h = { q: [], burst: null });
-            h.q.push([i, u, m.s.accounts || 0]); while (t[h.q[0][0]] < t[i] - T.HOP_WINDOW) h.q.shift();
+            let h = hops.get(s); if (!h) hops.set(s, h = { q: [], burst: null, bad: new Set() });
+            h.q.push([i, u, (m.s.accounts || 0) - h.bad.size]); while (t[h.q[0][0]] < t[i] - T.HOP_WINDOW) h.q.shift();   // who came in a big burst isn't one of its regulars
             if (h.burst && t[i] - h.burst.last > T.HOP_WINDOW) h.burst = null;
-            if (h.burst) { h.burst.last = t[i]; h.burst.who.add(u); } else if (new Set(h.q.map((x) => x[1])).size >= T.HOP) hopBursts.push(h.burst = { i, s, first: t[h.q[0][0]], last: t[i], who: new Set(h.q.map((x) => x[1])), usual: h.q[0][2], knows: m.s.days > T.KNOWN_DAYS });
+            const who = new Set(h.q.map((x) => x[1]));
+            if (who.size >= T.HOP && who.size >= h.q[0][2]) { if (!h.burst) hopBursts.push(h.burst = { i, s, first: t[h.q[0][0]], who, knows: m.s.days > T.KNOWN_DAYS }); h.burst.last = t[i]; for (const x of who) h.burst.who.add(x);
+              if (h.burst.who.size >= T.HOP_MANY && h.burst.who.size >= T.HOP_TIMES * h.q[0][2]) for (const x of h.burst.who) h.bad.add(x); }
           }
           if (!m.uv.seen && v !== log.krbtgt && !dcs.has(v) && log.svcType[v] <= 2 && s !== v) { tag(c, 'new-service', { t: t[i] }); if (m.u.svcDay !== day) { m.u.svcDay = day; m.u.svcDays = (m.u.svcDays || 0) + 1; } }
         }
         if (history(i) >= T.HISTORY && m.judged !== day) { m.judged = day; if (m.u.judgedDay !== day) { m.u.judgedDay = day; m.u.judged = (m.u.judged || 0) + 1; } }
         if (t[i] - m.su.fresh < DAY) tag(c, 'new-machine', { t: m.su.fresh });      // everything it did there on the first day
         if (m.su.day !== day) { m.su.day = day; m.su.days++; }
+        if (!m.su.seen) m.su.first = t[i];
         if (!m.uv.seen) m.uv.born = t[i];
         if (!m.su.seen) m.s.accounts = (m.s.accounts || 0) + 1;
         m.su.seen++; m.uv.seen++; if (m.un) m.un.seen++;
@@ -313,7 +321,9 @@
     }
     // servers in a burst that the account doing it had never used before
     const fresh = (rows) => { const at = t[rows[0]], s = new Set(); for (const x of rows) { const p = mem(conv[x]).uv; if (!p.seen || p.born >= at) s.add(svc[x]); } return s.size; };
+    const habit = (list) => { const by = new Map(); for (const b of list) for (const s of new Set(Array.from(b.rows, (x) => src[x]))) { let h = by.get(s); if (!h) by.set(s, h = { who: new Set(), days: new Set() }); h.who.add(user[b.i]); h.days.add(Math.floor(t[b.i] / DAY)); } return (s) => { const h = by.get(s); return !!h && h.who.size >= T.HABIT && h.days.size >= T.REGULAR_DAYS; }; };
     for (const b of fanBursts) {
+      if (b.last - t[b.rows[0]] >= T.REGULAR_DAYS * DAY) continue;           // days on end isn't sudden
       if (!b.knows) {   // no history: a routine shows as the same entity doing about the same on other days
         const ent = b.ent; if (ent.today > ent.max) ent.max = ent.today;
         const other = fanBursts.filter((x) => x.ent === ent && x.day !== b.day && x.servers >= b.servers / 2);
@@ -332,29 +342,40 @@
       if (!added) findings[f].gone = true;
       for (const x of b.rows) { const m = tags[conv[x]]; if (m) m.delete('new-service'); }        // new servers are what a fan-out is
     }
+    const sweeper = habit(sweepBursts), front = habit(guessBursts);           // a logon script, a web portal: whoever comes through it does this
+    const long = n > 0 && t[n - 1] - t[0] >= T.HISTORY, sweptAll = long && new Set(sweepBursts.map((b) => user[b.i])).size >= T.MANY;   // twenty people do it: it's how this place works
     for (const b of sweepBursts) {
       if (b.ent.sweeps >= T.REGULAR_DAYS) continue;
-      const servers = new Set(b.rows.map((x) => svc[x]));
+      b.rows = Array.from(b.rows).filter((x) => !sweeper(src[x])).sort((x, y) => x - y); const servers = new Set(b.rows.map((x) => svc[x]));
+      if (servers.size < T.SWEEP) continue;
       if (b.knows && fresh(b.rows) < servers.size * T.NEW_SHARE) continue;      // the servers it always uses, only quickly
       const f = find('sweep', b.i, { servers });
-      for (const x of b.rows) { touch(f, x); const m = tags[conv[x]]; if (m) { m.delete('new-service'); m.delete('fan-out'); } tag(conv[x], 'sweep', null, f, undefined, t[x]); }
+      for (const x of b.rows) { touch(f, x); const m = tags[conv[x]]; if (m) { m.delete('new-service'); m.delete('fan-out'); } tag(conv[x], 'sweep', null, f, sweptAll && servers.size < T.SWEEP_BIG ? 15 : undefined, t[x]); }
     }
+    const guessed = new Set(guessBursts.map((b) => user[b.i])).size, everyDay = long && guessed >= T.MANY;
     for (const b of guessBursts) {
       if (b.ent.guessed >= T.REGULAR_DAYS) continue;
+      const mild = b.own || front(src[b.i]) || (everyDay && b.rows.length < T.GUESS_BIG);
       const f = find('guessing', b.i, { n: b.rows.length, from: b.src, own: b.own });
-      for (const x of b.rows) { touch(f, x); tag(conv[x], 'guessing', null, f, b.own ? 20 : undefined, t[x]); }
-      for (const [c, i, mfa] of b.hits) { touch(f, i); tag(c, 'guessing-hit', { mfa }, f, undefined, t[i]); }
+      for (const x of b.rows) { touch(f, x); if (!(tags[conv[x]] && tags[conv[x]].has('spray'))) tag(conv[x], 'guessing', null, f, mild ? 20 : undefined, t[x]); }
+      for (const [c, i, mfa] of b.hits) { touch(f, i); tag(c, 'guessing-hit', { mfa }, f, front(src[i]) ? 15 : undefined, t[i]); }
     }
     // someone who's on another machine, or another server, every other day isn't news
     const often = (n, u) => n >= T.REGULAR_DAYS && n >= (u.judged || 0) * 0.5;
     for (let c = 0; c < nC; c++) { const g = tags[c], u = g && M[c] && M[c].u; if (!u || isCloud(c)) continue; if (often(u.newDays || 0, u)) g.delete('new-machine'); if (often(u.svcDays || 0, u) && !g.has('new-machine')) g.delete('new-service'); }
     const from = new Map(hopBursts.map((b) => [b.s, []])); if (from.size) for (let c = 0; c < nC; c++) { const l = from.get(log.convSrc[c]); if (l && !isCloud(c)) l.push(c); }
     for (const b of hopBursts) {
-      if (b.who.size < b.usual) continue;
       const f = find('many-accounts', b.i, { accounts: b.who });
       // and whatever those accounts did from there afterwards: a week later it still isn't normal
-      for (const c of from.get(b.s)) if (b.who.has(log.convUser[c]) && M[c]) { const r = log.start[c], at = t[log.rows[r]]; if (at < b.first) continue; tag(c, 'many-accounts', null, f, b.knows || b.who.size >= T.HOP_MANY ? undefined : 10, at); const x = findings[f]; x.convs.add(c); if (at > x.t1) x.t1 = at; if (at < x.t0) x.t0 = at; }
+      for (const c of from.get(b.s)) if (M[c] && (b.who.has(log.convUser[c]) || (M[c].su.first >= b.first && M[c].su.first <= b.last))) { const r = log.start[c], at = t[log.rows[r]]; if (at < b.first) continue; tag(c, 'many-accounts', null, f, b.knows || b.who.size >= T.HOP_MANY ? undefined : 10, at); const x = findings[f]; x.convs.add(c); if (at > x.t1) x.t1 = at; if (at < x.t0) x.t0 = at; }
     }
+    // the same accounts failing from many machines at once: a service is down. Whoever sprays from many machines shares the accounts out
+    const sprays = findings.map((x, f) => ({ x, f })).filter(({ x }) => x.rule === 'spray' && x.convs.size && !isCloud(x.convs.values().next().value)).sort((a, b) => a.x.t0 - b.x.t0);
+    for (const { x } of sprays) {
+      const near = sprays.filter((y) => Math.abs(y.x.t0 - x.t0) <= T.SPRAY_WINDOW), all = new Set(near.flatMap((y) => Array.from(y.x.d.accounts))), sum = near.reduce((a, y) => a + y.x.d.accounts.size, 0);
+      if (new Set(near.map((y) => y.x.src)).size >= T.OUTAGE && all.size <= sum * T.OVERLAP) x.d.outage = near.length;
+    }
+    for (const { x, f } of sprays) if (x.d.outage) for (const c of x.convs) { const g = tags[c] && tags[c].get('spray'); if (g && g.f === f) g.points = 20; }
     // where many pairs go back and forth between NTLM and Kerberos, one more says little
     if (switched.length > T.COMMON * steady && steady >= 200) for (const g of tags) { const x = g && g.get('ntlm-switch'); if (x) { x.points = 10; x.d.common = switched.length / steady; } }
     const gaps = checked.size ? missing.size / checked.size : 0;

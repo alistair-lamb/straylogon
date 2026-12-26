@@ -10,7 +10,7 @@
     'roast-rc4': () => 'RC4 ticket to crack',
     'rc4-change': (d) => 'RC4, after ' + plural(d.aes, 'AES ticket') + ' for ' + d.what,
     'rc4-rare': (d) => 'RC4, when ' + (100 - 100 * d.share).toFixed(d.share < 0.01 && d.share > 0 ? 1 : 0) + '% of tickets are AES',
-    spray: (d, f) => 'password spraying: ' + f.d.accounts.size + ' accounts from ' + D.log.places[f.src],
+    spray: (d, f) => 'password spraying: ' + f.d.accounts.size + ' accounts from ' + D.log.places[f.src] + (f.d.outage ? ', and the same ones failed on ' + (f.d.outage - 1) + ' other machines at the time: maybe a service was down' : ''),
     'user-enum': (d, f) => 'user enumeration: ' + f.d.accounts.size + ' names that don\'t exist, from ' + D.log.places[f.src],
     'spray-hit': (d, f) => (d.mfa ? 'right password' : 'signed in') + ' while ' + (d.wide ? 'that network' : D.log.places[f.src]) + ' was guessing',
     'spray-wide': (d, f) => 'password spraying: ' + f.d.accounts.size + ' accounts from ' + f.d.from.size + ' addresses on one network' + (f.d.asn ? ' (AS' + f.d.asn + ')' : ''),

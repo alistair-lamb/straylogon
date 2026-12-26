@@ -238,3 +238,52 @@ test('first times say nothing for an account that has them every other day', asy
 test('guessing from the account\'s own machine counts for half', async () => {
   const r = await run(usual('ana', '10.0.0.5').concat(wrong('ana', '10.0.0.5', 15, 5 * DAY))); assert.deepStrictEqual([r.tags('ana'), r.score('ana')], [['guessing'], 20]);
 });
+
+// ---- what a real network taught (docs/test-results.md)
+test('a logon script: when everyone who comes through one machine sweeps the same servers, that\'s the machine', async () => {
+  const script = (d, k) => many(3, (u, i) => reach(u + 'd' + k, '10.0.0.9', 12, d + i * 900, 0.5)).flat();
+  assert.deepStrictEqual((await run(days(4, script))).tags(), []);
+  assert.ok((await run(days(2, script))).tags().includes('sweep'), 'two days are no habit');
+  const r = await run(days(4, script).concat(reach('ana', '10.0.0.66', 12, 3 * DAY, 0.5))); assert.deepStrictEqual([r.tags('10.0.0.66'), r.score('10.0.0.66')], [['sweep'], 40], 'from anywhere else it still counts');
+});
+test('where twenty people sweep a dozen servers, only a big sweep stands out', async () => {
+  const all = many(22, (u, i) => reach(u, '10.0.1.' + i, 11, (i % 4) * DAY + i * 600, 0.5)).flat();
+  const r = await run(all.concat(reach('ana', '10.9.9.9', 25, 3 * DAY, 0.2))); assert.deepStrictEqual([r.score('user3'), r.score('ana')], [15, 40]);
+});
+test('one scan with pauses in it is one lead', async () => {
+  const r = await run(Array.from({ length: 5 }, (_, k) => Array.from({ length: 12 }, (_, i) => ticket('ana', '10.0.0.66', 'S' + k + 'X' + i + '$', k * 300 + i * 0.5))).flat());
+  assert.deepStrictEqual([r.J.findings.filter((f) => f.rule === 'sweep' && f.convs.length).length, r.J.findings.find((f) => f.rule === 'sweep').d.servers.size], [1, 60]);
+});
+test('the same accounts failing on five machines at once is a service that\'s down', async () => {
+  const down = (n, who) => many(n, (_, k) => many(12, (u, i) => badPassword(who ? u + 'at' + k : u, '10.0.2.' + k, k * 60 + i * 3))).flat();
+  assert.deepStrictEqual([(await run(down(6))).score(''), (await run(down(4))).score('')], [20, 45]);
+  assert.strictEqual((await run(down(6, true))).score(''), 45, 'different accounts on each: someone is sharing the work out');
+});
+test('the same failures aren\'t counted as spraying and as guessing', async () => {
+  const r = await run(many(12, (u, i) => wrong(u, '10.0.0.66', i ? 1 : 12, i * 3, 1)).flat()); assert.deepStrictEqual([r.tags('user0'), r.score('user0')], [['spray'], 45]);
+});
+test('guessing: where it happens to twenty people, thirty failures count and ten don\'t', async () => {
+  const slips = many(22, (u, i) => wrong(u, '10.0.1.' + i, 12, (i % 4) * DAY + i * 900)).flat();
+  const r = await run(slips.concat(wrong('ana', '10.9.9.9', 40, 3 * DAY + 7 * HOUR))); assert.deepStrictEqual([r.score('user3'), r.score('ana')], [20, 40]);
+});
+test('a burst that goes on for days isn\'t sudden', async () => {
+  const r = await run(Array.from({ length: 4 * 48 }, (_, k) => many(1, () => ticket('u' + k, '10.0.0.9', 'SRV' + (k % 40) + '$', k * 1800))).flat(1).concat(Array.from({ length: 4 * 24 * 25 }, (_, k) => ticket('v' + (k % 60), '10.0.0.9', 'SRV' + (k % 40) + '$', k * 144))));
+  assert.ok(!r.tags().includes('fan-out'), r.tags() + '');
+});
+
+test('guessing at a front door, or at an account that only lives on that machine, counts for half', async () => {
+  const portal = days(4, (d) => many(3, (u, i) => wrong(u + 'd' + d / DAY, '10.0.0.9', 12, d + i * 1200)).flat());
+  assert.strictEqual((await run(portal)).score('10.0.0.9'), 20, 'three people a day mistype on the web portal');
+  const at = (user, from) => Array.from({ length: 15 }, (_, i) => [4625, i * 5, { TargetUserName: user, TargetDomainName: 'WS-7', LogonType: 3, AuthenticationPackageName: 'NTLM', WorkstationName: from, IpAddress: '-', Status: '0xc000006d', SubStatus: '0xc000006a' }, 'ws-7.corp.example.local']);
+  assert.deepStrictEqual([(await run(at('admin', 'WS-7'))).score('admin'), (await run(at('admin', 'WS-9'))).score('admin')], [20, 40]);
+});
+test('many-accounts takes in the accounts nobody had seen before, once it\'s going', async () => {
+  const hop = team.slice(0, 6).map((u, i) => ticket(u, '10.9.9.9', 'SRV0' + i + '$', 5 * DAY + i * 600)), stranger = ticket('stranger', '10.9.9.9', 'SRV09$', 5 * DAY + 2000);
+  const r = await run(known(team).concat(usual('owen', '10.9.9.9', 9), hop, [stranger])); assert.ok(r.tags('stranger').includes('many-accounts'), r.tags('stranger') + ''); assert.ok(!r.tags('owen').includes('many-accounts'));
+});
+
+test('accounts that came in a big burst don\'t make the next burst look ordinary', async () => {
+  const crew = many(32, (u) => 'p' + u), hop = (from, n, t) => crew.slice(from, from + n).map((u, i) => ticket(u, '10.9.9.9', 'X' + from + i + '$', t + i * 600));
+  const r = await run(known(crew, 11).concat(usual('owen', '10.9.9.9', 11), hop(0, 24, 5 * DAY), hop(24, 6, 8 * DAY)));
+  assert.ok(r.tags('10.9.9.9 > puser26').includes('many-accounts'), r.tags('10.9.9.9 > puser26') + '');
+});

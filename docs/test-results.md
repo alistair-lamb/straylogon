@@ -75,30 +75,38 @@ The map's guess was right for every one of about 235 machines in two made-up com
 
 Los Alamos National Laboratory published 58 days of its own sign-ins, anonymised, with a list of what its red team did ([2015](https://csr.lanl.gov/data/cyber1/)). It has no ticket encryption, no reasons for failures and no event numbers, so it tests first times, bursts and NTLM, not roasting.
 
-**0.1.0-rc.8**, on days 3 to 9 (15 million sign-ins, 3 million after leaving out repeats within the hour):
+The first 16 days: 14,000 accounts, 14,000 machines and 35 million sign-ins, 7 million after leaving out repeats within the hour. The rules were tuned on **days 1 to 9**, and days 10 to 16 were kept to check with:
 
-| | High | Medium | Some | Nothing |
-|---|---|---|---|---|
-| The red team's 223 paths | 51 | 113 | 51 | 8 |
-| Everyone else's 189,686 | 417 | 5,441 | 43,730 | 140,098 |
-
-It found the red team: 164 of 223 paths scored 40 or more, and the first lead with them in it was number 4. It was also far too noisy: 1,321 leads in a week, and one story of 1,124 of them, because everybody meets on shared machines.
-
-**0.1.0-rc.9** is the answer to that. It hasn't been run on the real days yet. It was tuned on a made-up network about as big and as messy, two seeds, sixteen days, with a red team on the same days:
-
-| | rc.8 | rc.9 |
+| | rc.8 | rc.10 |
 |---|---|---|
-| Leads of 40 or more | 1,098 and 1,064 | 57 and 78 |
-| Longest story | 363 and 341 | 4 and 3 |
-| Red team paths at 40 or more, of about 620 | 199 and 204 | 359 and 356 |
-| First lead with the red team in it | number 51 and 54 | number 1 |
+| **Days 1 to 9:** leads of 40 or more | 1,332 | 72 |
+| Red team paths at 40 or more, of 232 | 70% | 85% |
+| Where the red team is in the list of leads | 6, 35, 36... | 1, 2, 3, 10 |
+| **Days 10 to 16:** leads of 40 or more | 1,442 | 68 |
+| Red team paths at 40 or more, of 221 | 14% | 78% |
+| Where the red team is in the list of leads | 6, 159, 160... | 1 to 6, 15, 22 |
+| Longest story, all 16 days | 1,768 leads | 18 |
 
-The same person wrote that network and the rules, so only the real days can say whether it holds. What changed:
+**Two changes came after looking at days 10 to 16**, so the last column isn't a clean exam. On the first look those days gave 176 leads and 55%, with the red team already in places 1 to 5. Then:
+
+- A scan with pauses in it became one lead. 111 of the 176 were one machine trying one account on thousands of others on day 15. It isn't on the red team's list, but it should be flagged.
+- Accounts that came to a machine in one big burst no longer count as its regulars, so new ones a few days later still stand out. That took 55% to 78%, for one more lead.
+
+Nothing after day 16 has been looked at.
+
+**What it still misses:** 28 red team paths score nothing. 15 of those are from days 2 and 3, when it's still learning what's usual, and the rest are mostly the red team going back to where it had been. Another 48 score 10 to 39, too little to be a lead of their own.
+
+**What's left** is about seven leads a day, more than half of them someone or something failing many times on one account. Nobody but Los Alamos can say how many of those were worth a look.
+
+What the real network taught, over rc.9 and rc.10:
 
 - **What's new, not only what's a lot.** A burst over servers an account always uses counts for less, or not at all.
-- **Many accounts, one machine** is a new rule. A machine that works through dozens of stolen accounts used to stay under 40, because each account did little. It counts for less on a machine the log has hardly seen: with one controller's log missing, a terminal server looks like that.
-- **A burst doesn't become normal by lasting.** After one busy day, the attacker's second round used to score nothing.
-- **What half the network does is worth less:** NTLM where pairs go back and forth all the time, and first times for accounts that have them every other day.
+- **Many accounts, one machine** is a new rule. A machine that works through dozens of stolen accounts used to stay under 40, because each account did little.
+- **A burst doesn't become normal by lasting.** After one busy day, the attacker's second round used to score nothing. And a burst that lasts three days isn't sudden.
+- **Some machines are front doors.** Everybody who came through one gateway reached the same dozen servers in ten seconds, which is a logon script. That was 210 of 295 sweeps.
+- **What many people do is worth less:** small sweeps, a dozen wrong passwords, NTLM where pairs go back and forth.
+- **An outage isn't spraying.** The same accounts failing on ten servers in the same half hour means something was down.
+- **Shared machines and accounts tie no story together.**
 
 On the 12,353 paths of the earlier tests, 82 changed: administrators who are on a new server every other day lost the 10 points for it. No public attack sample changed.
 
