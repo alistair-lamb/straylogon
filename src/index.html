@@ -372,7 +372,7 @@ footer{display:grid;grid-template-columns:auto minmax(0,1fr);align-items:stretch
 #toast{position:fixed;left:50%;bottom:40px;transform:translateX(-50%);z-index:70;background:var(--ink);color:var(--bg);padding:9px 14px;border-radius:8px;font-size:13px;opacity:0;transition:opacity .2s;pointer-events:none;max-width:90vw}
 #toast.on{opacity:1}
 </style>
-<div class="ov drop" id="dropOv"><div class="box"><b id="dropT">Drop your logs</b><p id="dropP">Security.evtx from any number of machines, exports, or Zeek logs. They stay in your browser.</p></div></div>
+<div class="ov drop" id="dropOv"><div class="box"><b id="dropT">Drop your logs</b><p id="dropP">Security.evtx from any number of machines, exports, Zeek, or Entra ID sign-ins. They stay in your browser.</p></div></div>
 <div class="ov" id="zoneOv" role="dialog" aria-modal="true" aria-labelledby="zoneT">
   <div class="box set">
     <b id="zoneT">Which time zone?</b>
@@ -396,9 +396,9 @@ footer{display:grid;grid-template-columns:auto minmax(0,1fr);align-items:stretch
     <label for="setExpected">Accounts expected to sign in without pre-authentication</label>
     <p>Old printers and appliances, mostly. The AS-REP roasting rule leaves them alone. One per line. Kept until you close the page, and never stored.</p>
     <textarea id="setExpected" rows="3" spellcheck="false" placeholder="mfp-scan"></textarea>
-    <label for="setAlias">Services with two names</label>
-    <p>Zeek names a service the way it was asked for; Windows names the account that runs it. Pair them, one per line, and they count as one. Kept until you close the page, and never stored.</p>
-    <textarea id="setAlias" rows="2" spellcheck="false" placeholder="MSSQLSvc/sql01=svc_sql01"></textarea>
+    <label for="setAlias">Two names for one thing</label>
+    <p>Zeek names a service the way it was asked for; Windows names the account that runs it. Entra ID's people have an address, <code>@corp.com</code>, where Windows has a domain. Pair them, one per line, and they count as one. Kept until you close the page, and never stored.</p>
+    <textarea id="setAlias" rows="2" spellcheck="false" placeholder="MSSQLSvc/sql01=svc_sql01&#10;@corp.com=CORP"></textarea>
     <label for="setNames">Your field names</label>
     <p>For CSV and JSON exports whose columns have names of their own: <code>role=your_field</code>, one per line. Splunk's and Sentinel's usual names work without this.</p>
     <textarea id="setNames" rows="4" spellcheck="false" placeholder="user=acct_name&#10;address=client_ip&#10;encryption=tkt_enc"></textarea>
@@ -417,6 +417,7 @@ footer{display:grid;grid-template-columns:auto minmax(0,1fr);align-items:stretch
 <!--BYTES-->
 <!--WINEVTX-->
 <!--FIELDS-->
+<!--ENTRA-->
 <!--COLLECT-->
 <!--READERS-->
 <!--SESSION-->

@@ -89,7 +89,7 @@
       const names = new Map(open.map((f) => [f.id, f.name]));
       let buf = [];
       const n = gather().spell((e) => {
-        buf.push(JSON.stringify({ TimeCreated: stamp(e.t), EventID: e.id, Computer: e.host, EventRecordID: e.rec || undefined, ...e.f, straylogon: { file: names.get(e.file), zeek: e.zeek || undefined, ap: e.ap || undefined, failed: e.fail || undefined } }));
+        buf.push(JSON.stringify({ TimeCreated: stamp(e.t), EventID: e.id, Computer: e.host, EventRecordID: e.rec || undefined, ...e.f, entra: e.cloud, straylogon: { file: names.get(e.file), zeek: e.zeek || undefined, ap: e.ap || undefined, failed: e.fail || undefined } }));
         if (buf.length === 4000) { push(buf.join('\n') + '\n'); buf = []; }
       });
       if (buf.length) push(buf.join('\n') + '\n');

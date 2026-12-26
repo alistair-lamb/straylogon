@@ -5,7 +5,7 @@
 (function (root) {
   'use strict';
   const LIMIT = 150, FOLD = 5, FOLD_PLAIN = 10, COLOURS = 6, OPEN = 40;
-  const NAMES = { workstation: ['workstation', 'workstations'], server: ['server', 'servers'], dc: ['controller', 'controllers'], service: ['service account', 'service accounts'], address: ['address', 'addresses'], domain: ['domain', 'domains'], ntlm: ['unnamed server', 'unnamed servers'], account: ['account', 'accounts'] };
+  const NAMES = { workstation: ['workstation', 'workstations'], server: ['server', 'servers'], dc: ['controller', 'controllers'], service: ['service account', 'service accounts'], address: ['address', 'addresses'], domain: ['domain', 'domains'], ntlm: ['unnamed server', 'unnamed servers'], app: ['cloud app', 'cloud apps'], entra: ['Entra ID', 'Entra ID'], account: ['account', 'accounts'] };
 
   // What each place in a log is. Nothing in a sign-in log says "workstation", so a machine that several different people
   // sign in to over the network is taken for a server, and one that people only sign in from for a workstation. One with a
@@ -14,13 +14,14 @@
     const out = new Map(), dcs = new Set(L.dcs), into = new Map(), from = new Map(), round = new Map();
     for (let c = 0; c < L.convSrc.length; c++) {
       const u = L.convUser[c], s = L.convSrc[c], v = L.convSvc[c];
+      if (L.svcType[v] === 5) { if (!from.has(s)) from.set(s, -1); continue; }
       if (L.isMachine[u] || L.isSystem[u]) continue;
       if (!from.has(s)) from.set(s, u); else if (from.get(s) !== u) from.set(s, -1);
       if (s !== v && L.svcType[v] === 1) { round.set(s, (round.get(s) || 0) + 1); let x = into.get(v); if (!x) into.set(v, x = new Set()); if (x.size < 4) x.add(u); }
     }
     L.places.forEach((p, i) => {
       const t = L.svcType[i], reached = into.has(i) ? into.get(i).size : 0;
-      out.set(p, dcs.has(i) ? 'dc' : t === 3 ? 'domain' : t === 4 ? 'ntlm' : t === 2 ? 'service' : /^[\d.]+$|:/.test(p) ? 'address' : reached >= 4 || !from.has(i) || (reached >= 2 && from.get(i) >= 0 && round.get(i) >= 10) ? 'server' : 'workstation');
+      out.set(p, i === L.entra ? 'entra' : t === 5 ? 'app' : dcs.has(i) ? 'dc' : t === 3 ? 'domain' : t === 4 ? 'ntlm' : t === 2 ? 'service' : /^[\d.]+$|:/.test(p) ? 'address' : reached >= 4 || !from.has(i) || (reached >= 2 && from.get(i) >= 0 && round.get(i) >= 10) ? 'server' : 'workstation');
     });
     return out;
   }
@@ -131,7 +132,7 @@
   // fixed places and use their own fixed random numbers.
   function layout(g, W, H, d3, width, moved, was) {
     const B = { x0: 10, x1: W - 10, y0: 52, y1: H - 12 }, core = g.nodes.filter((x) => x.core), rest = g.nodes.filter((x) => !x.core), many = rest.length > 45;
-    const box = (x) => { const s = size(x), named = x.core || !many; return { w: Math.max(s, named ? Math.min(150, width(x)) / 2 : 0) + 5, h: s + (named ? 8 : 0) + 4, dy: named ? 7 : 0 }; };
+    const box = (x) => { const s = size(x), named = x.core || !many; return { w: Math.max(s, named ? Math.min(200, width(x)) / 2 : 0) + 5, h: s + (named ? 8 : 0) + 4, dy: named ? 7 : 0 }; };
     const cx = W / 2, cy = (B.y0 + B.y1) / 2;
     if (g.center) sides(g, B, box, cx, cy);
     else {

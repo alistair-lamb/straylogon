@@ -1,6 +1,6 @@
 # straylogon
 
-**Drop in Windows Security logs and see who signed in to what, from where, through which domain controller. The odd ones come first.**
+**Drop in Windows Security or Entra ID sign-in logs and see who signed in to what, from where, and what let them in. The odd ones come first.**
 
 One HTML file. Nothing to install, no server, and the page isn't allowed to use the network.
 
@@ -14,7 +14,7 @@ One HTML file. Nothing to install, no server, and the page isn't allowed to use 
 2. Export a log: `wevtutil epl Security dc01.evtx`
 3. Drop it on the page. Got another controller's log later? Drop that too.
 
-It reads **`Security.evtx`**, **event XML, JSON lines and CSV** from Splunk or Sentinel, and **Zeek**'s `kerberos.log` and `ntlm.log`. The rules that need to know what's usual want at least three days, or an older log as a baseline.
+It reads **`Security.evtx`**, **event XML, JSON lines and CSV** from Splunk or Sentinel, **Zeek**'s `kerberos.log` and `ntlm.log`, and **Entra ID** sign-ins from the portal, Graph, Sentinel or diagnostic settings. No domain controller needed. The rules that need to know what's usual want at least three days, or an older log as a baseline.
 
 ## What you get
 
@@ -28,15 +28,23 @@ It reads **`Security.evtx`**, **event XML, JSON lines and CSV** from Splunk or S
 
 ![The map: an unknown address sprays the domain and asks for 15 service accounts' tickets, then a workstation goes on to more than 20 servers](docs/map.png)
 
+![Windows and Entra ID in one map: an outside network sprays and takes over cloud accounts on the left, Kerberoasting and lateral movement on the right](docs/entra.png)
+
+<sub>Windows and Entra ID logs open together. Entra ID sits in the column where the domain controllers are.</sub>
+
 ## What it looks for
 
-AS-REP roasting, Kerberoasting, RC4 where an account normally gets AES, password spraying, user enumeration, first-time machines and services, one account suddenly reaching many servers, NTLM where Kerberos is normal, and service tickets with no ticket-granting ticket. Most compare an account with its own past. [Every rule, its points and its limits](docs/scoring.md).
+**Windows:** AS-REP roasting, Kerberoasting, RC4 where an account normally gets AES, password spraying, user enumeration, first-time machines and services, one account suddenly reaching many servers, NTLM where Kerberos is normal, and service tickets with no ticket-granting ticket.
+
+**Entra ID:** spraying from one address or many, password guessing, MFA prompts turned down and then approved, device code sign-ins, one session in two places, trying other apps after being stopped, password-only protocols, and first-time countries and networks.
+
+Most compare an account with its own past. [Every rule, its points and its limits](docs/scoring.md).
 
 It ranks leads. It doesn't give verdicts.
 
 ## What it can't tell you
 
-- A domain controller logs that a ticket was asked for, never that it was used. Add the server's log, or the page says "use not visible in these logs".
+- A domain controller logs that a ticket was asked for, never that it was used. Add the server's log, or the page says "use not visible in these logs". Entra ID is the same: it gives out a token, and what was done with it is in the app's own log.
 - In a two-hour log everything is new, so nothing is called new.
 - It hasn't been run on a real company's logs, so there is no false alarm rate here. [What was tested](docs/test-results.md).
 
@@ -48,4 +56,4 @@ It's the sign-in counterpart to [strayflow](https://github.com/alistair-lamb/str
 
 [Using it](docs/using.md) · [How it works](docs/how-it-works.md) · Build: `npm run build`, test: `npm test` (Node 20 or later, nothing to install)
 
-*Prototype, 0.1.0-rc.5.* MIT License. EVTX reading by [winevtx](vendor/winevtx/README.md) (MIT), diagrams by [d3](vendor/d3/LICENSE) (ISC) and [d3-sankey](vendor/d3-sankey/LICENSE) (BSD).
+*Prototype, 0.1.0-rc.6.* MIT License. EVTX reading by [winevtx](vendor/winevtx/README.md) (MIT), diagrams by [d3](vendor/d3/LICENSE) (ISC) and [d3-sankey](vendor/d3-sankey/LICENSE) (BSD).

@@ -109,7 +109,7 @@
       if (!good.length) {
         await undo();
         const other = d3.sum(mine, (f) => f.other);
-        throw new Error(r.errors.length ? r.errors[0].message : other ? 'it has ' + plural(other, 'record') + ', but none of the sign-in events this reads (4768, 4769, 4770, 4771, 4776, 4624, 4625, 4648)' : 'it holds no events');
+        throw new Error(r.errors.length ? r.errors[0].message : other ? 'it has ' + plural(other, 'record') + ', but none of the sign-in events this reads (4768, 4769, 4770, 4771, 4776, 4624, 4625, 4648, or Entra ID sign-ins)' : 'it holds no events');
       }
       const ask = good.filter((f) => f.bare);
       if (ask.length) {
@@ -122,6 +122,8 @@
       await run('keep', { ids: (adding ? rest : []).concat(good.map((f) => f.id)) });
       await build({ name, adding, change: adding ? { added: good.map((f) => f.name) } : null });
       hideBusy();
+      const empty = mine.filter((f) => !f.n && !f.other && !r.errors.some((e) => e.name === f.name)).map((f) => f.name);
+      if (empty.length && !r.errors.length) toast((empty.length === 1 ? empty[0] + ' has' : empty.length + ' of the files have') + ' nothing in ' + (empty.length === 1 ? 'it' : 'them') + ', so ' + (empty.length === 1 ? 'it was' : 'they were') + ' left out', 6000);
       if (r.errors.length) toast(r.errors.map((e) => e.name + ': ' + e.message).join('\n'), 8000);
     } catch (e) {
       hideBusy();
@@ -221,11 +223,11 @@
     const ids = Object.keys(L.counts).filter((k) => k !== '4672');
     D = {
       name, log: L, J, stats: r.stats, files: r.files, convs, n: L.n, t0: L.t0, t1: Math.max(L.t1, L.t0 + 1),
-      colSrc: colour(bySrc, L.places), colUser: colour(byUser, L.accounts), dcs: new Set(L.dcs.map((x) => L.places[x])), kinds: StraylogonMap.kinds(L), type: new Map(L.places.map((p, i) => [p, L.svcType[i]])),
+      colSrc: colour(bySrc, L.places), colUser: colour(byUser, L.accounts), dcs: new Set(L.dcs.concat(L.cloud ? [L.entra] : []).map((x) => L.places[x])), kinds: StraylogonMap.kinds(L), type: new Map(L.places.map((p, i) => [p, L.svcType[i]])),
       sorted: { accounts: L.accounts.slice().sort(), places: L.places.slice().sort() }, hidden: { tgt: 0, machine: 0 }, ready: BASE.state ? { ...BASE } : null,
       sugg: { user: sugg(byUser, L.accounts), src: sugg(bySrc, L.places), svc: sugg(bySvc, L.places), dc: sugg(byDC, L.places), event: ids.map((v) => ({ v, d: EVENT[v] })), enc: ['rc4', 'aes', 'aes256', 'aes128', 'des'].map((v) => ({ v, d: '' })),
-        logon: ['network', 'interactive', 'rdp', 'batch', 'service', 'unlock', 'cleartext', 'new', 'cached'].map((v) => ({ v, d: '' })), status: [['ok', ''], ['fail', 'any failure'], ['password', 'wrong password'], ['nouser', 'no such account'], ['blocked', 'disabled, locked or expired']].map(([v, d]) => ({ v, d })),
-        auth: [{ v: 'kerberos', d: '' }, { v: 'ntlm', d: '' }], log: L.hosts.map((v) => ({ v, d: 'log' })), tag: Object.entries(RULES).map(([v, x]) => ({ v, d: '+' + x.points })) },
+        logon: ['network', 'interactive', 'rdp', 'batch', 'service', 'unlock', 'cleartext', 'new', 'cached'].concat(L.cloud ? ['noninteractive', 'app', 'managed'] : []).map((v) => ({ v, d: '' })), status: [['ok', ''], ['fail', 'any failure'], ['password', 'wrong password'], ['nouser', 'no such account'], ['blocked', 'disabled, locked or expired']].concat(L.cloud ? [['mfa', 'stopped at MFA'], ['policy', 'blocked by policy']] : []).map(([v, d]) => ({ v, d })),
+        auth: [{ v: 'kerberos', d: '' }, { v: 'ntlm', d: '' }].concat(L.cloud ? [{ v: 'entra', d: '' }] : []), ...cloudSugg(L), log: L.hosts.map((v) => ({ v, d: 'log' })), tag: Object.entries(RULES).map(([v, x]) => ({ v, d: '+' + x.points })) },
     };
     for (let i = 0; i < L.n; i++) if (!(L.flags[i] & FLAG.ABSORBED)) { if (L.hide[i] === HIDE.TGT) D.hidden.tgt++; else if (L.hide[i] === HIDE.MACHINE) D.hidden.machine++; }
     D.demo = name === DEMO_NAME;
@@ -243,7 +245,7 @@
     qEl.value = S.query; S.lastClick = null; resetPages();
     $('#open').textContent = D.demo ? 'Open logs' : 'Add logs';
     $('#dropT').textContent = D.demo ? 'Drop your logs' : 'Drop to add these logs';
-    $('#dropP').textContent = D.demo ? 'Security.evtx from any number of machines, exports, or Zeek logs. They stay in your browser.' : 'They join what\'s open, and everything is scored again.';
+    $('#dropP').textContent = D.demo ? 'Security.evtx from any number of machines, exports, Zeek, or Entra ID sign-ins. They stay in your browser.' : 'They join what\'s open, and everything is scored again.';
     const lv = linkFor();
     if (lv) useLink(lv);
     renderSub();
@@ -251,6 +253,15 @@
     if (keep) refreshDetail(); else setDetail(null);
     if (lv) afterLink(lv);
     newCapture(first);
+  }
+  // the apps and countries in Entra's log, busiest first
+  function cloudSugg(L) {
+    if (!L.cloud) return { app: [], country: [] };
+    const n = new Map(), app = new Map(), country = new Map(), up = (m, k, v) => k && m.set(k, (m.get(k) || 0) + v);
+    for (let i = 0; i < L.n; i++) if (L.kind[i] === TOKEN) n.set(L.extra[i], (n.get(L.extra[i]) || 0) + 1);
+    for (const [x, v] of n) { const y = ENTRA.infoOf(L.extras[x]); up(app, y.app, v); up(country, y.country, v); }
+    const l = (m) => Array.from(m).sort((a, b) => b[1] - a[1]).slice(0, 200).map(([v, k]) => ({ v, d: plural(k, 'sign-in') }));
+    return { app: l(app), country: l(country) };
   }
   const dropClicked = (q) => Array.from(S.clicked).reduce((a, x) => { const i = x.indexOf(':'); return FE.clear(a, x.slice(0, i), x.slice(i + 1)); }, q);
 

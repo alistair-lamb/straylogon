@@ -10,6 +10,7 @@ Zeek kerberos.log, ntlm.log ─────────────────�
 
 - **`readers.js`** opens files a piece at a time and keeps only the nine event IDs it uses.
 - **`fields.js`** turns every export's names into the ones in Microsoft's event XML. Fields are read by name, and any may be missing.
+- **`entra.js`** has everything particular to Entra ID: reading its exports, what its result codes mean, and the rules for tokens.
 - **`session.js`** keeps each open file apart, so one can be added, removed or given another time zone without reading the rest again. It also writes the merged export.
 - **`collect.js`** merges the files, stores events as columns of numbers, then works out who, from where and to what.
 - **`rules.js`** reads the events once in time order, remembering what each account, machine and service normally does.
@@ -37,6 +38,9 @@ Zeek kerberos.log, ntlm.log ─────────────────�
 - Zeek's copy of a request the controller logged itself is dropped: same account, address and port within five minutes, or within two seconds if there's no port. The Windows record is kept, because it says more.
 - `DC01` and `DC01.corp.example` are one machine, unless two domains here each have a DC01.
 - Files merge in an order that doesn't depend on which was opened first, so adding them one by one gives the same scores as opening them together.
+
+- Entra ID's sign-ins are found by their request ID. The whole ID counts, because Entra's begin with the server that answered and many share their first half. Of the copies, the one that got furthest is kept, and how often MFA was turned down on the way is kept with it.
+- A stop to ask for MFA is left out when the same sign-in goes through within 15 minutes, going by its correlation ID, or by account, address and app.
 
 ## Who is who
 

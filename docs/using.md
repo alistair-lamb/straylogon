@@ -15,8 +15,10 @@ Different fields must all match. Repeating a field, or a comma between values, m
 | `event` | event ID | `event:4769` `event:4771,4625` |
 | `enc` | ticket encryption | `enc:rc4` `enc:aes256` `enc:0x17` |
 | `logon` | sign-in type | `logon:rdp` `logon:network` `logon:3` |
-| `status` | `ok`, `fail`, why it failed (`password`, `nouser`, `blocked`), or a code | `status:fail` `status:0x18` |
-| `auth` | `kerberos` or `ntlm` | `auth:ntlm` |
+| `status` | `ok`, `fail`, why it failed (`password`, `nouser`, `blocked`, and for Entra ID `mfa`, `policy`), or a code | `status:fail` `status:0x18` |
+| `auth` | `kerberos`, `ntlm` or `entra` | `auth:ntlm` |
+| `app` | the app used, for Entra ID | `app:"Azure Portal"` |
+| `country` | where the address is, for Entra ID | `country:US` |
 | `log` | the machine whose log it came from | `log:DC01` |
 | `tag` | what a rule said | `tag:kerberoast` `!tag:privileged` |
 | `score` `signins` `failures` | tests on a whole path (one source, account and service) | `score>=60` `score:high` `signins>100` |
@@ -35,6 +37,17 @@ Each time you add or remove one, everything is scored again, because "first time
 - **Times with no zone.** The page asks which zone they were written in. If some of the records are also in a file whose times are known, it works the zone out and suggests it.
 - **Clocks that disagree.** When a server and a controller both logged the same sign-ins, the gap between their clocks is shown under "What these logs cover". No time is changed.
 - **Save as one file** (in the list of files, or under Export) writes everything that's open as JSON lines, in UTC, with Windows' own field names. Open it here again and carry on adding, or load it into Splunk. It holds real names. It isn't evidence: it has only the events and fields this page reads, so keep the originals.
+
+## Entra ID
+
+In the Entra admin center: **Monitoring & health**, **Sign-in logs**, set the dates, **Download**, **JSON**. Take all four: interactive, non-interactive, application and managed identity. Stolen tokens mostly show in the non-interactive one. Exports from Graph, Sentinel (JSON or CSV) and diagnostic settings work too.
+
+- **It goes in the same picture.** Source, account, *Entra ID*, and the app or API asked for. With a controller's log open too, Entra ID sits beside DC01.
+- **Rules follow the log.** The Kerberos rules never look at Entra's sign-ins, and the token rules never look at Windows'. Each has its own history, so a month of one doesn't make a day of the other look like a baseline.
+- **People are joined when it's certain:** `ana@corp.example` and CORP's ana are one when the Windows domain is called exactly `corp.example`. Otherwise the page counts how many names match and offers to join them. You can also write `@corp.com=CORP` under Settings.
+- **Machines are joined by device name.** Some exports blank those out, and then every source is an address. An outside address is never given an inside machine's name.
+- **One sign-in, one count.** Entra writes a sign-in again each time it gets further. It's counted once, as it ended. One that stopped at MFA and went no further counts as failed: the password was right.
+- **Managed identities** are hidden with the machinery.
 
 ## The controller column, and the target
 
@@ -61,6 +74,7 @@ It steps aside when your filter asks for something by name, so `user:lgrove` sho
 | Shield | domain controller |
 | Cog | service account |
 | Globe | an address with no known name |
+| Cloud | an app or API behind Entra ID; with a tick, Entra ID itself |
 | Triangle | the domain itself: ticket-granting requests |
 | Question mark | an NTLM check that doesn't name the server |
 
@@ -90,7 +104,7 @@ The two buttons at the top show them. A path that scores 40 or more is never hid
 ## Settings
 
 - **Accounts expected to sign in without pre-authentication.** Kept until you close the page, never stored.
-- **Services with two names.** `mssqlsvc/SQL01=svc_sql01`, one per line: a name Zeek uses, and the account it stands for. Kept until you close the page.
+- **Two names for one thing.** One per line. `mssqlsvc/SQL01=svc_sql01`: a name Zeek uses, and the account it stands for. `@corp.com=CORP`: Entra ID's name for a domain, and Windows'. Kept until you close the page.
 - **Your field names.** For exports with their own column names: `user=acct_name`, one per line. Remembered in this browser.
 
 ## Links

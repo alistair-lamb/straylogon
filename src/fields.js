@@ -204,7 +204,7 @@
     }
     return f;
   }
-  function jsonReader(custom) {
+  function jsonReader(custom) {   // Entra ID's records never get here: readers.js takes them first
     const flat = rowReader(custom);
     return function (o) {
       if (o && o.result && typeof o.result === 'object') o = o.result;

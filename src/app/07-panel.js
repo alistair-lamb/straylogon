@@ -12,7 +12,18 @@
     'rc4-rare': (d) => 'RC4, when ' + (100 - 100 * d.share).toFixed(d.share < 0.01 && d.share > 0 ? 1 : 0) + '% of tickets are AES',
     spray: (d, f) => 'password spraying: ' + f.d.accounts.size + ' accounts from ' + D.log.places[f.src],
     'user-enum': (d, f) => 'user enumeration: ' + f.d.accounts.size + ' names that don\'t exist, from ' + D.log.places[f.src],
-    'spray-hit': (d, f) => 'signed in while ' + D.log.places[f.src] + ' was guessing',
+    'spray-hit': (d, f) => (d.mfa ? 'right password' : 'signed in') + ' while ' + (d.wide ? 'that network' : D.log.places[f.src]) + ' was guessing',
+    'spray-wide': (d, f) => 'password spraying: ' + f.d.accounts.size + ' accounts from ' + f.d.from.size + ' addresses on one network' + (f.d.asn ? ' (AS' + f.d.asn + ')' : ''),
+    guessing: (d, f) => 'password guessing: ' + fmtInt(f.d.n) + ' wrong ones in ' + fmtDur(Math.max(1, f.t1 - f.t0)),
+    'mfa-push': (d, f) => 'MFA turned down ' + fmtInt(f.d.n) + ' times',
+    'mfa-push-hit': (d, f) => 'signed in after turning MFA down ' + fmtInt(f.d.n) + ' times',
+    'mfa-probe': (d, f) => 'tried ' + f.d.apps + ' apps after being stopped',
+    'device-code': (d) => 'signed in with a device code' + (d.app ? ', for ' + d.app : ''),
+    'device-code-usual': (d) => 'device code, as on ' + d.days + ' days',
+    'session-moved': (d, f) => 'one session in two places: began on ' + D.log.places[f.d.from] + (d.swap ? ', then another system' : ''),
+    'password-only': (d) => 'only a password (' + d.how + ')',
+    'new-country': (d) => 'first time from ' + d.country + (d.t ? ', ' + fmtWhen(d.t) : ''),
+    'entra-risk': (d) => 'Entra ID called it ' + d.level + ' risk',
     'new-machine': (d) => 'first time on this machine' + (d.t ? ', ' + fmtWhen(d.t) : ''),
     'new-service': (d) => 'first time to this service' + (d.t ? ', ' + fmtWhen(d.t) : ''),
     'fan-out': (d, f) => (f.d.who === 'machine' ? 'this machine' : 'this account') + ' reached ' + f.d.servers.size + ' servers in ' + fmtDur(Math.max(1, f.t1 - f.t0)) + (f.d.knows ? ', ' + (f.d.usual ? 'never more than ' + f.d.usual + ' in an hour before' : 'none before') : ''),
@@ -135,15 +146,17 @@
   }
   // What these logs can and can't show. Most wrong conclusions from sign-in logs start here.
   function coverageHTML() {
-    const L = D.log, J = D.J, logs = L.logs.filter((x) => x.n).sort((a, b) => b.dc - a.dc || b.n - a.n), dcs = logs.filter((x) => x.dc), rest = logs.filter((x) => !x.dc && x.logons);
+    const L = D.log, J = D.J, logs = L.logs.filter((x) => x.n).sort((a, b) => b.dc - a.dc || b.n - a.n), dcs = logs.filter((x) => x.dc), rest = logs.filter((x) => !x.dc && !x.cloud && x.logons);
     const line = (dt, dd) => '<dt>' + dt + '</dt><dd>' + dd + '</dd>';
     const nm = (x) => esc((x.key >= 0 ? L.places[x.key] : x.host.replace(/^zeek:/, ''))) + (x.zeek ? ' (Zeek)' : '');
     const few = (l) => l.slice(0, 5).map(nm).join(', ') + (l.length > 5 ? ' and ' + (l.length - 5) + ' more' : '');
     let h = '<h3>What these logs cover</h3><dl class="kv">';
+    const C = L.cloud; if (C) h += cloudCover(L, C, J, line);
+    if (C && C.only) return h + '</dl>';
     h += line('Controllers', dcs.length ? few(dcs) : 'none, so no Kerberos tickets');
     h += line('Servers', rest.length ? few(rest) : 'none, so nobody can say if a ticket was used');
-    const hist = J.info.history + (D.t1 - D.t0);
-    h += line('History', fmtDur(hist) + (D.ready ? ', ' + fmtDur(D.ready.span) + ' of it from the baseline' : '') + '. ' + (J.info.starts == null ? 'Too short to say what is new or sudden: that takes 3 days. Add an older log as the baseline.' : J.info.starts <= D.t0 + 1 ? 'First-time rules cover the whole log.' : 'First-time rules start ' + fmtWhen(J.info.starts) + '.'));
+    const own = logs.filter((x) => !x.cloud), w0 = C ? d3.min(own, (x) => x.from) : D.t0, w1 = C ? d3.max(own, (x) => x.to) : D.t1, hist = J.info.history + (w1 - w0);
+    h += line(C ? 'Windows history' : 'History', fmtDur(hist) + (D.ready ? ', ' + fmtDur(D.ready.span) + ' of it from the baseline' : '') + '. ' + (J.info.starts == null ? 'Too short to say what is new or sudden: that takes 3 days. Add an older log as the baseline.' : J.info.starts <= w0 + 1 ? 'First-time rules cover the whole log.' : 'First-time rules start ' + fmtWhen(J.info.starts) + '.'));
     if (J.info.tickets) h += line('RC4', (J.info.rc4 ? fmtInt(J.info.rc4) + ' of ' : 'none of ') + plural(J.info.tickets, 'service ticket'));
     if (dcs.length) h += line('Missing logs', J.info.tgtLog === 'gaps' ? Math.round(J.info.tgtGaps * 100) + '% of sign-ins have no ticket-granting ticket here, so another controller\'s log is probably missing. The no-tgt rule is off.' : J.info.tgtLog === 'short' ? 'Can\'t tell: that takes over 10 hours of log and 10 accounts.' : 'No sign of any.');
     if (L.notes.duplicates) h += line('Duplicates', fmtInt(L.notes.duplicates) + ' records were in more than one file and counted once');
@@ -151,10 +164,22 @@
     if (L.notes.zeekTwice) h += line('Seen twice', plural(L.notes.zeekTwice, 'request') + ' that Zeek and the controller both recorded, counted once');
     if (dcs.some((x) => x.zeek)) h += line('Zeek', 'Doesn\'t record pre-authentication, so AS-REP roasting can\'t be found in ' + (dcs.every((x) => x.zeek) ? 'these logs' : 'what only Zeek saw') + '. For that, add the Security log from ' + esc(Array.from(new Set(dcs.filter((x) => x.zeek && !dcs.some((y) => !y.zeek && y.key === x.key)).map((x) => L.places[x.key]))).slice(0, 4).join(', ') || 'every controller') + '.');
     const alike = (L.notes.alike || []).filter(([z]) => !(z in SET.alias));
-    if (alike.length) h += line('Two names?', 'Zeek and Windows seem to call these by different names, so their history is split:<br><span class="mono">' + alike.slice(0, 6).map(([z, w]) => esc(z + ' = ' + w)).join('<br>') + '</span>' + (alike.length > 6 ? '<br>and ' + (alike.length - 6) + ' more' : '') + '<br><button class="lnkb" data-act="alias">Count each pair as one</button>');
+    if (alike.length) h += line('Two names?', (L.zeekCounts && d3.sum(Object.values(L.zeekCounts)) && alike.some(([z]) => z[0] !== '@') ? 'Zeek and Windows' : 'Entra ID and Windows') + ' seem to call these by different names, so their history is split:<br><span class="mono">' + alike.slice(0, 6).map(([z, w, n]) => esc(z + ' = ' + w) + (n ? '</span> <span class="n">' + esc(n) + '</span><span class="mono">' : '')).join('<br>') + '</span>' + (alike.length > 6 ? '<br>and ' + (alike.length - 6) + ' more' : '') + '<br><button class="lnkb" data-act="alias">Count each pair as one</button>');
     const j = L.joins.ticket + L.joins.ntlm + L.joins.fail + L.joins.explicit;
     if (j) h += line('Joined', plural(j, 'sign-in') + ' logged by both a controller and the machine, counted once');
     return h + '</dl>';
+  }
+
+  // what Entra's own logs can show: which of them are here, and what this export left out
+  function cloudCover(L, C, J, line) {
+    const missing = [1, 2, 3].filter((k) => !C.by[k]).map((k) => ENTRA.STREAM_NAME[k]);
+    let h = line('Entra ID', [1, 2, 3, 4].filter((k) => C.by[k]).map((k) => fmtInt(C.by[k]) + ' ' + ENTRA.STREAM_NAME[k]).join(', ') + (missing.length ? '. None from the ' + missing.join(' or ') + ' log' + (missing.length > 1 ? 's' : '') + (C.by[2] ? '' : ', which is where a stolen token shows') : ''));
+    h += line(C.only ? 'History' : 'Entra ID history', fmtDur(J.info.cloud.history + C.t1 - C.t0) + '. ' + (J.info.cloud.starts === null ? 'Too short to say what is new: that takes 3 days.' : 'First-time rules start ' + fmtWhen(J.info.cloud.starts) + '.'));
+    if (C.steps) h += line('Steps', fmtInt(C.steps) + ' records of sign-ins still under way, counted once as each one ended');
+    if (C.by[1] || C.by[2]) h += line('Devices', C.devices ? 'named in ' + Math.round(100 * C.devices / C.n) + '% of sign-ins. The rest show an address' : 'no names in this export, so every source is an address');
+    if (!C.sessions) h += line('Sessions', 'no session IDs, so a session used in two places can\'t be seen');
+    if (!C.asn) h += line('Networks', 'no network numbers (ASN), so spraying from many addresses can\'t be seen');
+    return h;
   }
 
   // the files that are open: what each holds, and what to do with it
@@ -165,7 +190,7 @@
     if (D.demo) return h + '<p class="note">A made-up company, written by a script. Opening your own logs replaces it.</p>';
     for (const f of D.files) {
       const s = st.get(f.id) || { dup: 0 };
-      h += '<h3 class="mono fn">' + esc(f.name) + '</h3><dl class="kv"><dt>From</dt><dd>' + esc(f.hosts.slice(0, 4).map((x) => x.replace(/^zeek:/, 'Zeek at ')).join(', ')) + (f.hosts.length > 4 ? ' and ' + (f.hosts.length - 4) + ' more' : '') + '</dd><dt>Time</dt><dd>' + fmtStamp(f.t0) + '<br>' + fmtStamp(f.t1) + '</dd>' +
+      h += '<h3 class="mono fn">' + esc(f.name) + '</h3><dl class="kv"><dt>From</dt><dd>' + esc(f.hosts.slice(0, 4).map((x) => (x === ENTRA.HOST ? ENTRA.PLACE : x.replace(/^zeek:/, 'Zeek at '))).join(', ')) + (f.hosts.length > 4 ? ' and ' + (f.hosts.length - 4) + ' more' : '') + '</dd><dt>Time</dt><dd>' + fmtStamp(f.t0) + '<br>' + fmtStamp(f.t1) + '</dd>' +
         '<dt>Sign-ins</dt><dd>' + fmtInt(f.n) + ' events' + (s.dup ? ', ' + fmtInt(s.dup) + ' already in another file' : '') + '</dd>' + (f.bare ? '<dt>Zone</dt><dd>' + esc(f.zone || 'UTC') + ' <button class="lnkb" data-act="zone" data-v="' + f.id + '">Change</button></dd>' : '') + '</dl>' +
         (D.files.length > 1 ? '<div class="acts"><button data-act="drop-file" data-v="' + f.id + '">Remove</button></div>' : '');
     }
@@ -184,7 +209,7 @@
     return h + '<div class="acts"><button data-act="files">All open files</button></div>';
   }
 
-  const kindOf = (k) => { const t = D.type.get(k); return t === 3 ? 'signing in to the domain itself' : t === 4 ? 'an NTLM check. The controller\'s log names the workstation, not the server that was being reached' : D.dcs.has(k) ? 'domain controller' : t === 2 ? 'service account' : 'machine'; };
+  const kindOf = (k) => { const t = D.type.get(k); return t === 3 ? 'signing in to the domain itself' : t === 4 ? 'an NTLM check. The controller\'s log names the workstation, not the server that was being reached' : t === 5 ? 'app or API in the cloud' : k === ENTRA.PLACE && D.log.cloud ? 'Microsoft\'s cloud sign-in service' : D.dcs.has(k) ? 'domain controller' : t === 2 ? 'service account' : 'machine'; };
 
   function pathHTML(p) {
     if (!p) return null;
@@ -225,7 +250,7 @@
     const col = COLS.find((x) => x.k === nd.col);
     const convs = byScore(nd.other ? nd.paths.flatMap((pk) => VIEW.graph.paths.get(pk).convs) : VIEW.convs.filter((c) => col.keys(c).includes(nd.key)));
     const field = FIELD_OF[nd.col];
-    let h = '<button class="back" data-act="overview">← Overview</button><h2 class="mono">' + esc(nd.other || !nd.key ? cap(nodeLabel(nd).main) : nd.key) + '</h2><div class="kicker">' + (nd.other ? '' : nd.col === 'u' ? 'Account' : nd.col === 's' ? 'Signed in from here' : nd.col === 'd' ? (nd.key ? 'Domain controller: it answered these' : 'The controller\'s own log would say which one answered') : cap(kindOf(nd.key))) + '</div>';
+    let h = '<button class="back" data-act="overview">← Overview</button><h2 class="mono">' + esc(nd.other || !nd.key ? cap(nodeLabel(nd).main) : nd.key) + '</h2><div class="kicker">' + (nd.other ? '' : nd.col === 'u' ? 'Account' : nd.col === 's' ? 'Signed in from here' : nd.col === 'd' ? (nd.key === ENTRA.PLACE && D.log.cloud ? 'Microsoft\'s cloud sign-in service: it answered these' : nd.key ? 'Domain controller: it answered these' : 'The controller\'s own log would say which one answered') : cap(kindOf(nd.key))) + '</div>';
     if (!nd.other && nd.col !== 'd') h += entityHTML((nd.col === 'u' ? 'a:' : 'm:') + nd.key);
     h += sums(convs);
     if (!nd.other) h += '<div class="acts">' + (nd.key ? graphButton((nd.col === 'u' ? 'a:' : 'm:') + nd.key, 'Graph') : '') + partButtons(field, valueOf(nd)) + '</div>';
@@ -258,11 +283,12 @@
   // Everything the log holds for one path, whatever the time window
   function factsOf(c) {
     const L = D.log, count = () => new Map(), up = (m, k) => m.set(k, (m.get(k) || 0) + 1);
-    const ev = count(), enc = count(), sk = count(), why = count(), lt = count(), ips = count(), adv = count(), pre = count(), auth = count();
+    const ev = count(), enc = count(), sk = count(), why = count(), lt = count(), ips = count(), adv = count(), pre = count(), auth = count(), app = count(), where = count(), how = count(), sys = count(), sessions = new Set();
     let tickets = 0, used = 0, zeek = 0;
     for (let q = L.start[c]; q < L.start[c + 1]; q++) {
       const i = L.rows[q], k = L.kind[i];
-      up(ev, (L.flags[i] & FLAG.ZEEK ? 'Zeek ' : '') + L.id[i]);
+      up(ev, k === TOKEN ? 'Entra ID ' + ENTRA.STREAM_NAME[L.id[i]] : (L.flags[i] & FLAG.ZEEK ? 'Zeek ' : '') + L.id[i]);
+      if (k === TOKEN) { const x = ENTRA.infoOf(L.extras[L.extra[i]]); up(auth, 'Entra ID'); up(app, x.app || 'not named'); if (x.country) up(where, x.country + (x.city ? ', ' + x.city : '') + (x.asn ? ' (AS' + x.asn + ')' : '')); up(how, [x.client, ENTRA.deviceCode(x) ? 'device code' : x.protocol, x.token && !/^none$/i.test(x.token) ? x.token.replace(/([A-Z])/g, ' $1').toLowerCase() : ''].filter(Boolean).join(', ') || 'not said'); if (x.os || x.browser) up(sys, [x.os, x.browser].filter(Boolean).join(', ')); if (L.sess[i] >= 0) sessions.add(L.sess[i]); }
       if (L.enc[i] !== 255) up(enc, L.enc[i]);
       if (L.skey[i] !== 255 && !(L.flags[i] & FLAG.FAIL)) up(sk, L.skey[i]);
       if (L.flags[i] & FLAG.FAIL) up(why, L.status[i]);
@@ -275,7 +301,7 @@
     }
     const l = (m) => Array.from(m).sort((a, b) => b[1] - a[1]);
     const svc = L.convSvc[c], own = L.logs.filter((x) => x.key === svc && x.logons > 0);
-    return { events: l(ev), enc: l(enc), sk: l(sk), why: l(why), lt: l(lt), addresses: l(ips).map(([p]) => p), adv: l(adv), pre: l(pre), auth: l(auth), tickets, used, visible: own.length > 0 || (zeek > 0 && D.stats.ap > 0), own };
+    return { events: l(ev), enc: l(enc), sk: l(sk), why: l(why), lt: l(lt), addresses: l(ips).map(([p]) => p), adv: l(adv), pre: l(pre), auth: l(auth), app: l(app), where: l(where), how: l(how), sys: l(sys), sessions: sessions.size, cloud: L.svcType[svc] === 5, tickets, used, visible: own.length > 0 || (zeek > 0 && D.stats.ap > 0), own };
   }
   function useText(f, svc) {
     if (!f.tickets) return '';
@@ -297,14 +323,15 @@
     h += scoreHTML(c);
     h += '<h3>Details</h3><dl class="kv">' +
       line('Account', '<span class="mono">' + esc(c.user) + '</span>') + line('From', '<span class="mono">' + esc(c.src) + '</span>' + (f.addresses.length && f.addresses.some((x) => x !== c.src) ? '<br><span class="n mono">' + f.addresses.slice(0, 4).map(esc).join(', ') + (f.addresses.length > 4 ? ' and ' + (f.addresses.length - 4) + ' more' : '') + '</span>' : '')) +
-      line('Controller', c.legs.map((l) => (l.dc ? '<span class="mono">' + esc(l.dc) + '</span>' : 'not in these logs') + (c.legs.length > 1 ? ' <span class="n">×' + fmtInt(l.n) + '</span>' : '')).join('<br>')) +
+      line(f.cloud ? 'Answered by' : 'Controller', c.legs.map((l) => (l.dc ? '<span class="mono">' + esc(l.dc) + '</span>' : 'not in these logs') + (c.legs.length > 1 ? ' <span class="n">×' + fmtInt(l.n) + '</span>' : '')).join('<br>')) +
       line('Target', '<span class="mono">' + esc(c.svc) + '</span><br><span class="n">' + kindOf(c.svc) + (D.type.get(c.svc) === 1 ? c.own ? '. Its own log shows the sign-in' : '. Asked for; its own log isn\'t here' : '') + '</span>') +
+      (f.cloud ? line('App used', times(f.app.slice(0, 6), (x) => x)) + line('Where', times(f.where.slice(0, 6), (x) => x)) + line('How', times(f.how.slice(0, 5), (x) => x)) + line('System', times(f.sys.slice(0, 5), (x) => x)) + line('Sessions', f.sessions ? fmtInt(f.sessions) : '') : '') +
       line('Signed in with', times(f.auth, (x) => x)) + line('Sign-in type', times(f.lt, (x) => LOGON[x] || 'type ' + x)) +
       line('Encryption', times(f.enc, encName)) + line('Session key', f.sk.length && (f.sk.length !== f.enc.length || f.sk.some(([k]) => !f.enc.some(([e]) => e === k))) ? times(f.sk, encName) : '') + line('Client offered', times(f.adv.slice(0, 3), (x) => x.replace(/-CTS-HMAC-SHA1-96/g, '').replace(/-HMAC/g, ''))) + line('Pre-authentication', times(f.pre, (x) => PREAUTH[x] || 'type ' + x)) +
-      line('Failures', times(f.why, statusText)) + line('Tickets', useText(f, c.svc)) +
+      line('Failures', times(f.why, (x) => statusText(x, f.cloud ? TOKEN : 0))) + line('Tickets', useText(f, c.svc)) +
       line('First seen', fmtStamp(c.first)) + line('Last seen', fmtStamp(c.last)) + '</dl>';
     const inQ = [['src', c.src], ['user', c.user], ['svc', c.svc]].some(([k, v]) => { const x = FE.has(S.query, k, v); return x.shown || x.hidden; });
-    h += '<div class="acts">' + graphButton('a:' + c.user, 'Graph: account') + graphButton('m:' + c.src, 'Graph: source') + (D.type.get(c.svc) <= 2 ? graphButton('m:' + c.svc, 'Graph: service') : '') +
+    h += '<div class="acts">' + graphButton('a:' + c.user, 'Graph: account') + graphButton('m:' + c.src, 'Graph: source') + (D.type.get(c.svc) <= 2 || f.cloud ? graphButton('m:' + c.svc, f.cloud ? 'Graph: app' : 'Graph: service') : '') +
       '<button data-act="only-conv" data-k="' + esc(c.key) + '">Show only this</button><button data-act="hide" data-f="svc" data-v="' + esc(c.svc) + '" title="Add !svc:' + esc(c.svc) + ' to the filter">Hide service</button>' +
       '<button data-act="clear-conv" data-k="' + esc(c.key) + '"' + (inQ ? '' : ' disabled') + ' title="' + (inQ ? 'Take its source, account and service out of the filter' : 'The filter doesn\'t name it') + '">Clear filter</button>' +
       '<button data-act="copy-conv" data-k="' + esc(c.key) + '">Copy as JSON</button></div>';
@@ -315,7 +342,8 @@
     const L = D.log, all = Array.from(L.rows.subarray(L.start[ci], L.start[ci + 1])), win = S.win, rows = win ? all.filter((i) => L.t[i] >= win[0] && L.t[i] <= win[1]) : all, MOST = 300;
     const what = (i) => {
       const x = [], fl = L.flags[i];
-      if (fl & FLAG.FAIL) x.push('<b class="bad">' + esc(statusText(L.status[i])) + '</b>');
+      if (fl & FLAG.FAIL) x.push('<b class="bad">' + esc(statusText(L.status[i], L.kind[i])) + (L.kind[i] === TOKEN && L.opts[i] > 1 ? ' ×' + L.opts[i] : '') + '</b>');
+      if (L.kind[i] === TOKEN) { const y = ENTRA.infoOf(L.extras[L.extra[i]]); if (!(fl & FLAG.FAIL) && L.status[i]) x.push(esc(statusText(L.status[i], TOKEN))); x.push(esc(y.app)); if (ENTRA.deviceCode(y)) x.push('<b class="bad">device code</b>'); else if (y.protocol) x.push(esc(y.protocol)); if (L.places[L.src[i]] !== L.ips[L.ip[i]]) x.push('<span class="mono">' + esc(L.ips[L.ip[i]]) + '</span>'); }
       if (L.enc[i] !== 255) x.push(encName(L.enc[i]));
       if (L.lt[i] !== 255) x.push(LOGON[L.lt[i]] || 'type ' + L.lt[i]);
       if (L.auth[i] === 2 && L.id[i] !== 4776) x.push('NTLM');
@@ -326,7 +354,7 @@
       return x.join(', ');
     };
     return '<h3>Events (' + fmtInt(rows.length) + (win && rows.length !== all.length ? ' of ' + fmtInt(all.length) + ', in this window' : '') + ')</h3><div class="scroll"><table><tr><th>Time</th><th>Event</th><th>What</th><th>Log</th></tr>' +
-      rows.slice(0, MOST).map((i) => '<tr><td>' + (long() ? fmtStamp(L.t[i]) : fmtClock(L.t[i])) + '</td><td title="' + esc(EVENT[L.id[i]]) + '">' + (L.flags[i] & FLAG.ZEEK ? 'Zeek' : L.id[i]) + '</td><td class="wrap">' + what(i) + '</td><td title="' + esc(L.hosts[L.host[i]]) + '">' + esc(L.hosts[L.host[i]].replace(/^zeek:.*/, 'Zeek').split('.')[0]) + '</td></tr>').join('') +
+      rows.slice(0, MOST).map((i) => '<tr><td>' + (long() ? fmtStamp(L.t[i]) : fmtClock(L.t[i])) + '</td><td title="' + esc(L.kind[i] === TOKEN ? ENTRA.STREAM_NAME[L.id[i]] : EVENT[L.id[i]]) + '">' + (L.kind[i] === TOKEN ? 'Entra ID' : L.flags[i] & FLAG.ZEEK ? 'Zeek' : L.id[i]) + '</td><td class="wrap">' + what(i) + '</td><td title="' + esc(L.hosts[L.host[i]]) + '">' + esc(L.kind[i] === TOKEN ? 'Entra' : L.hosts[L.host[i]].replace(/^zeek:.*/, 'Zeek').split('.')[0]) + '</td></tr>').join('') +
       '</table></div>' + (rows.length > MOST ? '<p class="note">First ' + MOST + ' of ' + fmtInt(rows.length) + '.</p>' : '') +
       (rows.some((i) => L.flags[i] & FLAG.ABSORBED) ? '<p class="note">The controller and the server both logged some of these. They count once.</p>' : '');
   }
@@ -348,6 +376,7 @@
       '<p><code>user:lgrove</code> <code>user:CORP\\lgrove</code> <code>user:lgrove@corp.example</code> <code>user:svc_*</code></p>' +
       '<p><code>src:WS-104</code> <code>src:10.20.0.0/16</code> <code>svc:FILE01,FILE02</code> <code>dc:DC01</code></p>' +
       '<p><code>event:4769</code> <code>enc:rc4</code> <code>logon:rdp</code> <code>auth:ntlm</code></p>' +
+      '<p>For Entra ID: <code>auth:entra</code> <code>app:"Azure Portal"</code> <code>country:US</code> <code>logon:noninteractive</code> <code>status:mfa</code></p>' +
       '<p><code>status:fail</code> <code>status:ok</code> <code>status:password</code> <code>status:nouser</code> <code>status:blocked</code> <code>status:0x18</code></p>' +
       '<p><code>time:03:04:01Z-03:09:01Z</code> (the timeline writes this one for you)</p>' +
       '<p>These test a whole path, one source, account and service: <code>score&gt;=60</code> <code>score:high</code> <code>signins&gt;100</code> <code>failures&gt;=5</code> <code>tag:kerberoast</code> <code>!tag:privileged</code>. <a href="#" data-act="rules">All the tags</a></p>' +
@@ -356,7 +385,7 @@
       ['score>=40', 'tag:kerberoast', 'enc:rc4', 'status:fail', 'auth:ntlm', 'user:svc_* !src:MON01,SCAN01,BACKUP01'].map((q) => '<p><a href="#" data-act="try" data-q="' + esc(q) + '"><code>' + esc(q) + '</code></a></p>').join('') +
       '<h3>Clicks</h3><p>The filter bar holds the whole filter, and clicks edit it. Click a source, account, controller or target to put it in the filter, replacing only that part. Hold Shift and click several to have any of them; they apply when you let go of Shift. Click it again, or press Esc, to take it back out. ↶ undoes the last change; it\'s the same as the browser\'s Back. Clicking a band only opens its details.</p>' +
       '<h3>Interesting only</h3><p>On to begin with, in every view. It keeps the paths that score 40 or more, and what the same account or machine did in the ten minutes around whatever gave them their score, drawn faintly. The top line always says how many sign-ins that is out of how many. Naming something in the filter shows all of it, ordinary or not.</p>' +
-      '<h3>The map</h3><p><b>Map</b> at the top draws machines and services, and a line for each account that went from one to another. The pictures say what each is: a screen for a workstation, a rack for a server, a shield for a domain controller, a cog for a service account, a globe for an address with no name, a triangle for the domain. The accounts that matter have a colour each. Thick, glowing lines score high. What only happened around it is small, at the edge.</p><p>A fan of alike things is one bubble with a number; click it to open it. Drag anything to move it. Double-click a machine to put it in the middle with everything it dealt with: where people came from on the left, what was reached on the right. Controllers are left off, because every sign-in goes through one; <b>Controllers</b> puts them on.</p>' +
+      '<h3>The map</h3><p><b>Map</b> at the top draws machines and services, and a line for each account that went from one to another. The pictures say what each is: a screen for a workstation, a rack for a server, a shield for a domain controller, a cog for a service account, a globe for an address with no name, a cloud for an app behind Entra ID, a triangle for the domain. The accounts that matter have a colour each. Thick, glowing lines score high. What only happened around it is small, at the edge.</p><p>A fan of alike things is one bubble with a number; click it to open it. Drag anything to move it. Double-click a machine to put it in the middle with everything it dealt with: where people came from on the left, what was reached on the right. Controllers are left off, because every sign-in goes through one; <b>Controllers</b> puts them on.</p>' +
       '<h3>What\'s hidden</h3><p>Windows signs in to itself all day. <b>Machinery</b> is computer accounts talking to domain controllers, SYSTEM, the desktop window and font sessions, and service sign-ins. <b>Ticket-granting</b> is event 4768, which would send every band to krbtgt. The buttons at the top show them. Anything that scores 40 or more is never hidden, and naming them in the filter (<code>event:4768</code>, <code>user:WS-104$</code>) shows them too.</p>' +
       '<h3>Time</h3><p>The time window is part of the filter: dragging on the timeline writes <code>time:…</code>, and typing one moves the timeline. Times are in UTC (the <code>Z</code>) unless you switch the button under ▶ to <b>Local</b>. A time can name its own zone: <code>time:19:04-19:09-08:00</code>. When the log runs past midnight the term has dates. Delete the term, or double-click the timeline, for the whole log.</p>' +
       '<h3>Links</h3><p><b>Copy link</b> (🔗 by the filter) gives an address that opens this view. It all sits after the <code>#</code>, which browsers never send to a server. Names you clicked are written as numbers that mean nothing without the same log. Names you typed go in as you typed them, and the page tells you so. Whoever opens it loads the same log to see the view.</p>' +
@@ -377,7 +406,7 @@
     if (act === 'overview') { S.sel = null; applyFocus(); refreshDetail(); }
     else if (act === 'help' || act === 'rules' || act === 'files') select({ type: act });
     else if (act === 'all') $('#odd').click();
-    else if (act === 'alias') { for (const [z, w] of D.log.notes.alike || []) if (!(z in SET.alias)) { SET.alias[z] = w; SET.aliasText = (SET.aliasText ? SET.aliasText + '\n' : '') + z + '=' + w; } changeFiles('zones', { zones: [] }, { zone: 'Services with two names paired' }); }
+    else if (act === 'alias') { for (const [z, w] of D.log.notes.alike || []) if (!(z in SET.alias)) { SET.alias[z] = w; SET.aliasText = (SET.aliasText ? SET.aliasText + '\n' : '') + z + '=' + w; } changeFiles('zones', { zones: [] }, { zone: 'Two names for one thing, paired' }); }
     else if (act === 'add-files') $('#file').click();
     else if (act === 'start-over') startOver();
     else if (act === 'save') openSave();

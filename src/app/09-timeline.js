@@ -40,7 +40,7 @@
     tl.gArea.append('path').attr('class', 'dn').attr('d', area(dn, 1));
     tl.gArea.append('line').attr('class', 'mid').attr('x1', l).attr('x2', l + iw).attr('y1', mid).attr('y2', mid);
     // first-time and "suddenly" rules need history first: shade the part of the log they were still learning from
-    const from = D.J.info.starts, learn = from == null ? D.t1 : from;
+    const C = D.log.cloud, both = C && !C.only ? [D.J.info.starts, D.J.info.cloud.starts].filter((v) => v != null) : [D.J.info.starts], from = both.length ? (both[0] == null ? null : Math.min(...both)) : null, learn = from == null ? D.t1 : from;
     if (learn > D.t0 + 1) {
       const w = x(at(learn)) - l;
       tl.gArea.append('rect').attr('class', 'learn').attr('x', l).attr('y', t).attr('width', w).attr('height', ih);

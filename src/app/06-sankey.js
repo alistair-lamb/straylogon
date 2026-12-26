@@ -22,6 +22,7 @@
     const t = D.type.get(k);
     if (t === 3) return { main: 'krbtgt', sub: 'signing in to the domain' };
     if (t === 4) return { main: 'NTLM', sub: 'server not named' };
+    if (t === 5) return { main: k, sub: '' };
     if (D.dcs.has(k)) return { main: k, sub: 'domain controller' };
     return { main: k, sub: t === 2 ? 'service account' : '' };
   }
@@ -208,8 +209,8 @@
     const hdr = [
       ['From', c.s, 'left:' + padX + 'px'],
       ['Account', c.u, colX.u != null ? 'left:' + colX.u + 'px' : 'left:50%'],
-      [W < 760 ? 'DC' : W < 900 ? 'Controller' : 'Domain controller', c.d, colX.d != null ? 'left:' + colX.d + 'px' : 'left:70%'],
-      ['Target' + (W < 1000 ? '' : ', as the controller saw it'), c.v, 'right:' + padX + 'px', '', 'What the controller was asked for. A solid block means the target\'s own log shows the sign-in too; a pale one means only the controller says so.'],
+      [D.log.cloud ? 'Answered by' : W < 760 ? 'DC' : W < 900 ? 'Controller' : 'Domain controller', c.d, colX.d != null ? 'left:' + colX.d + 'px' : 'left:70%'],
+      ['Target' + (W < 1000 ? '' : D.log.cloud ? ', as it was asked for' : ', as the controller saw it'), c.v, 'right:' + padX + 'px', '', 'What the controller was asked for. A solid block means the target\'s own log shows the sign-in too; a pale one means only the controller says so.' + (D.log.cloud ? ' Entra ID gives out a token for an app; whether it was used is in that app\'s own log.' : '')],
     ];
     const inView = VIEW.paged ? Object.fromEntries(COLS.map((col) => [col.k, new Set(view.convs.flatMap(col.keys)).size])) : null;
     hdr.forEach((h, i) => { h[3] = inView && W >= 760 && inView[COLS[i].k] > (h[1] ? h[1].all : 0) ? ' of ' + fmtInt(inView[COLS[i].k]) : ''; });
@@ -502,14 +503,14 @@
     const from = Array.from(new Set(st.files.map((f) => f.format))).join(', ');
     const parts = [
       '<span><button class="files" id="files" title="The files that are open: add, remove or save them">' + esc(D.name) + '</button> · ' + (D.demo ? 'synthetic' : esc(from)) + '</span>',
-      '<span title="' + esc(Object.entries(L.counts).map(([k, v]) => k + ' ' + EVENT[k] + ': ' + fmtInt(v)).join('\n') + (zeek ? '\nZeek: ' + fmtInt(zeek) : '') + '\nOther events skipped: ' + fmtInt(st.other)) + '">' + fmtInt(L.n) + ' sign-in events</span>',
+      '<span title="' + esc(Object.entries(L.counts).map(([k, v]) => k + ' ' + EVENT[k] + ': ' + fmtInt(v)).join('\n') + (zeek ? '\nZeek: ' + fmtInt(zeek) : '') + Object.entries(L.cloudCounts).map(([k, v]) => '\nEntra ID, ' + ENTRA.STREAM_NAME[k] + ': ' + fmtInt(v)).join('') + '\nOther events skipped: ' + fmtInt(st.other)) + '">' + fmtInt(L.n) + ' sign-in events</span>',
       '<span title="' + fmtStamp(D.t0) + ' to ' + fmtStamp(D.t1) + '">' + fmtDur(D.t1 - D.t0) + ' from ' + FMT[S.tz].day(at(D.t0)) + ' ' + (isUTC() ? 'UTC' : 'local time') + '</span>',
     ];
     if (view) parts.push('<span>Showing <b>' + fmtInt(view.shown) + '</b> of ' + plural(view.every, 'sign-in') + '</span>');
     const none = !interest().paths, held = S.odd && !none && view && !view.odd;
     parts.push('<button class="chip" id="odd" aria-pressed="' + (S.odd && !none && !held) + '" title="' + (none ? 'No path here scores 40 or more, so everything is shown' : held ? 'Your filter asks for something by name, so everything it matches is shown. Click to keep everything shown when you clear it' : 'Paths that score 40 or more, and what the same account or machine did in the ten minutes around them. Click to show ' + (S.odd ? 'everything' : 'only those')) + '"' + (none ? ' disabled' : '') + '>' + (none ? 'Nothing scores 40: showing everything' : held ? 'Interesting only (paused)' : S.odd ? 'Interesting only' : 'Everything') + '</button>');
     const chip = (id, on, off, shown, n, title) => (n ? '<button class="chip" id="' + id + '" aria-pressed="' + !shown + '" title="' + title + '">' + (shown ? on : off) + ' (' + fmtInt(n) + ')</button>' : '');
-    parts.push(chip('machine', 'Hide machinery', 'Machinery hidden', S.machine, D.hidden.machine, 'Computer accounts talking to domain controllers, SYSTEM, desktop window and font sessions, and service sign-ins. Anything that scores 40 or more stays visible.'));
+    parts.push(chip('machine', 'Hide machinery', 'Machinery hidden', S.machine, D.hidden.machine, 'Computer accounts talking to domain controllers, SYSTEM, desktop window and font sessions, service sign-ins, and managed identities in Azure. Anything that scores 40 or more stays visible.'));
     parts.push(chip('tgt', 'Hide ticket-granting', 'Ticket-granting hidden', S.tgt, D.hidden.tgt, 'Ticket-granting tickets (4768). Drawn, everything would flow to krbtgt. They still count for the rules, and failed ones and those that score 40 or more stay visible.'));
     parts.push(D.ready ? '<button class="chip" id="baseline" aria-pressed="true" title="Compared with ' + esc(D.ready.name) + '. Click to stop">Baseline: ' + fmtDur(D.ready.span) + ' ✕</button>'
       : '<button class="chip" id="baseline" title="Learn what is usual from an older log, for the first-time and sudden-change rules">Add a baseline</button>');

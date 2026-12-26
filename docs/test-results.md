@@ -42,6 +42,27 @@ Adding all this changed no score: 12,353 paths, from three made-up companies and
 
 The same person wrote the company, the intrusion and the rules, so this checks tuning and nothing more.
 
+## Entra ID
+
+**Real logs:** two small ones. A lab tenant's own export from the portal (116 sign-ins by one person), and Splunk's [attack_data](https://github.com/splunk/attack_data), recorded in lab tenants:
+
+| Sample | Sign-ins | Result |
+|---|---|---|
+| Spraying from one address | 29 | 45, spray |
+| Spraying from 31 addresses | 31 | 45, spray-wide |
+| Many wrong passwords for one account | 30 | 40, guessing |
+| MFA prompts turned down, two samples | 2 each | 45, mfa-push (7 and 15 prompts) |
+| Several apps after being stopped | 8 | 40 to 55, mfa-probe |
+| Device code phishing | 16 | 40, device-code |
+| One user from two addresses at once, two samples | 22 and 11 | **missed.** They're from 2023 and have no session IDs, and a phone beside a laptop looks the same |
+| Service principals, consent prompts, role changes | 1 to 104 | nothing, as it should be |
+
+**Made-up logs:** a month of ordinary days for 120 people, about 67,000 sign-ins, for five seeds. With no intrusion nothing reached 40. With one, all nine planted steps were tagged for all five seeds. The same person wrote the company, the attack and the rules.
+
+The same sign-ins as portal JSON, Graph, diagnostic settings and Sentinel CSV give the same scores and reasons. Opening a month of Entra ID beside a controller's log changes no Windows score. The portal's CSV and Defender's tables were built from their published column names, not from a real export.
+
+A 445 MB portal export (100,000 sign-ins on one line, the most it gives) opens in 7 seconds.
+
 ## Workstation or server
 
 The map's guess was right for every one of about 235 machines in two made-up companies. Real networks are messier, so expect it to be wrong more often there. No score uses it.

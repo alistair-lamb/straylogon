@@ -4,6 +4,7 @@
 (function (root) {
   'use strict';
   const F = root.StraylogonFields || require('./fields.js');
+  const Entra = root.StraylogonEntra || require('./entra.js');
   const Bytes = root.StraylogonBytes || require('./bytes.js');
   const PIECE = 4 << 20;
 
@@ -80,6 +81,14 @@
     }
     if (rest) yield [rest];
   }
+  // a record that may be one of Entra ID's: true if it was, whether or not it's about signing in
+  const entraRow = (o, add, stats, opt) => {
+    const p = Entra.fieldsOf(o);
+    if (p === null) return false;
+    stats.records++;
+    if (p === 0) stats.other++; else { stats.cloud++; add(Entra.event(p, opt.file)); }
+    return true;
+  };
   const keep = (e, add, stats) => {
     if (!e || e.id === null || e.id === undefined || Number.isNaN(e.id)) { stats.bad++; return; }
     stats.records++;
@@ -111,14 +120,36 @@
     let zeek = null;
     const one = (o) => {
       if (zeek === null) zeek = !!(o && (o['id.orig_h'] !== undefined || (o.id && o.id.orig_h)));
+      if (o && o.entra && o.straylogon) { stats.records++; stats.cloud++; add({ cloud: true, id: o.EventID, t: o.TimeCreated, ...o.entra }); return; }   // this page's own export
+      if (!zeek && entraRow(o, add, stats, opt)) return;
       if (zeek) zeekRow((f) => (o[f] === null ? undefined : o[f]), zeekKind((f) => f in o), add, stats); else keep(read(o), add, stats);
     };
     const parse = (x) => { try { return JSON.parse(x); } catch (e) { return undefined; } };
-    const give = (o) => (Array.isArray(o) ? o.forEach(one) : one(o));
+    // Graph wraps its list in { value: [] }, and diagnostic settings in { records: [] }
+    const give = (o) => (Array.isArray(o) ? o.forEach(one) : o && Array.isArray(o.value) && !o.id ? o.value.forEach(one) : o && Array.isArray(o.records) ? o.records.forEach(one) : one(o));
+    let wrapped = false;
     // Usually one object a line. When a line isn't whole, collect lines until its brackets close.
     let held = '', depth = 0, inStr = false, esc = false;
+    // Entra's portal writes everything on one line, which can be hundreds of megabytes: take the objects off it as they pass
+    const it = chunks[Symbol.asyncIterator](), head = await it.next();
+    if (head.done) return;
+    if (head.value.length > 1e6 && head.value.indexOf('\n') < 0) {
+      let buf = head.value.replace(/^\uFEFF?\s*(\{[^{}[\]]*"(value|records)"\s*:\s*)?\[?/, ''), at = 0, from = -1;
+      for (;;) {
+        for (; at < buf.length; at++) {
+          const ch = buf.charCodeAt(at);
+          if (inStr) { if (esc) esc = false; else if (ch === 92) esc = true; else if (ch === 34) inStr = false; } else if (ch === 34) inStr = true; else if (ch === 123) { if (depth++ === 0) from = at; } else if (ch === 125 && depth > 0 && --depth === 0) { const o = parse(buf.slice(from, at + 1)); if (o === undefined) stats.bad++; else one(o); from = -1; }
+        }
+        const more = await it.next();
+        if (more.done) break;
+        buf = from >= 0 ? buf.slice(from) + more.value : more.value; at = from >= 0 ? buf.length - more.value.length : 0; if (from >= 0) from = 0;
+      }
+      if (from >= 0) stats.bad++;
+      return;
+    }
+    const rest = (async function* () { yield head.value; for (;;) { const m = await it.next(); if (m.done) return; yield m.value; } })();
     const drop = () => { held = ''; depth = 0; inStr = false; esc = false; };
-    for await (const lines of linesOf(chunks)) {
+    for await (const lines of linesOf(rest)) {
       for (let l of lines) {
         l = l.replace(/^\uFEFF/, '').trim();
         if (!l) continue;
@@ -127,7 +158,7 @@
           const o = parse(l.replace(/,\s*$/, '')) || parse(bare);
           if (o !== undefined && o !== null && typeof o === 'object') { if (held) { stats.bad++; drop(); } give(o); continue; }
         }
-        if (!held && (l === '[' || l === ']' || l === ',')) continue;
+        if (!held && (l === '[' || l === ']' || l === ',' || (wrapped && /^[\]},]+$/.test(l)))) continue;
         if (!held && l[0] === '[') l = l.slice(1).trim();
         if (!held && l[0] !== '{') { stats.bad++; continue; }
         for (let i = 0; i < l.length; i++) {
@@ -135,6 +166,7 @@
           if (inStr) { if (esc) esc = false; else if (ch === '\\') esc = true; else if (ch === '"') inStr = false; } else if (ch === '"') inStr = true; else if (ch === '{' || ch === '[') depth++; else if (ch === '}' || ch === ']') depth--;
         }
         held += l + '\n';
+        if (depth === 2 && !wrapped && held.length < 2000 && /^\{[^{}[\]]*"(value|records)"\s*:\s*\[\s*$/.test(held)) { wrapped = true; drop(); continue; }   // the list goes on, one object after another
         if (depth <= 0) { const o = parse(held.trim().replace(/[\],]+$/, '')); if (o === undefined) stats.bad++; else give(o); drop(); } else if (held.length > 2e6) { stats.bad++; drop(); }
       }
     }
@@ -175,14 +207,16 @@
     };
   }
   async function readCSV(chunks, add, stats, opt) {
-    let at = null, raw = -1, data = -1;
+    let at = null, raw = -1, data = -1, entra = false;
     const read = F.rowReader(opt.names);
     const feed = csvRows((row) => {
       if (!at) {
         at = new Map(row.map((h, i) => [h.trim().replace(/^\uFEFF/, ''), i]));
         raw = at.has('_raw') ? at.get('_raw') : -1; data = at.has('EventData') ? at.get('EventData') : -1;
+        entra = !!Entra.fieldsOf(Object.fromEntries(Array.from(at.keys(), (k) => [k, k]))) || at.has('_raw');
         return;
       }
+      if (entra) { const o = {}; for (const [k, i] of at) o[k] = row[i]; if (entraRow(o, add, stats, opt)) return; }
       let e = raw >= 0 && row[raw] ? F.fromRaw(row[raw]) : null;
       if (!e) {
         e = read((name) => { const i = at.get(name); return i === undefined ? undefined : row[i]; });
@@ -275,10 +309,11 @@
   // reported and whatever came before the trouble is kept. -> { part, stats, error }
   async function read(file, opt, onProgress) {
     const c = (root.StraylogonCollect || require('./collect.js')).create();
-    const stats = { records: 0, other: 0, bad: 0, expected: 0, got: 0, badChunks: 0, ap: 0, noTime: 0 };
+    const stats = { records: 0, other: 0, bad: 0, expected: 0, got: 0, badChunks: 0, ap: 0, noTime: 0, cloud: 0 };
     let last = 0, kind = null, error = null;
     const tick = async (at) => { const now = Date.now(); if (onProgress && now - last > 120) { last = now; onProgress(at, stats.records); await new Promise((r) => setTimeout(r, 0)); } };
     const add = (e) => {
+      if (e.cloud) { const t = F.time(e.t).t; if (!(t > 0)) { stats.noTime++; return; } c.add(e.id, t, e.logged == null ? e : { ...e, logged: F.time(e.logged).t }, 0, false); return; }
       if (e.channel && !/^security$/i.test(e.channel) && !/ForwardedEvents/i.test(e.channel)) { stats.other++; return; }
       const { t, bare } = F.time(e.t);
       if (!(t > 0)) { stats.noTime++; return; }
@@ -287,12 +322,12 @@
     try {
       kind = await sniff(file);
       if (kind === 'pcap') throw new Error('that is a packet capture, which is strayflow\'s job');
-      if (!kind) throw new Error('not a log format this reads (EVTX, event XML, JSON lines, CSV, or Zeek kerberos.log and ntlm.log)');
+      if (!kind) throw new Error('not a log format this reads (EVTX, event XML, JSON, CSV, Zeek kerberos.log and ntlm.log, or Entra ID sign-ins)');
       if (kind === 'evtx') await readEVTX(file, add, tick, stats);
       else if (kind === 'evtx.gz') await readEVTX(await new Response(file.stream().pipeThrough(new DecompressionStream('gzip'))).blob(), add, tick, stats);
-      else await { xml: readXML, json: readJSON, csv: readCSV, text: readText, zeek: readZeek }[kind](textOf(file, tick), add, stats, opt || {});
+      else await { xml: readXML, json: readJSON, csv: readCSV, text: readText, zeek: readZeek }[kind](textOf(file, tick), add, stats, { ...opt, file: file.name });
     } catch (e) { error = e.message; }
-    return { name: file.name, size: file.size, format: FORMAT[kind] || '?', stats, error, part: c.part() };
+    return { name: file.name, size: file.size, format: stats.cloud ? 'Entra ' + FORMAT[kind] : FORMAT[kind] || '?', stats, error, part: c.part() };
   }
 
   // Several files, merged. files: File or Blob objects with a name. opt: { names: {role: field}, zones: {name: zone} }.

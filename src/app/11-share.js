@@ -7,7 +7,8 @@
     const f = factsOf(c.i), J = D.J;
     return {
       source: c.src, account: c.user, controllers: (c.legs || []).map((l) => ({ name: l.dc || null, sign_ins: l.n })), service: c.svc, confirmed_by_its_own_log: c.own, sign_ins: c.n, failures: c.fail, first_seen: iso(c.first), last_seen: iso(c.last), addresses: f.addresses,
-      events: Object.fromEntries(f.events), encryption: Object.fromEntries(f.enc.map(([e, n]) => [encName(e), n])), failure_reasons: Object.fromEntries(f.why.map(([s, n]) => [statusText(s), n])),
+      events: Object.fromEntries(f.events), encryption: Object.fromEntries(f.enc.map(([e, n]) => [encName(e), n])), failure_reasons: Object.fromEntries(f.why.map(([s, n]) => [statusText(s, f.cloud ? TOKEN : 0), n])),
+      entra: f.cloud ? { apps: Object.fromEntries(f.app), from: Object.fromEntries(f.where), how: Object.fromEntries(f.how), sessions: f.sessions } : undefined,
       tickets: f.tickets ? { asked_for: f.tickets, seen_used: f.used, use_visible: f.visible } : null,
       score: J.score[c.i], level: StraylogonRules.level(J.score[c.i]), reasons: J.tags[c.i].map((g) => ({ tag: g.id, points: g.points, says: tagText(g, c.i), limits: RULES[g.id].limit })),
     };
@@ -15,7 +16,7 @@
   function viewJSON() {
     const g = VIEW.graph, L = D.log;
     return {
-      tool: 'straylogon', tool_version: VERSION, version: 1, log: { name: D.name, synthetic: D.demo || undefined, events: L.counts, zeek_events: L.zeekCounts, start: iso(L.t0), end: iso(L.t1), logged_by: L.logs.filter((x) => x.n).map((x) => ({ host: x.host, domain_controller: x.dc, from: iso(x.from), to: iso(x.to) })) },
+      tool: 'straylogon', tool_version: VERSION, version: 1, log: { name: D.name, synthetic: D.demo || undefined, events: L.counts, zeek_events: L.zeekCounts, entra_events: L.cloud ? L.cloudCounts : undefined, start: iso(L.t0), end: iso(L.t1), logged_by: L.logs.filter((x) => x.n).map((x) => ({ host: x.host, domain_controller: x.dc, from: iso(x.from), to: iso(x.to) })) },
       view: { query: S.query, metric: S.metric, scale: S.scale, window: S.win ? S.win.map(iso) : null, page: VIEW.pages ? { number: S.page + 1, of: VIEW.pages.length } : null, machinery_hidden: !S.machine, ticket_granting_hidden: !S.tgt, interesting_only: !!VIEW.odd, drawn_as: S.view },
       map: S.view === 'map' ? mapJSON() : undefined,
       sankey: S.view === 'map' ? undefined : {

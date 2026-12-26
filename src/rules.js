@@ -5,6 +5,7 @@
 (function (root) {
   'use strict';
   const { KIND, HIDE, FLAG, NONE } = root.StraylogonCollect || require('./collect.js');
+  const Entra = root.StraylogonEntra || require('./entra.js');
   const HIGH = 60, MEDIUM = 40;
   const HOUR = 3600, DAY = 86400;
   // Every threshold, in one place
@@ -30,7 +31,7 @@
     spray: { points: 45, name: 'Password spraying', why: 'One source failed to sign in to many different accounts that exist. Trying one password on everyone avoids locking anyone out.', limit: 'Needs 10 accounts in half an hour, or 5 in ten seconds, and at least half of the accounts active from that source failing. Slower spraying, or spraying from many addresses, stays under that. A broken app or an expired password on a shared machine can look similar.' },
     'user-enum': { points: 45, name: 'User enumeration', why: 'One source tried many account names that don\'t exist. That\'s guessing at usernames.', limit: 'Needs 10 names in half an hour, or 5 failures in ten seconds. A script with an old staff list looks the same.' },
     'spray-hit': { points: 30, name: 'Signed in during the guessing', why: 'An account that had never signed in from this source did so while it was spraying passwords or trying names. One of the guesses may have worked.', limit: 'If the log starts just before the guessing, someone\'s ordinary sign-in from there can look new.' },
-    'new-machine': { points: 15, name: 'First time on this machine', why: 'The account had never signed in from here before.', limit: 'People do get new laptops. Only judged after three days of history, for accounts seen on three earlier days. For an address with no machine name, only a new network (/24) counts, since addresses move.' },
+    'new-machine': { points: 15, name: 'First time on this machine', why: 'The account had never signed in from here before.', limit: 'People do get new laptops. Only judged after three days of history, for accounts seen on three earlier days. For an address with no machine name, only a new network counts, since addresses move: the /24, or in Entra ID\'s log the network\'s owner (its ASN).' },
     'new-service': { points: 10, name: 'First time to this service', why: 'The account had never asked for this server or service before.', limit: 'Only judged after three days of history, for accounts seen on three earlier days. A new project looks the same.' },
     'fan-out': { points: 30, name: 'Suddenly reaching many servers', why: 'Many different servers in one hour, at least three times this account\'s or machine\'s busiest hour on earlier days.', limit: 'Admins do this on patch day. Without three days of history it takes 20 servers and only adds 20 points. Domain controllers, and servers most machines talk to, don\'t count.' },
     'ntlm-switch': { points: 25, name: 'NTLM where it normally uses Kerberos', why: 'This pair normally signs in with Kerberos. A stolen password hash only works with NTLM (pass the hash).', limit: 'Connecting by IP address instead of by name also falls back to NTLM. A domain controller\'s 4776 names the workstation, not the server.' },
@@ -38,6 +39,7 @@
     privileged: { points: 5, name: 'Privileged sign-in', context: true, why: 'Signed in with administrator rights (4672). Context, not an alarm.', limit: 'Only seen in the log of the server that was signed in to.' },
     'explicit-creds': { points: 5, name: 'Explicit credentials', context: true, why: 'Someone typed or stored this account\'s password to use it from another session (4648). Context, not an alarm.', limit: 'Logged on the machine it was done from, so it needs that machine\'s log.' },
     delegation: { points: 5, name: 'Delegation', context: true, why: 'A service asked for this ticket on the user\'s behalf (constrained delegation). Context, not an alarm.', limit: 'Unconstrained delegation leaves nothing in this field.' },
+    ...Entra.RULES,
   };
   const POINTS = Object.fromEntries(Object.entries(RULES).map(([k, r]) => [k, r.points]));
   const level = (score) => (score >= HIGH ? 'high' : score >= MEDIUM ? 'medium' : score > 0 ? 'low' : 'none');
@@ -50,7 +52,7 @@
   const isRC4 = (e) => e === 23 || e === 24, isAES = (e) => e >= 17 && e <= 20;
 
   // What is remembered between logs. Plain maps of plain objects, so it can be copied.
-  function newState() { return { span: 0, from: 0, to: 0, ent: new Map(), pair: new Map(), svc: new Map(), g: { tickets: 0, rc4: 0 } }; }
+  function newState() { return { span: 0, cloudSpan: 0, from: 0, to: 0, ent: new Map(), pair: new Map(), svc: new Map(), g: { tickets: 0, rc4: 0 } }; }
   const copyState = (s) => (typeof structuredClone === 'function' ? structuredClone(s) : JSON.parse(JSON.stringify(s)));
   const get = (map, key, make) => { let v = map.get(key); if (!v) map.set(key, v = make()); return v; };
   const newEnt = () => ({ days: 0, day: -1, aes: 0, rc4: 0, max: 0, today: 0, fanDays: 0 });
@@ -82,13 +84,17 @@
     const isIP = P.map((p) => /^[\d.]+$|:/.test(p));
     const net = (p) => (p.includes(':') ? p.split(':').slice(0, 4).join(':') : p.slice(0, p.lastIndexOf('.')));
     const M = new Array(nC);
+    // Entra's log has its own history: thirty days of it doesn't make one day of Windows logs a baseline, or the other way
+    const isCloud = (c) => log.svcType[log.convSvc[c]] === 5, K = (c) => (isCloud(c) ? 'c' : '');
     const mem = (c) => M[c] || (M[c] = {
-      u: get(st.ent, 'u|' + A[log.convUser[c]], newEnt), s: get(st.ent, 's|' + P[log.convSrc[c]], newEnt), v: get(st.svc, P[log.convSvc[c]], () => ({ aes: 0, rc4: 0 })),
-      su: get(st.pair, 'su|' + P[log.convSrc[c]] + '|' + A[log.convUser[c]], newPair), uv: get(st.pair, 'uv|' + A[log.convUser[c]] + '|' + P[log.convSvc[c]], newPair),
-      un: isIP[log.convSrc[c]] ? get(st.pair, 'un|' + A[log.convUser[c]] + '|' + net(P[log.convSrc[c]]), newPair) : null,
+      u: get(st.ent, K(c) + 'u|' + A[log.convUser[c]], newEnt), s: get(st.ent, K(c) + 's|' + P[log.convSrc[c]], newEnt), v: get(st.svc, P[log.convSvc[c]], () => ({ aes: 0, rc4: 0 })),
+      su: get(st.pair, K(c) + 'su|' + P[log.convSrc[c]] + '|' + A[log.convUser[c]], newPair), uv: get(st.pair, K(c) + 'uv|' + A[log.convUser[c]] + '|' + P[log.convSvc[c]], newPair),
+      un: isIP[log.convSrc[c]] ? get(st.pair, K(c) + 'un|' + A[log.convUser[c]] + '|' + net(P[log.convSrc[c]]), newPair) : null,
     });
-    const before = st.span, t0 = n ? t[0] : 0;
+    let w0 = 0; if (log.cloud) while (w0 < n && kind[w0] === KIND.CLOUD) w0++;
+    const before = st.span, t0 = w0 < n ? t[w0] : n ? t[0] : 0, beforeC = st.cloudSpan || 0, c0 = log.cloud ? log.cloud.t0 : 0;
     const history = (i) => before + (t[i] - t0);
+    const cloud = log.cloud ? Entra.watch({ log, tag, find, touch, get, st, findings, history: (i) => beforeC + (t[i] - c0) }) : null;
 
     // sliding windows, per source or account, made when first needed
     const fails = new Map(), roasts = new Map(), fans = new Map();
@@ -112,11 +118,12 @@
       if (m >= need && !w.burst) { w.burst = { who, ent, knows, last: t[i], servers: m, usual: ent.max, rows: w.q.slice(w.h), day: Math.floor(t[i] / DAY), i }; fanBursts.push(w.burst); } else if (w.burst) { w.burst.last = t[i]; if (m > w.burst.servers) w.burst.servers = m; w.burst.rows.push(i); }
     }
 
-    let last = 0;
+    let last = 0, lastC = 0, lastW = w0 < n ? w0 : 0;
     for (let i = 0; i < n; i++) {
       if (t[i] >= until) break;
       last = i; now = t[i];
-      const k = kind[i], c = conv[i], u = user[i], s = src[i], v = svc[i], fl = flags[i];
+      const k = kind[i], token = k === KIND.CLOUD; if (token) lastC = t[i]; else lastW = i;
+      const c = conv[i], u = user[i], s = src[i], v = svc[i], fl = flags[i];
       if (hide[i] === HIDE.NEVER && k !== KIND.RENEW) continue;
       const m = mem(c), day = Math.floor(t[i] / DAY), machine = log.isMachine[u] === 1, system = log.isSystem[u] === 1, named = A[u] !== '(no name)';
       for (const e of [m.u, m.s]) if (e.day !== day) { if (e.today > e.max) e.max = e.today; e.today = 0; e.day = day; e.days++; }
@@ -147,12 +154,12 @@
       }
 
       // ---- failures from one source, over many accounts
-      const why = fl & FLAG.FAIL ? failure(status[i]) : null;
-      if ((why || !(fl & FLAG.FAIL)) && !machine && named && k !== KIND.TICKETFAIL && k !== KIND.EXPLICIT) {
-        let w = fails.get(s);
-        if (!w) fails.set(s, w = { q: [], h: 0, burst: null, wrong: new Map(), none: new Map(), active: new Map() });
+      const why = fl & FLAG.FAIL ? (token ? Entra.failure(status[i]) : failure(status[i])) : null, right = token && !!(fl & FLAG.FAIL) && Entra.codeClass(status[i]) === 'ask';
+      if ((why || right || !(fl & FLAG.FAIL)) && !machine && named && (!token || log.id[i] <= 2) && k !== KIND.TICKETFAIL && k !== KIND.EXPLICIT) {
+        const from = token ? -1 - s : s; let w = fails.get(from);
+        if (!w) fails.set(from, w = { q: [], h: 0, burst: null, wrong: new Map(), none: new Map(), active: new Map() });
         const count = (x, d) => { for (const m2 of [w.active, x.why === 'nouser' ? w.none : x.why ? w.wrong : null]) if (m2) { const v2 = (m2.get(x.u) || 0) + d; if (v2) m2.set(x.u, v2); else m2.delete(x.u); } };
-        const me = { i, u, why, fresh: !why && !m.su.seen };
+        const me = { i, u, why, fresh: !why && !m.su.seen, right };
         w.q.push(me); count(me, 1);
         while (t[w.q[w.h].i] < t[i] - T.SPRAY_WINDOW) count(w.q[w.h++], -1);
         if (w.h > 1024 && w.h * 2 > w.q.length) { w.q = w.q.slice(w.h); w.h = 0; }
@@ -171,17 +178,18 @@
               for (let j = w.h; j < w.q.length; j++) {
                 const x = w.q[j];
                 if (test(x)) began = true;
-                if (test(x)) { touch(f.f, x.i); findings[f.f].d.accounts.add(x.u); tag(conv[x.i], rule, null, f.f, undefined, t[x.i]); } else if (x.fresh && began) { tag(conv[x.i], 'spray-hit', {}, f.f, undefined, t[x.i]); touch(f.f, x.i); }
+                if (test(x)) { touch(f.f, x.i); findings[f.f].d.accounts.add(x.u); tag(conv[x.i], rule, null, f.f, undefined, t[x.i]); } else if (x.fresh && began) { tag(conv[x.i], 'spray-hit', { mfa: x.right }, f.f, undefined, t[x.i]); touch(f.f, x.i); }
               }
             }
           }
           if (w.burst) {
             for (const [rule, key] of [['spray', 'spray'], ['user-enum', 'enum']]) { const b = w.burst[key]; if (b && b.test(me)) { w.burst.last = t[i]; touch(b.f, i); findings[b.f].d.accounts.add(u); tag(c, rule, null, b.f); } }
             const b = w.burst.spray || w.burst.enum;
-            if (me.fresh) { tag(c, 'spray-hit', {}, b.f); touch(b.f, i); }
+            if (me.fresh) { tag(c, 'spray-hit', { mfa: right }, b.f); touch(b.f, i); }
           }
         }
       }
+      if (token) { cloud.row(i, m, day); continue; }
       if (fl & FLAG.ABSORBED) {                             // counted once, below, as the server's own record
         if (k === KIND.TICKET) kerberos(i, m, day);
         continue;
@@ -247,6 +255,7 @@
     }
 
     // ---- what only makes sense once the whole log is read: a routine isn't a burst
+    if (cloud) cloud.finish();
     for (const [c, i, su, weak] of asrep) {
       if (su.pre > T.REGULAR_DAYS) { tag(c, 'no-preauth', { days: su.pre }, undefined, undefined, t[i]); continue; }
       tag(c, 'asrep-roast', { days: su.pre }, undefined, undefined, t[i]);
@@ -289,10 +298,11 @@
     }
     for (const e of st.ent.values()) { if (e.today > e.max) e.max = e.today; e.today = 0; }
     for (const f of findings) f.convs = Array.from(f.convs);
-    st.span = before + (n ? Math.min(t[last], until) - t0 : 0);
+    st.span = before + (n && !(log.cloud && log.cloud.only) ? Math.min(t[lastW], until) - t0 : 0);
+    if (cloud) st.cloudSpan = beforeC + Math.max(0, lastC - c0);
     if (!st.from) st.from = t0; st.to = n ? t[last] : st.to;
     const starts = t0 + Math.max(0, T.HISTORY - before);
-    return { tags: out, score, findings, state: st, info: { history: before, starts: n && starts <= t[n - 1] ? Math.max(t0, starts) : null, tgtLog, tgtGaps: gaps, tickets: st.g.tickets, rc4: st.g.rc4 } };
+    return { tags: out, score, findings, state: st, info: { history: before, starts: n && starts <= t[n - 1] ? Math.max(t0, starts) : null, tgtLog, tgtGaps: gaps, tickets: st.g.tickets, rc4: st.g.rc4, cloud: log.cloud ? { history: beforeC, starts: c0 + Math.max(0, T.HISTORY - beforeC) <= log.cloud.t1 ? Math.max(c0, c0 + T.HISTORY - beforeC) : null } : null } };
   }
 
   const api = { RULES, POINTS, T, HIGH, MEDIUM, level, failure, judge, newState, isRC4, isAES };

@@ -7,16 +7,17 @@
   'use strict';
   const FE = root.StraylogonFilterEdit || require('./filteredit.js');
   const Rules = root.StraylogonRules || require('./rules.js');
+  const Entra = root.StraylogonEntra || require('./entra.js');
 
   const FIELDS = [
-    ['user', 'account: lgrove, CORP\\lgrove, svc_*'], ['src', 'the machine or address it came from'], ['svc', 'the target: the service or server asked for'], ['dc', 'the domain controller that answered'],
-    ['event', 'event ID, e.g. event:4769'], ['enc', 'ticket encryption: rc4, aes, aes256, des, 0x17'], ['logon', 'sign-in type: network, rdp, service, or 3'],
-    ['status', 'ok, fail, a reason, or a code like 0x18'], ['auth', 'kerberos or ntlm'], ['log', 'the machine whose log it came from'], ['tag', 'what a rule said, e.g. tag:kerberoast'],
+    ['user', 'account: lgrove, CORP\\lgrove, svc_*'], ['src', 'the machine or address it came from'], ['svc', 'the target: the service or server asked for'], ['dc', 'who answered: a domain controller, or "Entra ID"'],
+    ['event', 'event ID, e.g. event:4769'], ['enc', 'ticket encryption: rc4, aes, aes256, des, 0x17'], ['logon', 'sign-in type: network, rdp, service, noninteractive, or 3'],
+    ['status', 'ok, fail, a reason, or a code like 0x18'], ['auth', 'kerberos, ntlm or entra'], ['app', 'Entra ID: the app used, e.g. app:"Azure Portal"'], ['country', 'Entra ID: where the address is, e.g. country:US'], ['log', 'the machine whose log it came from'], ['tag', 'what a rule said, e.g. tag:kerberoast'],
     ['score>', 'score, 0 to 100'], ['signins>', 'sign-ins on the path'], ['failures>', 'failed sign-ins on the path'], ['time', 'time window, e.g. time:03:04:01Z-03:09:01Z'],
   ];
   const ENC = { rc4: [23, 24], aes: [17, 18, 19, 20], aes128: [17, 19], aes256: [18, 20], des: [1, 3], none: [255] };
-  const LOGON = { interactive: 2, network: 3, batch: 4, service: 5, unlock: 7, cleartext: 8, newcredentials: 9, new: 9, rdp: 10, remoteinteractive: 10, cached: 11 };
-  const WHY = { password: 'password', badpassword: 'password', nouser: 'nouser', unknown: 'nouser', blocked: 'blocked', disabled: 'blocked', locked: 'blocked', expired: 'blocked' };
+  const LOGON = { interactive: [2, 201], noninteractive: 202, background: 202, app: 203, managed: 204, network: 3, batch: 4, service: 5, unlock: 7, cleartext: 8, newcredentials: 9, new: 9, rdp: 10, remoteinteractive: 10, cached: 11 };
+  const WHY = { password: 'password', badpassword: 'password', nouser: 'nouser', unknown: 'nouser', blocked: 'blocked', disabled: 'blocked', locked: 'blocked', expired: 'blocked' }, CLOUD = { mfa: ['ask', 'mfa'], policy: ['policy'] };
   const code = (v) => (/^0x[0-9a-f]+$/i.test(v) ? parseInt(v, 16) : /^\d+$/.test(v) ? +v : null);
 
   // The time term on its own: the window it gives, held to the log, or what's wrong with it.
@@ -41,11 +42,11 @@
   // An account by any of its names. lgrove is the log's main domain's lgrove and no other's; CORP\lgrove and
   // lgrove@corp.example.local both work, for whatever names the domain goes by.
   function userMatcher(v, ctx) {
-    const main = (ctx.domain || '').toUpperCase(), of = (d) => { const u = d.toUpperCase(); const x = (ctx.domains || []).find((y) => y.names.includes(u) || y.label === u); return x ? x.label.toUpperCase() : u; };
+    const main = (ctx.domain || '').toUpperCase(), of = (d) => { const u = d.toUpperCase(); const x = (ctx.domains || []).find((y) => y.names.includes(u) || y.label === u); if (x && x.cloud && x.label.toUpperCase() !== main) return '@' + x.label; return x ? x.label.toUpperCase() : u; };
     let name = v, dom = null;
     const b = v.indexOf('\\'), a = v.lastIndexOf('@');
     if (b > 0) { dom = v.slice(0, b); name = v.slice(b + 1); } else if (a > 0) { dom = v.slice(a + 1); name = v.slice(0, a); }
-    if (dom !== null && dom !== '*') { const l = of(dom); name = l === main ? name : l + '\\' + name; } else if (dom === '*') { const t = FE.placeMatcher(name); return (s) => t(s.slice(s.lastIndexOf('\\') + 1)); }
+    if (dom !== null && dom !== '*') { const l = of(dom); name = l === main ? name : l[0] === '@' ? name + l : l + '\\' + name; } else if (dom === '*') { const t = FE.placeMatcher(name); return (s) => t(s.slice(s.lastIndexOf('\\') + 1)); }
     return FE.placeMatcher(name);
   }
 
@@ -95,17 +96,18 @@
           case 'user': { const t = anyOf(v, (x) => userMatcher(x, ctx)); if (t) { const h = overNames(L.accounts, t); m = (c) => h[L.convUser[c]] === 1; on = 'path'; if (!neg) { wants.tgt = true; if (/\$|^(system|dwm|umfd|local|network)/i.test(v)) wants.machine = true; } } break; }
           case 'src': { const t = anyOf(v, FE.placeMatcher); if (t) { const h = overNames(L.places, t); m = (c) => h[L.convSrc[c]] === 1; on = 'path'; if (!neg) wants.tgt = true; } break; }
           case 'svc': { const t = anyOf(v, FE.placeMatcher); if (t) { const h = overNames(L.places, t); m = (c) => h[L.convSvc[c]] === 1; on = 'path'; if (!neg && /krbtgt/i.test(v)) wants.tgt = true; } break; }
-          case 'event': { const l = each(code); if (l) { m = (i) => l.includes(L.id[i]) && !(L.flags[i] & 16); if (!neg && l.some((x) => x === 4768)) wants.tgt = true; } break; }
+          case 'event': { const l = each(code); if (l) { m = (i) => l.includes(L.id[i]) && !(L.flags[i] & 16) && L.kind[i] !== 10; if (!neg && l.some((x) => x === 4768)) wants.tgt = true; } break; }
           case 'enc': { const l = each((x) => ENC[x] || (code(x) === null ? null : [code(x)])); if (l) m = (i) => l.includes(L.enc[i]) && (L.kind[i] === 1 || L.kind[i] === 2); break; }
           case 'logon': { const l = each((x) => { const n = LOGON[x] !== undefined ? LOGON[x] : code(x); return n; }); if (l) { m = (i) => l.includes(L.lt[i]); if (!neg && l.includes(5)) wants.machine = true; } break; }
           case 'status': {
             const l = v.toLowerCase().split(',').filter(Boolean).map((x) => (x === 'ok' || x === 'success' ? (i) => !(L.flags[i] & 128) : x === 'fail' || x === 'failed' || x === 'failure' ? (i) => (L.flags[i] & 128) !== 0
-              : WHY[x] ? (i) => (L.flags[i] & 128) !== 0 && Rules.failure(L.status[i]) === WHY[x] : code(x) !== null ? (i) => L.status[i] === code(x) : null));
+              : CLOUD[x] ? (i) => L.kind[i] === 10 && (L.flags[i] & 128) !== 0 && CLOUD[x].includes(Entra.codeClass(L.status[i])) : WHY[x] ? (i) => (L.flags[i] & 128) !== 0 && (L.kind[i] === 10 ? Entra : Rules).failure(L.status[i]) === WHY[x] : code(x) !== null ? (i) => L.status[i] === code(x) : null));
             if (l.length && l.every(Boolean)) m = (i) => l.some((t) => t(i));
             break;
           }
-          case 'auth': { const l = each((x) => (x.startsWith('kerb') ? 1 : x === 'ntlm' ? 2 : null)); if (l) m = (i) => l.includes(L.auth[i]); break; }
+          case 'auth': { const l = each((x) => (x.startsWith('kerb') ? 1 : x === 'ntlm' ? 2 : x === 'entra' || x === 'azure' ? 4 : null)); if (l) m = (i) => l.includes(L.auth[i]); break; }
           case 'dc': { const t = anyOf(v, (x) => (x.toLowerCase() === 'none' ? (s) => s === '' : FE.placeMatcher(x))); if (t) { const h = overNames(L.places, (s) => s !== '' && t(s)), none = t(''); m = (i) => (L.via[i] < 0 ? none : h[L.via[i]] === 1); } break; }
+          case 'app': case 'country': { const t = anyOf(v, FE.placeMatcher); if (t) { const h = overNames(L.extras, (x) => { const y = x.includes('\t') ? Entra.infoOf(x)[field] : ''; return y !== '' && t(y); }); m = (i) => L.kind[i] === 10 && h[L.extra[i]] === 1; } break; }
           case 'log': { const t = anyOf(v, FE.placeMatcher); if (t) { const h = overNames(L.hosts, (x) => t(x) || t(x.split('.')[0])); m = (i) => h[L.host[i]] === 1; } break; }
           default: errors.push('Unknown field “' + field + '”'); continue;
         }

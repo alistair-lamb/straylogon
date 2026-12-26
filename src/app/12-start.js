@@ -13,7 +13,7 @@
     const { names, unknown } = StraylogonFields.parseNames($('#setNames').value);
     $('#setRoles').textContent = unknown.length ? 'Not a role: ' + unknown.join(', ') : '';
     const alias = {};
-    for (const l of $('#setAlias').value.split('\n')) { const m = /^\s*([^\s=]+\/[^\s=]+)\s*=\s*(\S+)\s*$/.exec(l); if (m) { const k = m[1].indexOf('/'); alias[m[1].slice(0, k).toLowerCase() + '/' + m[1].slice(k + 1).split(/[.:/@]/)[0].toUpperCase()] = m[2]; } }
+    for (const l of $('#setAlias').value.split('\n')) { const at = /^\s*(@[^\s=]+)\s*=\s*@?(\S+)\s*$/.exec(l); if (at) alias[at[1].toLowerCase()] = at[2]; const m = !at && /^\s*([^\s=]+\/[^\s=]+)\s*=\s*(\S+)\s*$/.exec(l); if (m) { const k = m[1].indexOf('/'); alias[m[1].slice(0, k).toLowerCase() + '/' + m[1].slice(k + 1).split(/[.:/@]/)[0].toUpperCase()] = m[2]; } }
     return { alias, aliasText: $('#setAlias').value, names, namesText: $('#setNames').value, expectedText: $('#setExpected').value, expected: new Set($('#setExpected').value.split(/[\s,]+/).filter(Boolean).map((x) => x.toLowerCase().replace(/@.*$/, ''))) };
   }
   function openSettings() {
@@ -107,7 +107,7 @@
   }
   function showEmptyStart() {
     $('#sub').innerHTML = '<span>Open or drop Windows Security logs to begin. Everything stays in this browser.</span>';
-    D ? 0 : detail.innerHTML = '<h2>Open some logs</h2><p>Security.evtx files from domain controllers and servers, one or many at once. Also event XML, JSON lines, CSV from Splunk or Sentinel, and Zeek\'s kerberos.log and ntlm.log.</p>';
+    D ? 0 : detail.innerHTML = '<h2>Open some logs</h2><p>Security.evtx files from domain controllers and servers, one or many at once. Also event XML, JSON lines, CSV from Splunk or Sentinel, Zeek\'s kerberos.log and ntlm.log, and Entra ID\'s sign-in logs.</p>';
     if (pending) showLinkBar(WAIT_HTML);
   }
   loadDemo();

@@ -5,8 +5,8 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>straylogon</title>
-<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'sha256-8glLv2FBs1lyLE/kVOtsSw8OQswQzHr5IfwVj864ZTk=' 'sha256-gobbXWqgScxuilRnCJQ7ed+02q77DM9Cr2dOwO5Mhr4=' 'sha256-C5AGgSi2yybGGoJuSZvMfu1+cLvsT/PF7bpnZS1vREA=' 'sha256-1BpfAYwUfW0Oe2ZdsUca2xjfas3CDqaAArqzi/T4mb4=' 'sha256-UfzcFviqTRFMMZQhZ4hEbmeJmDOp5LtuR/QIrFwnepk=' blob:; worker-src blob:; style-src 'unsafe-inline'; img-src data: blob:; connect-src 'none'; form-action 'none'; base-uri 'none'">
-<meta name="version" content="0.1.0-rc.5">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'sha256-8glLv2FBs1lyLE/kVOtsSw8OQswQzHr5IfwVj864ZTk=' 'sha256-gobbXWqgScxuilRnCJQ7ed+02q77DM9Cr2dOwO5Mhr4=' 'sha256-fk4Uk6bZ6d724T+ziY2QHI/ImcDPgN6U5Ps5qZjOoE0=' 'sha256-z6sOIjk7NJ7UYvZT0aBfF3/eFb++bXFX4e6Vvg1pwz0=' 'sha256-//bjnLVz+xb+rD5UvKsu42DMJ8GhtUN72oI+9y+LXyo=' blob:; worker-src blob:; style-src 'unsafe-inline'; img-src data: blob:; connect-src 'none'; form-action 'none'; base-uri 'none'">
+<meta name="version" content="0.1.0-rc.6">
 <meta name="description" content="Windows sign-in logs as an animated flow map. Drop in Security.evtx files and see who signed in to what, from where, with the odd ones first. Nothing leaves your browser.">
 <style>
 :root{color-scheme:light dark;
@@ -372,7 +372,7 @@ footer{display:grid;grid-template-columns:auto minmax(0,1fr);align-items:stretch
 #toast{position:fixed;left:50%;bottom:40px;transform:translateX(-50%);z-index:70;background:var(--ink);color:var(--bg);padding:9px 14px;border-radius:8px;font-size:13px;opacity:0;transition:opacity .2s;pointer-events:none;max-width:90vw}
 #toast.on{opacity:1}
 </style>
-<div class="ov drop" id="dropOv"><div class="box"><b id="dropT">Drop your logs</b><p id="dropP">Security.evtx from any number of machines, exports, or Zeek logs. They stay in your browser.</p></div></div>
+<div class="ov drop" id="dropOv"><div class="box"><b id="dropT">Drop your logs</b><p id="dropP">Security.evtx from any number of machines, exports, Zeek, or Entra ID sign-ins. They stay in your browser.</p></div></div>
 <div class="ov" id="zoneOv" role="dialog" aria-modal="true" aria-labelledby="zoneT">
   <div class="box set">
     <b id="zoneT">Which time zone?</b>
@@ -396,9 +396,9 @@ footer{display:grid;grid-template-columns:auto minmax(0,1fr);align-items:stretch
     <label for="setExpected">Accounts expected to sign in without pre-authentication</label>
     <p>Old printers and appliances, mostly. The AS-REP roasting rule leaves them alone. One per line. Kept until you close the page, and never stored.</p>
     <textarea id="setExpected" rows="3" spellcheck="false" placeholder="mfp-scan"></textarea>
-    <label for="setAlias">Services with two names</label>
-    <p>Zeek names a service the way it was asked for; Windows names the account that runs it. Pair them, one per line, and they count as one. Kept until you close the page, and never stored.</p>
-    <textarea id="setAlias" rows="2" spellcheck="false" placeholder="MSSQLSvc/sql01=svc_sql01"></textarea>
+    <label for="setAlias">Two names for one thing</label>
+    <p>Zeek names a service the way it was asked for; Windows names the account that runs it. Entra ID's people have an address, <code>@corp.com</code>, where Windows has a domain. Pair them, one per line, and they count as one. Kept until you close the page, and never stored.</p>
+    <textarea id="setAlias" rows="2" spellcheck="false" placeholder="MSSQLSvc/sql01=svc_sql01&#10;@corp.com=CORP"></textarea>
     <label for="setNames">Your field names</label>
     <p>For CSV and JSON exports whose columns have names of their own: <code>role=your_field</code>, one per line. Splunk's and Sentinel's usual names work without this.</p>
     <textarea id="setNames" rows="4" spellcheck="false" placeholder="user=acct_name&#10;address=client_ip&#10;encryption=tkt_enc"></textarea>
@@ -1611,7 +1611,7 @@ root.StraylogonWinevtx = { parseEvtxFileAsync };
     }
     return f;
   }
-  function jsonReader(custom) {
+  function jsonReader(custom) {   // Entra ID's records never get here: readers.js takes them first
     const flat = rowReader(custom);
     return function (o) {
       if (o && o.result && typeof o.result === 'object') o = o.result;
@@ -1645,6 +1645,222 @@ root.StraylogonWinevtx = { parseEvtxFileAsync };
   root.StraylogonFields = api;
 })(typeof self !== 'undefined' ? self : typeof globalThis !== 'undefined' ? globalThis : this);
 
+/* straylogon entra — everything that's particular to Microsoft Entra ID (Azure AD) sign-in logs: finding the same few
+ * facts in each export (the portal's JSON and CSV, Graph, diagnostic settings, Sentinel, Defender), what its result codes
+ * mean, and the rules for tokens. There are no tickets here and no controllers: Entra ID is what answered.
+ * Copyright (c) 2026 Alistair Lamb · MIT License */
+(function (root) {
+  'use strict';
+  const HOST = 'entra', PLACE = 'Entra ID';
+  // the four logs Entra keeps, and the "logon type" each is given here
+  const STREAM = { USER: 1, BACKGROUND: 2, APP: 3, MANAGED: 4 }, LT = 200;
+  const STREAM_NAME = { 1: 'interactive', 2: 'non-interactive', 3: 'app', 4: 'managed identity' };
+
+  // ---- result codes. ok: signed in. ask: the password was right and MFA was asked for. wait: stopped to ask something else,
+  // which is neither a sign-in nor a failure. The rest are failures.
+  const CODES = {
+    0: ['ok', 'signed in'], 50140: ['ok', 'asked whether to stay signed in'],
+    50072: ['ask', 'password right, has to set up MFA'], 50074: ['ask', 'password right, stopped at MFA'], 50076: ['ask', 'password right, stopped at MFA'], 50079: ['ask', 'password right, has to set up MFA'],
+    50058: ['wait', 'not signed in yet'], 50097: ['wait', 'device has to prove itself'], 50125: ['wait', 'asked to reset the password'], 50158: ['wait', 'sent to another check'], 50199: ['wait', 'asked to confirm the app'], 65001: ['wait', 'app needs consent'], 90094: ['wait', 'app needs an admin\'s consent'], 90095: ['wait', 'app needs an admin\'s consent'], 900941: ['wait', 'app needs an admin\'s consent'], 16000: ['wait', 'asked which account'],
+    50126: ['password', 'wrong user name or password'], 50056: ['password', 'no such password'], 7000215: ['password', 'wrong app secret'],
+    50034: ['nouser', 'no such account'], 51004: ['nouser', 'no such account'],
+    50053: ['blocked', 'locked out, or a blocked address'], 50055: ['blocked', 'password expired'], 50057: ['blocked', 'account disabled'], 50144: ['blocked', 'password expired'],
+    500121: ['mfa', 'MFA not approved'],
+    50105: ['policy', 'not assigned to this app'], 50131: ['policy', 'blocked by Conditional Access'], 53000: ['policy', 'device not compliant'], 53001: ['policy', 'device not joined'], 53003: ['policy', 'blocked by Conditional Access'], 53004: ['policy', 'can\'t set up MFA, too risky'], 530032: ['policy', 'blocked by policy'], 530034: ['policy', 'blocked, too risky'],
+    50133: ['token', 'session no longer valid'], 50173: ['token', 'token revoked'], 70008: ['token', 'token expired'], 70043: ['token', 'signed in too long ago'], 700082: ['token', 'token expired'], 81010: ['token', 'single sign-on ticket no good'],
+    65004: ['other', 'user declined consent'], 90072: ['other', 'account is from another tenant'], 700016: ['other', 'no such app here'], 700027: ['other', 'app certificate no good'], 7000222: ['other', 'app secret expired'],
+  };
+  const codeClass = (s) => (CODES[s] ? CODES[s][0] : 'other');
+  const codeText = (s) => (CODES[s] ? CODES[s][1] : 'code ' + s);
+  // for guessing: a wrong password, no such account, or one that can't sign in just now. A policy's block isn't a guess.
+  const failure = (s) => { const c = codeClass(s); return c === 'password' || c === 'nouser' || c === 'blocked' ? c : null; };
+
+  // ---- reading. Every export has its own spelling, so names are compared without case, spaces or punctuation.
+  const keys = new Map(), plain = (k) => { let v = keys.get(k); if (v === undefined) { v = k.toLowerCase().replace(/[^a-z0-9]/g, ''); if (keys.size < 5000) keys.set(k, v); } return v; };
+  const NAMES = {
+    time: ['createddatetime', 'createddatetimeutc', 'dateutc', 'date', 'timestamp', 'timegenerated', 'timegeneratedutc', 'time'], logged: ['timegenerated', 'timegeneratedutc', 'time'],
+    id: ['id', 'requestid', 'originalrequestid'], corr: ['correlationid'], session: ['sessionid'],
+    upn: ['userprincipalname', 'username', 'accountupn'], typed: ['signinidentifier', 'alternatesigninname'], uid: ['userid', 'accountobjectid'],
+    sp: ['serviceprincipalname'], spid: ['serviceprincipalid'], ip: ['ipaddress', 'calleripaddress'], app: ['appdisplayname', 'application'], appid: ['appid', 'applicationid'],
+    resource: ['resourcedisplayname', 'resource'], resourceid: ['resourceid', 'resourceidentity'], code: ['resulttype', 'signinerrorcode', 'errorcode'], client: ['clientappused', 'clientapp'],
+    protocol: ['authenticationprotocol'], token: ['incomingtokentype'], transfer: ['originaltransfermethod'], asn: ['autonomoussystemnumber'], risk: ['risklevelduringsignin'], agent: ['useragent'],
+    device: ['devicename'], os: ['operatingsystem', 'osplatform'], browser: ['browser'], country: ['country', 'countryorregion'], city: ['city'], kind: ['category', 'type', 'logontype'], live: ['isinteractive'], mfa: ['multifactorauthenticationauthmethod'],
+  };
+  const nothing = (v) => v === undefined || v === null || v === '' || v === '{PII Removed}' || /^[0-]+$/.test(v) && String(v).length === 36;
+  const obj = (v) => { if (typeof v === 'string' && v[0] === '{' || typeof v === 'string' && v[0] === '[') { try { return JSON.parse(v); } catch (e) { return null; } } return v && typeof v === 'object' ? v : null; };
+  const SIGNIN = /sign-?in/i;
+
+  // Is this one of ours? -> the record's own fields, 0 for another of Entra's logs, null for something else entirely
+  function fieldsOf(o) {
+    if (!o || typeof o !== 'object') return null;
+    if (o.result && typeof o.result === 'object') o = o.result;
+    if (o._source && typeof o._source === 'object') o = o._source;
+    if (typeof o._raw === 'string' && o._raw[0] === '{') { try { o = JSON.parse(o._raw); } catch (e) { return null; } }
+    const p = obj(o.properties), cat = o.category || o.Category || '';
+    if (p && typeof cat === 'string' && (o.time || o.operationName)) { if (/SignInLogs$/i.test(cat)) return { ...p, category: cat, time: o.time }; return /microsoft\.aadiam|AuditLogs|RiskyUsers|UserRiskEvents|GraphActivity|Provisioning/i.test(cat + (o.resourceId || '')) ? 0 : null; }
+    if (o.createdDateTime !== undefined && (o.userPrincipalName !== undefined || o.servicePrincipalId !== undefined)) return o;
+    if (o.EventID !== undefined) return null;
+    if ((o.CreatedDateTime !== undefined || o['CreatedDateTime [UTC]'] !== undefined || (o.AppDisplayName !== undefined && o.IPAddress !== undefined)) && o.ResultType !== undefined) return o;
+    if ((SIGNIN.test(cat) || SIGNIN.test(o.Type || '')) && o.IPAddress !== undefined) return o;
+    if (o.AccountUpn !== undefined && o.ErrorCode !== undefined && (o.Application !== undefined || o.ApplicationId !== undefined)) return o;
+    if (o['Date (UTC)'] !== undefined && (o['IP address'] !== undefined || o['Sign-in error code'] !== undefined || o.Status !== undefined)) return o;
+    return null;
+  }
+
+  const LEGACY = /^(exchange activesync|autodiscover|exchange online powershell|exchange web services|imap4?|mapi( over http)?|offline address book|other clients.*|outlook anywhere.*|outlook service|pop3?|reporting web services|authenticated smtp|smtp)$/i;
+  const family = (s) => String(s || '').replace(/^(ms-)?/i, '').replace(/[\s\d._]+.*$/, '').toLowerCase().replace(/^mac.*/, 'macos').replace(/^windows.*/, 'windows');
+  // o: a record from fieldsOf. hint: the file's name, which says which log it is when the rows don't.
+  // -> { cloud: true, id, t, logged, rec, corr, session, code, user, domain, device, ip, target, info }
+  function event(o, hint) {
+    const at = new Map(); for (const k of Object.keys(o)) { const n = plain(k); if (!at.has(n)) at.set(n, o[k]); }
+    const get = (role) => { for (const n of NAMES[role]) { const v = at.get(n); if (!nothing(v)) return v; } return ''; };
+    const text = (role) => { const v = get(role); return typeof v === 'object' ? '' : String(v).trim(); };
+    const st = obj(at.get('status')), dev = obj(at.get('devicedetail')) || {}, loc = obj(at.get('locationdetails')) || obj(at.get('location')) || {}, mfa = obj(at.get('mfadetail')) || {};
+    const dget = (d, k) => { for (const x of Object.keys(d)) if (plain(x) === k && !nothing(d[x]) && typeof d[x] !== 'object') return String(d[x]).trim(); return ''; };
+
+    let code = st && !nothing(st.errorCode) ? st.errorCode : text('code');
+    if (code === '' && typeof at.get('status') === 'string') code = /^success/i.test(at.get('status')) ? 0 : /^interrupt/i.test(at.get('status')) ? 50074 : 1;
+    code = parseInt(code, 10); if (!(code >= 0)) code = 0;
+
+    const types = at.get('signineventtypes'), kind = (Array.isArray(types) ? types.join() : '') + ' ' + text('kind') + (hint ? ' ' + hint : ''), live = at.get('isinteractive');
+    let upn = text('upn') || (code ? text('typed') : ''), id;
+    if (/managed|MSI/i.test(kind)) id = STREAM.MANAGED; else if (/service_?principal|application ?sign/i.test(kind) || (!upn && !text('uid') && text('spid'))) id = STREAM.APP;
+    else id = live === false || /^false$/i.test(live) || (!(live === true || /^true$/i.test(live)) && /non-?interactive/i.test(kind)) ? STREAM.BACKGROUND : STREAM.USER;
+
+    let user, domain = '';
+    if (id >= STREAM.APP) user = (text('sp') || text('app') || 'app ' + (text('spid') || text('appid')).slice(0, 8)) + (id === STREAM.APP ? ' (app)' : ' (managed)');
+    else {
+      const guest = /^(.+)_([^_@]+)#EXT#@/i.exec(upn); if (guest) upn = guest[1] + '@' + guest[2];
+      const cut = upn.lastIndexOf('@'); user = cut > 0 ? upn.slice(0, cut) : upn; domain = cut > 0 ? upn.slice(cut + 1) : '';
+      if (!user) user = text('uid') ? 'user ' + text('uid').slice(0, 8) : '(no name)';
+    }
+    const place = typeof at.get('location') === 'string' && !obj(at.get('location')) ? at.get('location') : '', parts = place.split(',').map((x) => x.trim());
+    const os = dget(dev, 'operatingsystem') || text('os'), browser = dget(dev, 'browser') || text('browser'), first = (s) => (/^none$/i.test(s) ? '' : s);
+    const info = [text('app'), text('client'), first(text('protocol')), first(text('token')), first(text('transfer')), dget(loc, 'countryorregion') || text('country') || (/^[A-Z]{2}$/.test(parts[parts.length - 1]) ? parts[parts.length - 1] : ''), dget(loc, 'city') || text('city') || (parts.length > 1 ? parts[0] : ''),
+      text('asn').replace(/\D/g, ''), os, browser, /^(low|medium|high)$/i.test(text('risk')) ? text('risk').toLowerCase() : '', dget(mfa, 'authmethod') || text('mfa')].map((x) => String(x).replace(/[\t\n]/g, ' ')).join('\t');
+    const guid = (s) => (/^[0-9a-f]{8}-?[0-9a-f]{4}/i.test(s) ? s : '');
+    // how many times MFA was turned down in this one sign-in, when the record lists its steps
+    let no = 0; if (code === 500121) for (const s of (Array.isArray(obj(at.get('authenticationdetails'))) ? obj(at.get('authenticationdetails')) : [])) if (s && s.succeeded === false && /denied/i.test(s.authenticationStepResultDetail || '')) no++;
+    return { cloud: true, id, t: utc(get('time')), logged: get('logged') === '' ? null : utc(get('logged')), rec: guid(text('id')), corr: guid(text('corr')), session: guid(text('session')), code, user, domain, device: dget(dev, 'displayname') || text('device'), ip: text('ip'), target: text('resource') || text('app'), info, no };
+  }
+  const utc = (v) => (typeof v === 'string' && !/(z|utc|[+-]\d\d:?\d\d)$/i.test(v.trim()) ? v.trim() + 'Z' : v);   // Entra writes nothing but UTC, and doesn't always say so
+  const about = new Map();
+  function infoOf(s) {
+    let v = about.get(s);
+    if (!v) { const p = String(s).split('\t'); v = { app: p[0], client: p[1] || '', protocol: p[2] || '', token: p[3] || '', transfer: p[4] || '', country: p[5] || '', city: p[6] || '', asn: p[7] || '', os: p[8] || '', browser: p[9] || '', risk: p[10] || '', mfa: p[11] || '' }; v.sys = family(v.os); v.legacy = LEGACY.test(v.client); if (about.size > 50000) about.clear(); about.set(s, v); }
+    return v;
+  }
+  const deviceCode = (x) => /^devicecode/i.test(x.protocol) || /^devicecode/i.test(x.transfer);
+
+  // ---- the rules for tokens. Called with what rules.js uses for its own: tag(path, rule, details, finding, points, when),
+  // find(rule, row, details), touch(finding, row), get(map, key, make). history: seconds of this log before a row.
+  const T = {
+    HISTORY: 3 * 86400, KNOWN_DAYS: 3, REGULAR_DAYS: 3, DAY: 86400,
+    MFA: 5, MFA_WINDOW: 1800, MFA_HIT: 3600,                // prompts turned down for one account, and a sign-in soon after
+    PROBE: 3, PROBE_WINDOW: 1800,                           // different apps tried after being stopped
+    GUESS: 10, GUESS_WINDOW: 600,                           // wrong passwords for one account
+    WIDE: 10, WIDE_FROM: 5, WIDE_WINDOW: 1800, WIDE_SHARE: 0.5, // accounts, and addresses, in one spray through one network
+    SWAP: 3600,                                             // a session going back and forth between networks
+  };
+  function watch(X) {
+    const { log, tag, find, touch, get, st, history } = X, { t, conv, user, src, status, opts, sess, flags } = log, A = log.accounts, FAIL = 128;
+    const denied = new Map(), stops = new Map(), wrong = new Map(), sessions = new Map(), codes = [], wide = [], moved = new Map(), news = new Set(), person = (i) => log.id[i] <= STREAM.BACKGROUND;
+    const newSeen = () => ({ seen: 0, fresh: -1e18, days: 0, day: -1 });
+    const slide = (map, key, i, span) => { let q = map.get(key); if (!q) map.set(key, q = { l: [], f: -1, last: 0 }); q.l.push(i); while (t[q.l[0]] < t[i] - span) q.l.shift(); if (q.f >= 0 && t[i] - q.last > span) q.f = -1; return q; };
+    const burst = (q, rule, i, data) => { if (q.f < 0) { q.f = find(rule, i, data()); for (const x of q.l) { touch(q.f, x); tag(conv[x], rule, null, q.f, undefined, t[x]); } } else { touch(q.f, i); tag(conv[i], rule, null, q.f); } q.last = t[i]; };
+
+    function row(i, m, day) {
+      const x = infoOf(log.extras[log.extra[i]]), c = conv[i], u = user[i], cls = codeClass(status[i]), ok = !(flags[i] & FAIL), knew = cls === 'ask' || cls === 'mfa' || cls === 'policy';
+      if (!m.su.seen) news.add(i);
+      // ---- wrong passwords, many for one account
+      if (cls === 'password' && person(i)) { const q = slide(wrong, u, i, T.GUESS_WINDOW); if (q.l.length >= T.GUESS) burst(q, 'guessing', i, () => ({ n: 0 })); }
+      if (person(i) && x.asn && (ok || cls === 'ask' || failure(status[i]))) wide.push(i);
+      // ---- MFA prompts nobody approved, and one that went through soon after
+      if (cls === 'mfa') { const q = slide(denied, u, i, T.MFA_WINDOW), n = q.l.reduce((a, y) => a + Math.max(1, opts[y]), 0); if (n >= T.MFA) { burst(q, 'mfa-push', i, () => ({ n: 0 })); q.said = i; } }
+      // ---- stopped at the door, then the next door
+      if ((cls === 'ask' || cls === 'policy') && !ok && log.id[i] === STREAM.USER) {
+        const q = slide(stops, u + '|' + src[i], i, T.PROBE_WINDOW), apps = new Set(q.l.map((y) => { const z = infoOf(log.extras[log.extra[y]]); return z.app + '|' + z.client; }));
+        if (apps.size >= T.PROBE) burst(q, 'mfa-probe', i, () => ({ apps: apps.size })); if (q.f >= 0) X.findings[q.f].d.apps = Math.max(X.findings[q.f].d.apps, apps.size);
+      }
+      // ---- only a password: nothing could have asked for more
+      if ((ok || knew) && person(i) && (/^ropc$/i.test(x.protocol) || x.legacy)) { if (m.su.oldDay !== day) { m.su.oldDay = day; m.su.old = (m.su.old || 0) + 1; } if (m.su.old <= T.REGULAR_DAYS) tag(c, 'password-only', { how: x.legacy ? x.client : 'ROPC' }); }
+      if (!ok) return;
+      if (person(i)) {
+        const q = denied.get(u); if (q && q.said !== undefined && log.id[i] === STREAM.USER && t[i] > t[q.said] && t[i] - t[q.said] < T.MFA_HIT && X.findings[q.f] !== undefined) { tag(c, 'mfa-push-hit', null, q.f); touch(q.f, i); q.said = undefined; }
+        if (deviceCode(x)) { if (m.su.dcDay !== day) { m.su.dcDay = day; m.su.dc = (m.su.dc || 0) + 1; } codes.push([c, i, m.su, x.app]); }
+      }
+      if (x.risk === 'high' || x.risk === 'medium') tag(c, 'entra-risk', { level: x.risk }, undefined, x.risk === 'high' ? 40 : 20);
+
+      // ---- never from here before: the device or address, and for an address its network's owner as well
+      const known = history(i) >= T.HISTORY && m.u.days > T.KNOWN_DAYS, un = m.un && (x.asn ? get(st.pair, 'cn|' + A[u] + '|' + x.asn, newSeen) : m.un), cc = x.country ? get(st.pair, 'cc|' + A[u] + '|' + x.country, newSeen) : null;
+      if (known && !m.su.seen && (!un || !un.seen)) m.su.fresh = t[i];
+      if (t[i] - m.su.fresh < T.DAY) tag(c, 'new-machine', { t: m.su.fresh });
+      if (cc) { if (known && !cc.seen) cc.fresh = t[i]; if (t[i] - cc.fresh < T.DAY) tag(c, 'new-country', { country: x.country, t: cc.fresh }); cc.seen++; }
+      m.su.seen++; if (un) un.seen++; if (m.un && un !== m.un) m.un.seen++;
+
+      // ---- one session, two places at once
+      if (sess[i] >= 0) {
+        const net = x.asn ? 'AS' + x.asn : x.country; let s = sessions.get(sess[i]);
+        if (!s) sessions.set(sess[i], s = { home: net, sys: x.sys, rows: [i], at: t[i], away: null, f: -1 });
+        else {
+          const other = net && s.home && net !== s.home, swap = other && x.sys && s.sys && x.sys !== s.sys;
+          if (other) { if (!s.away) s.away = { net, rows: [] }; s.away.rows.push(i); s.away.at = t[i]; if (swap) s.away.swap = true; }
+          const back = !other && net && s.away && s.away.at > s.at && t[i] - s.at < T.SWAP;
+          if (s.away && (s.away.swap || back || s.f >= 0)) {
+            if (s.f < 0) { s.f = moved.size; moved.set(s, { s, u, rows: [], swap: false, day }); }
+            const g = moved.get(s); g.rows.push(...s.away.rows); if (s.away.swap) g.swap = true;
+            s.away.rows.length = 0;
+          }
+          if (!other) { s.at = t[i]; if (x.sys && !s.sys) s.sys = x.sys; }
+        }
+      }
+    }
+
+    function finish() {
+      // ---- sessions that moved. Someone whose sessions do it on three or more days has a VPN, unless the system changed too
+      const often = new Map(); for (const g of moved.values()) if (!g.swap) { if (!often.has(g.u)) often.set(g.u, new Set()); often.get(g.u).add(g.day); }
+      for (const g of moved.values()) {
+        if (!g.swap && often.get(g.u).size >= T.REGULAR_DAYS) continue;
+        const f = find('session-moved', g.rows[0], { from: src[g.s.rows[0]], sys: g.s.sys, swap: g.swap }); for (const y of g.rows) { touch(f, y); tag(conv[y], 'session-moved', { swap: g.swap }, f, g.swap ? 45 : 20, t[y]); }
+      }
+      for (const [c, i, su, app] of codes) if (su.dc > T.REGULAR_DAYS) tag(c, 'device-code-usual', { days: su.dc }, undefined, undefined, t[i]); else tag(c, 'device-code', { app }, undefined, undefined, t[i]);
+      // ---- a spray through many addresses: one network and one app, with most of the accounts seen there failing
+      const by = new Map(); for (const i of wide) { const x = infoOf(log.extras[log.extra[i]]), k = x.asn + '|' + x.app + '|' + x.client; let l = by.get(k); if (!l) by.set(k, l = []); l.push(i); }
+      for (const [k, l] of by) {
+        let h = 0, f = -1, last = 0; const bad = new Map(), all = new Map(), from = new Map(), step = (i, d) => { const w = failure(status[i]); for (const [mm, key] of [[all, user[i]]].concat(w ? [[bad, user[i]], [from, src[i]]] : [])) { const v = (mm.get(key) || 0) + d; if (v) mm.set(key, v); else mm.delete(key); } };
+        for (let z = 0; z < l.length; z++) {
+          const i = l[z]; step(i, 1); while (t[l[h]] < t[i] - T.WIDE_WINDOW) step(l[h++], -1);
+          if (f >= 0 && t[i] - last > T.WIDE_WINDOW) f = -1;
+          if (!failure(status[i])) { if (f >= 0 && news.has(i)) { tag(conv[i], 'spray-hit', { wide: true, mfa: codeClass(status[i]) === 'ask' }, f, undefined, t[i]); touch(f, i); } continue; }
+          if (f < 0 && bad.size >= T.WIDE && from.size >= T.WIDE_FROM && bad.size >= all.size * T.WIDE_SHARE) { f = find('spray-wide', i, { accounts: new Set(), from: new Set(), asn: k.split('|')[0] }); for (let y = h; y < z; y++) if (failure(status[l[y]])) mark(l[y]); }
+          if (f >= 0) { mark(i); last = t[i]; }
+        }
+        function mark(y) { touch(f, y); const d = X.findings[f].d; d.accounts.add(user[y]); d.from.add(src[y]); tag(conv[y], 'spray-wide', null, f, undefined, t[y]); }
+      }
+      for (const f of X.findings) if (f.rule === 'mfa-push' || f.rule === 'guessing') { f.d.n = 0; for (const c of f.convs) for (let q = log.start[c]; q < log.start[c + 1]; q++) { const i = log.rows[q], cl = codeClass(status[i]); if (t[i] >= f.t0 && t[i] <= f.t1 && cl === (f.rule === 'guessing' ? 'password' : 'mfa')) f.d.n += f.rule === 'guessing' ? 1 : Math.max(1, opts[i]); } }
+    }
+    return { row, finish };
+  }
+
+  const RULES = {
+    'spray-wide': { points: 45, name: 'Password spraying from many addresses', why: 'Many accounts failed through one network and one app in half an hour, each from a different address. Spraying tools rotate addresses so that no single one stands out.', limit: 'Needs 10 accounts and 5 addresses in half an hour, half of the accounts seen there failing, and the network\'s number (ASN) in the export. A spray spread over several networks, or slower, stays under that.' },
+    guessing: { points: 40, name: 'Password guessing', why: 'Many wrong passwords for one account in a few minutes.', limit: 'Needs 10 in ten minutes. Only for Entra ID so far. An old password saved in a mail app looks the same.' },
+    'mfa-push': { points: 45, name: 'MFA prompts turned down', why: 'The password was right and somebody kept asking for MFA. That\'s how an attacker with a stolen password wears someone down (MFA fatigue).', limit: 'Needs 5 in half an hour. The portal\'s export has one record a sign-in, so prompts repeated inside one count once there. Someone mistyping a code looks the same.' },
+    'mfa-push-hit': { points: 30, name: 'Signed in after the prompts', why: 'The account signed in within an hour of turning those prompts down. One may have been approved.', limit: 'It can also be the person themselves, once they got it right.' },
+    'mfa-probe': { points: 40, name: 'Trying doors after MFA', why: 'One source with the right password was stopped, then tried other apps. Attackers look for an app that policy forgot.', limit: 'Needs 3 different apps in half an hour with none let in. A new phone or a new policy can do this to an ordinary person.' },
+    'device-code': { points: 40, name: 'Signed in with a device code', why: 'Someone typed a code to sign in another device. Attackers send people such a code, and the sign-in it gives them has already passed MFA.', limit: 'Command line tools and meeting-room screens use this too. When the same account does it from the same place on four or more days, it only gets device-code-usual.' },
+    'device-code-usual': { points: 10, name: 'Device code, as usual', why: 'This account signs in with a device code from here regularly.', limit: 'An attacker who came back on four or more days would look the same.' },
+    'session-moved': { points: 45, name: 'One session in two places', why: 'The same session was used from two networks. When the operating system changed as well, a stolen token or cookie is the likely reason.', limit: 'Going back and forth between networks on one system scores only 20, because VPNs and phones do it, and nothing once the same person has done it on three days. Needs session IDs, which older exports don\'t have.' },
+    'password-only': { points: 15, name: 'Only a password', why: 'The app sent the password straight to Entra ID (ROPC) or used an old mail protocol. Neither can show an MFA prompt.', limit: 'Old scanners, scripts and mail apps do this. Not tagged once the same account has done it from the same place on more than three days.' },
+    'new-country': { points: 20, name: 'First time from this country', why: 'The account had never signed in from this country before.', limit: 'People travel and VPNs move them. Only judged after three days of history, for accounts seen on three earlier days.' },
+    'entra-risk': { points: 40, name: 'Entra ID called it risky', why: 'Microsoft\'s own risk score for this sign-in was high (40 points) or medium (20).', limit: 'Only in the logs of tenants with a P2 licence. Low is ignored.' },
+  };
+
+  const api = { HOST, PLACE, STREAM, STREAM_NAME, LT, CODES, codeClass, codeText, failure, fieldsOf, event, infoOf, deviceCode, watch, RULES, T };
+  if (typeof module !== 'undefined' && module.exports) module.exports = api;
+  root.StraylogonEntra = api;
+})(typeof self !== 'undefined' ? self : typeof globalThis !== 'undefined' ? globalThis : this);
+
 /* straylogon collect — keeps the events that are about signing in as columns of numbers, then works out who, from where
  * and to what: one account per person whichever way it was written, a machine's name behind its address at the time, one
  * sign-in when a domain controller and the server both logged it, and which rows are Windows' own machinery.
@@ -1652,9 +1868,10 @@ root.StraylogonWinevtx = { parseEvtxFileAsync };
 (function (root) {
   'use strict';
   const F = root.StraylogonFields || require('./fields.js');
+  const Entra = root.StraylogonEntra || require('./entra.js');
 
   // What a row is. The event ID stays alongside.
-  const KIND = { TGT: 1, TICKET: 2, RENEW: 3, PREFAIL: 4, TICKETFAIL: 5, NTLM: 6, LOGON: 7, LOGONFAIL: 8, EXPLICIT: 9 };
+  const KIND = { TGT: 1, TICKET: 2, RENEW: 3, PREFAIL: 4, TICKETFAIL: 5, NTLM: 6, LOGON: 7, LOGONFAIL: 8, EXPLICIT: 9, CLOUD: 10 };
   const HIDE = { TGT: 1, MACHINE: 2, NEVER: 3 };             // why a row isn't drawn by default (NEVER: details only)
   const FLAG = { PRIV: 1, EXPLICIT: 2, DELEGATED: 4, USED: 8, ZEEK: 16, ABSORBED: 32, SELF: 64, FAIL: 128 };
   const NONE = 255;
@@ -1711,7 +1928,7 @@ root.StraylogonWinevtx = { parseEvtxFileAsync };
     const link = (sid, name) => { if (!sid || !name) return; let s = sidNames.get(sid); if (!s) sidNames.set(sid, s = new Set()); if (s.size < 20) s.add(name); };
     const hostKinds = new Map();                             // host -> does it log what only a domain controller logs
     const priv = { host: new Col(Int32Array), l1: new Col(Uint32Array), l2: new Col(Uint32Array), t: new Col(Float64Array), rec: new Col(Float64Array), file: new Col(Uint16Array), bare: new Col(Uint8Array) };
-    const counts = {}, zeekCounts = {};
+    const counts = {}, zeekCounts = {}, cloudCounts = {};
     let words = [0, 0, 0, 0];
     function guid(v) {   // the all-zero GUID means "none"
       const s = F.str(v).replace(/[{}-]/g, '');
@@ -1726,8 +1943,23 @@ root.StraylogonWinevtx = { parseEvtxFileAsync };
       return /^\d+$/.test(s) ? [Math.floor(+s / 4294967296) >>> 0, +s >>> 0] : [0, 0];
     }
 
+    // One sign-in to Entra ID, from entra.js. The columns that only mean something for Windows hold its own: the session
+    // where the logon GUID goes, the correlation ID where the logon ID goes, when it was written where the ticket options go.
+    // An ID as a 52-bit number. All of it counts: Entra's begin with the server that answered, so many share their first half.
+    const shrink = (id) => { let a = 0x811c9dc5, b = 0x9e3779b9; for (let i = 0; i < id.length; i++) { const x = id.charCodeAt(i) | 32; a = Math.imul(a ^ x, 0x01000193) >>> 0; b = Math.imul(b ^ x, 0x85ebca6b) >>> 0; b ^= b >>> 13; } return (b >>> 12) * 4294967296 + a; };
+    function addCloud(t, e, file) {
+      cloudCounts[e.id] = (cloudCounts[e.id] || 0) + 1;
+      const cls = Entra.codeClass(e.code), id = String(e.rec || '').replace(/-/g, ''), num = id.length === 13 ? parseInt(id, 16) + 1 : id ? shrink(id) + 1 : 0;
+      guid(e.session); const s = words, c = guid(e.corr) ? [(words[0] ^ Math.imul(words[2], 31)) >>> 0, (words[1] ^ Math.imul(words[3], 31)) >>> 0] : [0, 0];
+      const put = { t, id: e.id, kind: KIND.CLOUD, file: file || 0, bare: 0, port: 0, sid: 0, ssid: 0, user: users.id(e.user.toLowerCase() + '\n' + (e.domain ? '@' + e.domain.toUpperCase() : '')), ip: ips.id(cleanIP(e.ip)), ws: wss.id(F.str(e.device).toUpperCase()), svc: svcs.id(F.str(e.target)), host: hosts.id(Entra.HOST),
+        status: e.code, enc: NONE, skey: NONE, pre: NONE, lt: Entra.LT + e.id, auth: 4, flags: cls === 'ok' || cls === 'ask' || cls === 'wait' ? 0 : FLAG.FAIL, g1: s[0], g2: s[1], g3: s[2], g4: s[3], l1: c[0], l2: c[1], rec: num, extra: extras.id(e.info), opts: e.logged > 1e9 ? Math.floor(e.logged) : 0 };
+      put.port = Math.min(e.no || 0, 65535);                 // MFA turned down, as many times as the record itself says
+      for (const k of Object.keys(C)) C[k].push(put[k]);
+    }
+
     // one event. bare: its time named no zone
     function add(id, t, e, file, bare) {
+      if (e.cloud) { addCloud(t, e, file); return; }
       const f = e.f, host = hosts.id(F.str(e.host).toLowerCase() || 'unknown');
       if (e.zeek) zeekCounts[e.ap ? 'AP' : id] = (zeekCounts[e.ap ? 'AP' : id] || 0) + 1; else counts[id] = (counts[id] || 0) + 1;
       if (id === 4672) {
@@ -1804,7 +2036,7 @@ root.StraylogonWinevtx = { parseEvtxFileAsync };
       const span = (t, b, a) => { for (let i = 0; i < t.length; i++) { if (t[i] < a[0]) a[0] = t[i]; if (t[i] > a[1]) a[1] = t[i]; if (b[i]) a[2]++; } return a; };
       const at = span(pv.t, pv.bare, span(c.t, c.bare, [Infinity, -Infinity, 0]));
       return { n: c.t.length, t0: at[0], t1: at[1], bare: at[2], cols: c, priv: pv, users: users.list, ips: ips.list, wss: wss.list, svcs: svcs.list, hosts: hosts.list, extras: extras.list, sids: sids.list,
-        sidNames: Array.from(sidNames, ([k, v]) => [k, Array.from(v)]), kinds: Array.from(hostKinds.keys()), counts, zeekCounts };
+        sidNames: Array.from(sidNames, ([k, v]) => [k, Array.from(v)]), kinds: Array.from(hostKinds.keys()), counts, zeekCounts, cloudCounts };
     }
     // Copies a file's events in after the ones already here. shift: its clock's time to UTC, for times that named no zone.
     let files = 0;
@@ -1826,13 +2058,13 @@ root.StraylogonWinevtx = { parseEvtxFileAsync };
       copy(p.cols, C); copy(p.priv, priv);
       for (const [k, v] of p.sidNames) for (const x of v) link(k, x);
       for (const h of p.kinds) hostKinds.set(m.host[h], true);
-      for (const [to, from] of [[counts, p.counts], [zeekCounts, p.zeekCounts]]) for (const k of Object.keys(from)) to[k] = (to[k] || 0) + from[k];
+      for (const [to, from] of [[counts, p.counts], [zeekCounts, p.zeekCounts], [cloudCounts, p.cloudCounts]]) for (const k of Object.keys(from)) to[k] = (to[k] || 0) + from[k];
     }
 
     // ------------------------------------------------------------ once everything is read
     // DC01 and DC01.corp.example.local are one machine, when only one domain here has a DC01
     function sameHosts() {
-      const full = new Map(), plain = (h) => !h.includes('.') && !h.includes(':') && h !== 'unknown';
+      const full = new Map(), plain = (h) => !h.includes('.') && !h.includes(':') && h !== 'unknown' && h !== Entra.HOST;
       hosts.list.forEach((h, i) => { if (/[a-z]/.test(h) && h.includes('.') && !h.startsWith('zeek:')) { const s = h.slice(0, h.indexOf('.')); full.set(s, full.has(s) ? -1 : i); } });
       const to = Int32Array.from(hosts.list, (h, i) => (plain(h) && full.get(h) >= 0 ? full.get(h) : i));
       if (to.every((x, i) => x === i)) return;
@@ -1851,7 +2083,8 @@ root.StraylogonWinevtx = { parseEvtxFileAsync };
       const R = {};
       for (const k of Object.keys(C)) { R[k] = C[k].done(); C[k] = null; }
       let n = R.t.length;
-      const t = R.t, rec = R.rec, host = R.host, id = R.id, file = R.file, notes = { duplicates: 0, dupOf: {} };
+      const t = R.t, rec = R.rec, host = R.host, id = R.id, file = R.file, notes = { duplicates: 0, dupOf: {}, steps: 0 };
+      let gone = 0;
       let sorted = true;
       for (let i = 1; i < n; i++) if (t[i] < t[i - 1]) { sorted = false; break; }
       let order = null;
@@ -1864,18 +2097,33 @@ root.StraylogonWinevtx = { parseEvtxFileAsync };
       const at = (i) => (order ? order[i] : i);
       const dead = new Uint8Array(n);
       const unknown = hosts.m.get('unknown');
-      const kill = (i) => { dead[i] = 1; notes.duplicates++; notes.dupOf[file[i]] = (notes.dupOf[file[i]] || 0) + 1; const z = R.flags[i] & FLAG.ZEEK, c = z ? zeekCounts : counts; c[id[i]]--; };
+      const cloud = (i) => R.kind[i] === KIND.CLOUD;
+      const kill = (i, step) => { dead[i] = 1; gone++; if (step) notes.steps++; else { notes.duplicates++; notes.dupOf[file[i]] = (notes.dupOf[file[i]] || 0) + 1; } const c = cloud(i) ? cloudCounts : R.flags[i] & FLAG.ZEEK ? zeekCounts : counts; c[id[i]]--; };
       // of two copies, the one that says more stays
       const says = (i) => (R.enc[i] !== NONE) + (R.pre[i] !== NONE) + (R.lt[i] !== NONE) + (R.skey[i] !== NONE) + (R.ip[i] > 0) + (R.port[i] > 0) + (R.g1[i] > 0) + (R.sid[i] > 0) + (R.extra[i] > 0) + (R.opts[i] > 0) + (rec[i] > 0) + (t[i] % 1 !== 0);
       const alike = (a, b) => R.user[a] === R.user[b] && R.svc[a] === R.svc[b];
       const plain = files > 1 ? Int32Array.from(users.list, (u) => names1.id(u.slice(0, u.lastIndexOf('\n')))) : null, noName = names1.id('(no name)');
       const sameUser = (a, b) => { const x = plain[R.user[a]], y = plain[R.user[b]]; return x === y || x === noName || y === noName; };
+      // Entra writes one sign-in again each time it gets further, under the same ID. It's kept once, as it ended: signed in if
+      // it ever was, else the last failure, else where it stopped. opts becomes how often MFA was turned down on the way.
+      if (Object.keys(cloudCounts).length) {
+        const by = new Map(), far = (i) => { const c = Entra.codeClass(R.status[i]); return c === 'ok' ? 3 : c === 'ask' || c === 'wait' ? 1 : 2; };
+        for (let q = 0; q < n; q++) { const i = at(q); if (cloud(i) && rec[i]) { const k = rec[i] + '|' + id[i], l = by.get(k); if (l) l.push(i); else by.set(k, [i]); } else if (cloud(i)) R.opts[i] = R.status[i] === 500121 ? Math.max(1, R.port[i]) : 0; }
+        for (const l of by.values()) {
+          let best = l[0]; const no = new Set(); let said = 0;
+          for (const i of l) { if (R.status[i] === 500121) { if (R.opts[i]) no.add(R.opts[i]); said = Math.max(said, R.port[i], 1); } if (i !== best && (far(i) > far(best) || (far(i) === far(best) && (R.opts[i] > R.opts[best] || (R.opts[i] === R.opts[best] && t[i] > t[best]))))) best = i; }
+          const seen = new Set([file[best]]);
+          for (const i of l) if (i !== best) { kill(i, seen.has(file[i])); seen.add(file[i]); }
+          R.opts[best] = Math.max(no.size, said);
+        }
+      }
       let bareRec = false;
       if (files > 1) {
         const seen = new Table(n);
         for (let q = 0; q < n; q++) {
           const i = at(q);
           if (!rec[i]) { bareRec = true; continue; }
+          if (cloud(i)) continue;
           const a = rec[i] >>> 0, b = (host[i] * 65536 + id[i]) >>> 0, j = seen.get(a, b);
           if (j >= 0 && t[i] - t[j] <= 1 && rec[j] === rec[i] && sameUser(i, j) && (host[i] !== unknown || alike(i, j))) {
             if (file[i] !== file[j] && says(i) > says(j)) { kill(j); seen.set(a, b, i); } else kill(i);
@@ -1886,7 +2134,7 @@ root.StraylogonWinevtx = { parseEvtxFileAsync };
         for (let q = 0; q < n; q++) {
           const i = at(q);
           if (live.length > from && t[live[from]] !== t[i]) { live.length = 0; from = 0; }
-          if (rec[i]) { let same = false; for (let k = live.length - 1; k >= Math.max(0, live.length - 200); k--) { const j = live[k]; if (rec[j] === rec[i] && host[j] === host[i] && id[j] === id[i] && alike(i, j)) { same = true; break; } } if (same) { kill(i); continue; } }
+          if (rec[i] && !cloud(i)) { let same = false; for (let k = live.length - 1; k >= Math.max(0, live.length - 200); k--) { const j = live[k]; if (rec[j] === rec[i] && host[j] === host[i] && id[j] === id[i] && alike(i, j)) { same = true; break; } } if (same) { kill(i); continue; } }
           live.push(i);
         }
       }
@@ -1899,7 +2147,7 @@ root.StraylogonWinevtx = { parseEvtxFileAsync };
             const by = new Map();
             for (const numbered of [true, false]) for (let k = q; k < z; k++) {   // records with a number first: they're known to differ
               const i = at(k);
-              if (dead[i] || (rec[i] > 0) !== numbered) continue;
+              if (dead[i] || (rec[i] > 0) !== numbered || (cloud(i) && numbered)) continue;
               const key = host[i] + '|' + id[i] + '|' + plain[R.user[i]] + '|' + low[R.svc[i]] + '|' + R.ip[i] + '|' + R.ws[i] + '|' + R.status[i];
               let l = by.get(key); if (!l) by.set(key, l = []);
               let hit = null;
@@ -1916,8 +2164,8 @@ root.StraylogonWinevtx = { parseEvtxFileAsync };
           q = z;
         }
       }
-      if (notes.duplicates || order) {
-        const keep = new Uint32Array(n - notes.duplicates); let m = 0;
+      if (gone || order) {
+        const keep = new Uint32Array(n - gone); let m = 0;
         for (let q = 0; q < n; q++) { const i = at(q); if (!dead[i]) keep[m++] = i; }
         for (const k of Object.keys(R)) { const src = R[k], out = new src.constructor(m); for (let i = 0; i < m; i++) out[i] = src[keep[i]]; R[k] = out; }
         n = m;
@@ -1947,7 +2195,11 @@ root.StraylogonWinevtx = { parseEvtxFileAsync };
       for (const [sid, names] of sidNames) { const l = Array.from(names); l.forEach((x) => { union(l[0], x); }); sidOf.set(sid, l[0]); }
       const rawUsers = users.list.map((s) => { const i = s.lastIndexOf('\n'); return { name: s.slice(0, i), dom: s.slice(i + 1) }; });
       for (const u of rawUsers) if (u.dom) find(u.dom);
+      // Entra's accounts have a domain of their own, written @CORP.EXAMPLE. It's the same people as a Windows domain when the
+      // name is exactly the same, or when you've said so (opt.alias: { '@corp.com': 'CORP' }).
+      const cloudDom = (d) => d[0] === '@';
       hostDom.forEach((d) => d && find(d));
+      for (const d of Array.from(parent.keys())) if (cloudDom(d)) { const same = ((opt && opt.alias) || {})[d.toLowerCase()] || d.slice(1), to = same.toUpperCase(); if (parent.has(to)) union(d, to); }
       // with no SID to go by: CORP is CORP.EXAMPLE.LOCAL when that is the only DNS domain that starts with it, and
       // the SIDs seen don't say otherwise
       const sidRoots = new Map();
@@ -1961,7 +2213,7 @@ root.StraylogonWinevtx = { parseEvtxFileAsync };
         union(d, r);
       }
       const label = new Map();                              // root -> the short name shown
-      for (const d of parent.keys()) { const r = find(d), now = label.get(r); const cand = d.includes('.') ? d.split('.')[0] : d; if (now === undefined || (!d.includes('.') && !now.nb)) label.set(r, { text: cand, nb: !d.includes('.') }); }
+      for (const d of parent.keys()) { const r = find(d), now = label.get(r); const cand = d.includes('.') ? d.split('.')[0] : d; if (cloudDom(d) && d !== r) continue; if (cloudDom(d)) { label.set(r, { text: d.slice(1).toLowerCase(), nb: true, cloud: true }); continue; } if (now === undefined || (!d.includes('.') && !now.nb)) label.set(r, { text: cand, nb: !d.includes('.') }); }
 
       // ---- the accounts. A bare name belongs to the domain that has it, if only one does.
       const uRows = new Uint32Array(rawUsers.length), dRows = new Map();
@@ -1971,15 +2223,15 @@ root.StraylogonWinevtx = { parseEvtxFileAsync };
       hostDom.forEach((d, i) => { if (d && isDC[i]) { const r = find(d); dRows.set(r, (dRows.get(r) || 0) + 1); } });
       const short = (h) => { const i = h.indexOf('.'); return (/^[\d.:]+$/.test(h) || i < 0 ? h : h.slice(0, i)).toUpperCase(); };
       const hostNames = new Set(hosts.list.map(short));
-      const main = Array.from(dRows).filter(([r]) => !hostNames.has(label.get(r).text)).sort((a, b) => b[1] - a[1])[0];
+      const main = Array.from(dRows).filter(([r]) => !hostNames.has(label.get(r).text)).sort((a, b) => cloudDom(a[0]) - cloudDom(b[0]) || b[1] - a[1])[0];
       const mainRoot = main ? main[0] : null;
       const homes = new Map();
-      rawUsers.forEach((u) => { if (u.dom) { if (!homes.has(u.name)) homes.set(u.name, new Set()); homes.get(u.name).add(find(u.dom)); } });
+      rawUsers.forEach((u) => { if (u.dom && !cloudDom(u.dom)) { if (!homes.has(u.name)) homes.set(u.name, new Set()); homes.get(u.name).add(find(u.dom)); } });
       const names = new Pool();                             // accounts as shown
       const show = (name, r) => {
         if (name[0] === '*') return name.slice(1).toUpperCase();
         const nm = name.endsWith('$') ? name.toUpperCase() : name;
-        return r == null || r === mainRoot ? nm : label.get(r).text + '\\' + nm;
+        return r == null || r === mainRoot ? nm : cloudDom(r) ? nm + '@' + label.get(r).text : label.get(r).text + '\\' + nm;
       };
       const fixed = rawUsers.map((u) => (u.name[0] === '*' ? names.id(show(u.name)) : u.dom ? names.id(show(u.name, find(u.dom))) : -1));
       const bareAt = new Map();
@@ -2000,7 +2252,7 @@ root.StraylogonWinevtx = { parseEvtxFileAsync };
       hosts.list.forEach((h, i) => { if (hostDom[i]) { const s = short(h); if (!suffixes.has(s)) suffixes.set(s, new Set()); suffixes.get(s).add(find(hostDom[i])); } });
       const machineKey = (name, r) => { const s = short(name); const x = suffixes.get(s); return x && x.size > 1 && r != null && r !== mainRoot ? label.get(r).text + '\\' + s : s; };
       const places = new Pool();                            // machines, addresses and services as shown
-      const hostKey = hosts.list.map((h, i) => (h.startsWith('zeek:') ? -1 : places.id(machineKey(h, hostDom[i] ? find(hostDom[i]) : null))));
+      const hostKey = hosts.list.map((h, i) => (h.startsWith('zeek:') ? -1 : h === Entra.HOST ? places.id(Entra.PLACE) : places.id(machineKey(h, hostDom[i] ? find(hostDom[i]) : null))));
 
       const user = new Int32Array(n);
       for (let i = 0; i < n; i++) user[i] = fixed[R.user[i]] >= 0 ? fixed[R.user[i]] : bareUser(R.user[i], R.host[i]);
@@ -2038,7 +2290,8 @@ root.StraylogonWinevtx = { parseEvtxFileAsync };
       for (let i = 0; i < n; i++) {
         const ip = R.ip[i];
         let s;
-        if (ip) {
+        if (R.kind[i] === KIND.CLOUD) s = places.id(R.ws[i] ? station[R.ws[i]] : ip ? ips.list[ip] : '(unknown)');   // an outside address says nothing about a machine in here
+        else if (ip) {
           const nm = machineAt(ip, R.t[i]);
           if (nm) { named++; let pid = nameAt.get(nm); if (pid === undefined) nameAt.set(nm, pid = places.id(nm)); s = pid; } else { unnamed++; s = places.id(ips.list[ip]); }
         } else if (R.ws[i]) s = places.id(station[R.ws[i]]);
@@ -2117,7 +2370,8 @@ root.StraylogonWinevtx = { parseEvtxFileAsync };
       }
       for (let i = 0; i < n; i++) {
         const k = R.kind[i], h = R.host[i];
-        if (k === KIND.TGT || k === KIND.PREFAIL) svc[i] = krbtgt;
+        if (k === KIND.CLOUD) svc[i] = place(svcs.list[R.svc[i]] || '(app not named)', 5);
+        else if (k === KIND.TGT || k === KIND.PREFAIL) svc[i] = krbtgt;
         else if (k === KIND.TICKET || k === KIND.TICKETFAIL || k === KIND.RENEW) svc[i] = service(R.svc[i], h);
         else if (k === KIND.NTLM) svc[i] = isDC[h] ? place('NTLM', 4) : place(places.list[hostKey[h]], 1);
         else if (k === KIND.EXPLICIT) { const s = svcs.list[R.svc[i]]; const nm = !s || /^localhost$/i.test(s) || LOCAL(s) ? places.list[hostKey[h]] : s.includes('/') ? s.split('/')[1].split(':')[0] : s; const ip = cleanIP(nm); svc[i] = place(ip ? machineAt(ips.m.get(ip), R.t[i]) || ip : machineKey(nm, null), 1); if (svc[i] === src[i]) R.flags[i] |= FLAG.SELF; }
@@ -2138,6 +2392,7 @@ root.StraylogonWinevtx = { parseEvtxFileAsync };
       const via = new Int32Array(n).fill(-1);
       for (let i = 0; i < n; i++) {
         const k = R.kind[i], h = R.host[i];
+        if (k === KIND.CLOUD) { via[i] = hostKey[h]; continue; }
         if (!(k <= KIND.TICKETFAIL || (k === KIND.NTLM && isDC[h]))) continue;
         if (hostKey[h] >= 0) via[i] = hostKey[h];
         else via[i] = zeekPlace[h];
@@ -2208,10 +2463,25 @@ root.StraylogonWinevtx = { parseEvtxFileAsync };
         for (let i = 0; i < n; i++) if (R.kind[i] === KIND.LOGON && (R.l1[i] || R.l2[i]) && T.get((R.l1[i] ^ Math.imul(R.host[i] + 1, 0x9e3779b1) >>> 0) >>> 0, R.l2[i]) >= 0) { R.flags[i] |= FLAG.PRIV; privileged++; }
       }
 
+      // ---- Entra's steps. A sign-in that stopped to ask for MFA, and then went on under another ID, isn't a failure. One that
+      // never went on is: the password was right and that's as far as it got. Other stops say nothing either way.
+      const cloudRows = []; for (let i = 0; i < n; i++) if (R.kind[i] === KIND.CLOUD) cloudRows.push(i);
+      const stepped = new Set();
+      if (cloudRows.length) {
+        const later = new Map();
+        for (let q = cloudRows.length - 1; q >= 0; q--) {
+          const i = cloudRows[q], cls = Entra.codeClass(R.status[i]), k1 = R.l1[i] || R.l2[i] ? 'c' + R.l1[i] + '|' + R.l2[i] : null, k2 = 'u' + user[i] + '|' + R.ip[i] + '|' + Entra.infoOf(extras.list[R.extra[i]]).app;
+          const went = (k) => k && later.has(k) && later.get(k) - R.t[i] <= 900;
+          if (cls === 'ask' || cls === 'wait' || R.status[i] === 50140) { if (went(k1) || went(k2)) stepped.add(i); else if (cls === 'ask') R.flags[i] |= FLAG.FAIL; else if (cls === 'wait') stepped.add(i); }
+          if (cls === 'ok' || cls === 'mfa') { if (k1) later.set(k1, R.t[i]); if (cls === 'ok') later.set(k2, R.t[i]); }
+        }
+      }
+
       // ---- Windows talking to itself, hidden by default
       for (let i = 0; i < n; i++) {
         const k = R.kind[i], u = user[i];
-        if (k === KIND.RENEW || drop[i]) hide[i] = HIDE.NEVER;
+        if (k === KIND.RENEW || drop[i] || (k === KIND.CLOUD && stepped.has(i))) hide[i] = HIDE.NEVER;
+        else if (k === KIND.CLOUD) hide[i] = R.id[i] === Entra.STREAM.MANAGED ? HIDE.MACHINE : 0;
         else if (isSystem[u] && names.list[u] !== 'ANONYMOUS LOGON') hide[i] = HIDE.MACHINE;
         else if (k === KIND.LOGON && (R.lt[i] === 5 || R.lt[i] === 0)) hide[i] = HIDE.MACHINE;
         else if (isMachine[u] && (dcs.has(svc[i]) || common.has(svc[i]) || svcType[svc[i]] >= 3 || names.list[u].slice(0, -1) === places.list[svc[i]] || svc[i] === src[i])) hide[i] = HIDE.MACHINE;
@@ -2241,7 +2511,7 @@ root.StraylogonWinevtx = { parseEvtxFileAsync };
       notes.clocks = Array.from(late).filter(([, l]) => l.length >= 5).map(([h, l]) => ({ host: hostKey[h], gap: l.sort((a, b) => a - b)[l.length >> 1], n: l.length })).filter((x) => Math.abs(x.gap) >= 2);
 
       // which servers' own logs are here, and for how long: without one, nobody can say whether a ticket was used
-      const logs = hosts.list.map((h, i) => ({ host: h, zeek: !!zeekIP[i], key: hostKey[i] >= 0 ? hostKey[i] : zeekPlace[i], dc: isDC[i], from: Infinity, to: -Infinity, logons: 0, n: 0 }));
+      const logs = hosts.list.map((h, i) => ({ host: h, cloud: h === Entra.HOST, zeek: !!zeekIP[i], key: hostKey[i] >= 0 ? hostKey[i] : zeekPlace[i], dc: isDC[i], from: Infinity, to: -Infinity, logons: 0, n: 0 }));
       for (let i = 0; i < n; i++) { const l = logs[R.host[i]]; l.n++; if (R.t[i] < l.from) l.from = R.t[i]; if (R.t[i] > l.to) l.to = R.t[i]; if (R.id[i] === 4624 && !(R.flags[i] & FLAG.ZEEK)) l.logons++; }
 
       // services Zeek and Windows seem to call by different names: the names are alike and mostly the same people use them
@@ -2266,24 +2536,43 @@ root.StraylogonWinevtx = { parseEvtxFileAsync };
         notes.alike = out.filter(([, w]) => out.filter((o) => o[1] === w).length === 1);
       }
 
+      // ---- what there is of Entra's: which of its logs, sessions as numbers, and whether its people are the domain's people
+      let cloud = null, sess = new Int32Array(0);
+      if (cloudRows.length) {
+        const ids = new Map(), by = {}; sess = new Int32Array(n).fill(-1); let withSess = 0, withDev = 0, withASN = 0;
+        for (const i of cloudRows) { by[R.id[i]] = (by[R.id[i]] || 0) + 1; if (R.ws[i]) withDev++; if (Entra.infoOf(extras.list[R.extra[i]]).asn) withASN++; if (R.g1[i] || R.g2[i]) { withSess++; const k = R.g1[i] * 4294967296 + R.g2[i]; let s = ids.get(k); if (s === undefined) ids.set(k, s = ids.size); sess[i] = s; } }
+        cloud = { n: cloudRows.length, by, sessions: withSess, devices: withDev, asn: withASN, steps: notes.steps, only: cloudRows.length === n, t0: R.t[cloudRows[0]], t1: R.t[cloudRows[cloudRows.length - 1]] };
+        if (mainRoot && !cloudDom(mainRoot)) {
+          const mine = new Set(rawUsers.filter((u) => (u.dom ? find(u.dom) === mainRoot : true) && !cloudDom(u.dom)).map((u) => u.name)), per = new Map();
+          rawUsers.forEach((u) => { if (cloudDom(u.dom) && find(u.dom) !== mainRoot) { let p = per.get(u.dom); if (!p) per.set(u.dom, p = [0, 0]); p[1]++; if (mine.has(u.name)) p[0]++; } });
+          for (const [d, [same, all]] of per) if (same >= 3 && same * 2 >= all) (notes.alike = notes.alike || []).push([d.toLowerCase(), label.get(mainRoot).text, same + ' of ' + all + ' names']);
+        }
+      }
+
       return {
         n, t0: n ? R.t[0] : 0, t1: n ? R.t[n - 1] : 0,
         t: R.t, id: R.id, kind: R.kind, status: R.status, enc: R.enc, skey: R.skey, pre: R.pre, lt: R.lt, auth: R.auth, flags: R.flags, host: R.host, ip: R.ip, ws: R.ws, extra: R.extra, rec: R.rec, opts: R.opts,
         src, user, svc, hide, to, conv, rows, start, convSrc: Int32Array.from(cs), convUser: Int32Array.from(cu), convSvc: Int32Array.from(cv), via, leg, legConv: Int32Array.from(lc), legVia: Int32Array.from(lv), own,
         accounts: names.list, places: places.list, svcType: Uint8Array.from(places.list, (_, i) => svcType[i] || 0), hosts: hosts.list, ips: ips.list, stations: wss.list, extras: extras.list,
-        isMachine: Uint8Array.from(isMachine, Number), isSystem: Uint8Array.from(isSystem, Number), dcs: Array.from(dcs), common: Array.from(common), krbtgt, logs,
-        domain: mainRoot ? label.get(mainRoot).text : '', domains: Array.from(dRows.keys()).map((r) => ({ label: label.get(r).text, names: Array.from(parent.keys()).filter((d) => find(d) === r) })),
-        counts, zeekCounts, joins, privileged, notes: { ...notes, named, unnamed },
+        isMachine: Uint8Array.from(isMachine, Number), isSystem: Uint8Array.from(isSystem, Number), dcs: Array.from(dcs), cloud, sess, entra: cloud ? places.m.get(Entra.PLACE) : -1, common: Array.from(common), krbtgt, logs,
+        domain: mainRoot ? label.get(mainRoot).text : '', domains: Array.from(dRows.keys()).map((r) => ({ label: label.get(r).text, cloud: cloudDom(r), names: Array.from(parent.keys()).filter((d) => find(d) === r).map((d) => d.replace('@', '')) })),
+        counts, zeekCounts, cloudCounts, joins, privileged, notes: { ...notes, named, unnamed },
       };
     }
     // the merged events with every name spelled out, one object each, for the export. each(event) gets { id, t, host, rec, file, zeek, ap, fail, f }
     function spell(each) {
       const { R, P, n } = settle(), hex = (x) => '0x' + x.toString(16), h8 = (x) => x.toString(16).padStart(8, '0');
       const lid = (a, b) => (a ? '0x' + a.toString(16) + h8(b) : hex(b));
+      const rec0 = (r) => (r ? (r - 1).toString(16).padStart(13, '0') : '');
       let p = 0; const order = Uint32Array.from(P.t, (_, i) => i).sort((a, b) => P.t[a] - P.t[b] || a - b);
       const privs = (until) => { for (; p < order.length && P.t[order[p]] <= until; p++) { const i = order[p]; each({ id: 4672, t: P.t[i], host: hosts.list[P.host[i]], rec: P.rec[i], file: P.file[i], f: { SubjectLogonId: lid(P.l1[i], P.l2[i]) } }); } };
       for (let i = 0; i < n; i++) {
         privs(R.t[i]);
+        if (R.kind[i] === KIND.CLOUD) {
+          const u = users.list[R.user[i]], cut = u.lastIndexOf('\n'), h16 = (a, b) => h8(a) + h8(b);
+          each({ id: R.id[i], t: R.t[i], host: Entra.HOST, rec: 0, file: R.file[i], f: {}, cloud: { rec: rec0(R.rec[i]), user: u.slice(0, cut), domain: u.slice(cut + 2), device: wss.list[R.ws[i]], ip: ips.list[R.ip[i]], target: svcs.list[R.svc[i]], code: R.status[i], session: R.g1[i] || R.g2[i] ? h16(R.g1[i], R.g2[i]) + h16(R.g3[i], R.g4[i]) : '', corr: R.l1[i] || R.l2[i] ? h16(R.l1[i], R.l2[i]) + '0000000000000000' : '', no: R.opts[i], info: extras.list[R.extra[i]] } });
+          continue;
+        }
         const id = R.id[i], u = users.list[R.user[i]], cut = u.lastIndexOf('\n'), zeek = (R.flags[i] & FLAG.ZEEK) !== 0, ap = zeek && R.kind[i] === KIND.LOGON && !u.slice(0, cut), name = u.slice(0, cut).replace(/^\*/, ''), f = {};
         const set = (k, v) => { if (v !== '' && v !== undefined) f[k] = v; };
         set('TargetUserName', name === '(no name)' ? '' : name); set('TargetDomainName', u.slice(cut + 1)); set('TargetSid', sids.list[R.sid[i]]); set('ServiceSid', sids.list[R.ssid[i]]);
@@ -2317,6 +2606,7 @@ root.StraylogonWinevtx = { parseEvtxFileAsync };
 (function (root) {
   'use strict';
   const F = root.StraylogonFields || require('./fields.js');
+  const Entra = root.StraylogonEntra || require('./entra.js');
   const Bytes = root.StraylogonBytes || require('./bytes.js');
   const PIECE = 4 << 20;
 
@@ -2393,6 +2683,14 @@ root.StraylogonWinevtx = { parseEvtxFileAsync };
     }
     if (rest) yield [rest];
   }
+  // a record that may be one of Entra ID's: true if it was, whether or not it's about signing in
+  const entraRow = (o, add, stats, opt) => {
+    const p = Entra.fieldsOf(o);
+    if (p === null) return false;
+    stats.records++;
+    if (p === 0) stats.other++; else { stats.cloud++; add(Entra.event(p, opt.file)); }
+    return true;
+  };
   const keep = (e, add, stats) => {
     if (!e || e.id === null || e.id === undefined || Number.isNaN(e.id)) { stats.bad++; return; }
     stats.records++;
@@ -2424,14 +2722,36 @@ root.StraylogonWinevtx = { parseEvtxFileAsync };
     let zeek = null;
     const one = (o) => {
       if (zeek === null) zeek = !!(o && (o['id.orig_h'] !== undefined || (o.id && o.id.orig_h)));
+      if (o && o.entra && o.straylogon) { stats.records++; stats.cloud++; add({ cloud: true, id: o.EventID, t: o.TimeCreated, ...o.entra }); return; }   // this page's own export
+      if (!zeek && entraRow(o, add, stats, opt)) return;
       if (zeek) zeekRow((f) => (o[f] === null ? undefined : o[f]), zeekKind((f) => f in o), add, stats); else keep(read(o), add, stats);
     };
     const parse = (x) => { try { return JSON.parse(x); } catch (e) { return undefined; } };
-    const give = (o) => (Array.isArray(o) ? o.forEach(one) : one(o));
+    // Graph wraps its list in { value: [] }, and diagnostic settings in { records: [] }
+    const give = (o) => (Array.isArray(o) ? o.forEach(one) : o && Array.isArray(o.value) && !o.id ? o.value.forEach(one) : o && Array.isArray(o.records) ? o.records.forEach(one) : one(o));
+    let wrapped = false;
     // Usually one object a line. When a line isn't whole, collect lines until its brackets close.
     let held = '', depth = 0, inStr = false, esc = false;
+    // Entra's portal writes everything on one line, which can be hundreds of megabytes: take the objects off it as they pass
+    const it = chunks[Symbol.asyncIterator](), head = await it.next();
+    if (head.done) return;
+    if (head.value.length > 1e6 && head.value.indexOf('\n') < 0) {
+      let buf = head.value.replace(/^\uFEFF?\s*(\{[^{}[\]]*"(value|records)"\s*:\s*)?\[?/, ''), at = 0, from = -1;
+      for (;;) {
+        for (; at < buf.length; at++) {
+          const ch = buf.charCodeAt(at);
+          if (inStr) { if (esc) esc = false; else if (ch === 92) esc = true; else if (ch === 34) inStr = false; } else if (ch === 34) inStr = true; else if (ch === 123) { if (depth++ === 0) from = at; } else if (ch === 125 && depth > 0 && --depth === 0) { const o = parse(buf.slice(from, at + 1)); if (o === undefined) stats.bad++; else one(o); from = -1; }
+        }
+        const more = await it.next();
+        if (more.done) break;
+        buf = from >= 0 ? buf.slice(from) + more.value : more.value; at = from >= 0 ? buf.length - more.value.length : 0; if (from >= 0) from = 0;
+      }
+      if (from >= 0) stats.bad++;
+      return;
+    }
+    const rest = (async function* () { yield head.value; for (;;) { const m = await it.next(); if (m.done) return; yield m.value; } })();
     const drop = () => { held = ''; depth = 0; inStr = false; esc = false; };
-    for await (const lines of linesOf(chunks)) {
+    for await (const lines of linesOf(rest)) {
       for (let l of lines) {
         l = l.replace(/^\uFEFF/, '').trim();
         if (!l) continue;
@@ -2440,7 +2760,7 @@ root.StraylogonWinevtx = { parseEvtxFileAsync };
           const o = parse(l.replace(/,\s*$/, '')) || parse(bare);
           if (o !== undefined && o !== null && typeof o === 'object') { if (held) { stats.bad++; drop(); } give(o); continue; }
         }
-        if (!held && (l === '[' || l === ']' || l === ',')) continue;
+        if (!held && (l === '[' || l === ']' || l === ',' || (wrapped && /^[\]},]+$/.test(l)))) continue;
         if (!held && l[0] === '[') l = l.slice(1).trim();
         if (!held && l[0] !== '{') { stats.bad++; continue; }
         for (let i = 0; i < l.length; i++) {
@@ -2448,6 +2768,7 @@ root.StraylogonWinevtx = { parseEvtxFileAsync };
           if (inStr) { if (esc) esc = false; else if (ch === '\\') esc = true; else if (ch === '"') inStr = false; } else if (ch === '"') inStr = true; else if (ch === '{' || ch === '[') depth++; else if (ch === '}' || ch === ']') depth--;
         }
         held += l + '\n';
+        if (depth === 2 && !wrapped && held.length < 2000 && /^\{[^{}[\]]*"(value|records)"\s*:\s*\[\s*$/.test(held)) { wrapped = true; drop(); continue; }   // the list goes on, one object after another
         if (depth <= 0) { const o = parse(held.trim().replace(/[\],]+$/, '')); if (o === undefined) stats.bad++; else give(o); drop(); } else if (held.length > 2e6) { stats.bad++; drop(); }
       }
     }
@@ -2488,14 +2809,16 @@ root.StraylogonWinevtx = { parseEvtxFileAsync };
     };
   }
   async function readCSV(chunks, add, stats, opt) {
-    let at = null, raw = -1, data = -1;
+    let at = null, raw = -1, data = -1, entra = false;
     const read = F.rowReader(opt.names);
     const feed = csvRows((row) => {
       if (!at) {
         at = new Map(row.map((h, i) => [h.trim().replace(/^\uFEFF/, ''), i]));
         raw = at.has('_raw') ? at.get('_raw') : -1; data = at.has('EventData') ? at.get('EventData') : -1;
+        entra = !!Entra.fieldsOf(Object.fromEntries(Array.from(at.keys(), (k) => [k, k]))) || at.has('_raw');
         return;
       }
+      if (entra) { const o = {}; for (const [k, i] of at) o[k] = row[i]; if (entraRow(o, add, stats, opt)) return; }
       let e = raw >= 0 && row[raw] ? F.fromRaw(row[raw]) : null;
       if (!e) {
         e = read((name) => { const i = at.get(name); return i === undefined ? undefined : row[i]; });
@@ -2588,10 +2911,11 @@ root.StraylogonWinevtx = { parseEvtxFileAsync };
   // reported and whatever came before the trouble is kept. -> { part, stats, error }
   async function read(file, opt, onProgress) {
     const c = (root.StraylogonCollect || require('./collect.js')).create();
-    const stats = { records: 0, other: 0, bad: 0, expected: 0, got: 0, badChunks: 0, ap: 0, noTime: 0 };
+    const stats = { records: 0, other: 0, bad: 0, expected: 0, got: 0, badChunks: 0, ap: 0, noTime: 0, cloud: 0 };
     let last = 0, kind = null, error = null;
     const tick = async (at) => { const now = Date.now(); if (onProgress && now - last > 120) { last = now; onProgress(at, stats.records); await new Promise((r) => setTimeout(r, 0)); } };
     const add = (e) => {
+      if (e.cloud) { const t = F.time(e.t).t; if (!(t > 0)) { stats.noTime++; return; } c.add(e.id, t, e.logged == null ? e : { ...e, logged: F.time(e.logged).t }, 0, false); return; }
       if (e.channel && !/^security$/i.test(e.channel) && !/ForwardedEvents/i.test(e.channel)) { stats.other++; return; }
       const { t, bare } = F.time(e.t);
       if (!(t > 0)) { stats.noTime++; return; }
@@ -2600,12 +2924,12 @@ root.StraylogonWinevtx = { parseEvtxFileAsync };
     try {
       kind = await sniff(file);
       if (kind === 'pcap') throw new Error('that is a packet capture, which is strayflow\'s job');
-      if (!kind) throw new Error('not a log format this reads (EVTX, event XML, JSON lines, CSV, or Zeek kerberos.log and ntlm.log)');
+      if (!kind) throw new Error('not a log format this reads (EVTX, event XML, JSON, CSV, Zeek kerberos.log and ntlm.log, or Entra ID sign-ins)');
       if (kind === 'evtx') await readEVTX(file, add, tick, stats);
       else if (kind === 'evtx.gz') await readEVTX(await new Response(file.stream().pipeThrough(new DecompressionStream('gzip'))).blob(), add, tick, stats);
-      else await { xml: readXML, json: readJSON, csv: readCSV, text: readText, zeek: readZeek }[kind](textOf(file, tick), add, stats, opt || {});
+      else await { xml: readXML, json: readJSON, csv: readCSV, text: readText, zeek: readZeek }[kind](textOf(file, tick), add, stats, { ...opt, file: file.name });
     } catch (e) { error = e.message; }
-    return { name: file.name, size: file.size, format: FORMAT[kind] || '?', stats, error, part: c.part() };
+    return { name: file.name, size: file.size, format: stats.cloud ? 'Entra ' + FORMAT[kind] : FORMAT[kind] || '?', stats, error, part: c.part() };
   }
 
   // Several files, merged. files: File or Blob objects with a name. opt: { names: {role: field}, zones: {name: zone} }.
@@ -2714,7 +3038,7 @@ root.StraylogonWinevtx = { parseEvtxFileAsync };
       const names = new Map(open.map((f) => [f.id, f.name]));
       let buf = [];
       const n = gather().spell((e) => {
-        buf.push(JSON.stringify({ TimeCreated: stamp(e.t), EventID: e.id, Computer: e.host, EventRecordID: e.rec || undefined, ...e.f, straylogon: { file: names.get(e.file), zeek: e.zeek || undefined, ap: e.ap || undefined, failed: e.fail || undefined } }));
+        buf.push(JSON.stringify({ TimeCreated: stamp(e.t), EventID: e.id, Computer: e.host, EventRecordID: e.rec || undefined, ...e.f, entra: e.cloud, straylogon: { file: names.get(e.file), zeek: e.zeek || undefined, ap: e.ap || undefined, failed: e.fail || undefined } }));
         if (buf.length === 4000) { push(buf.join('\n') + '\n'); buf = []; }
       });
       if (buf.length) push(buf.join('\n') + '\n');
@@ -2735,6 +3059,7 @@ root.StraylogonWinevtx = { parseEvtxFileAsync };
 (function (root) {
   'use strict';
   const { KIND, HIDE, FLAG, NONE } = root.StraylogonCollect || require('./collect.js');
+  const Entra = root.StraylogonEntra || require('./entra.js');
   const HIGH = 60, MEDIUM = 40;
   const HOUR = 3600, DAY = 86400;
   // Every threshold, in one place
@@ -2760,7 +3085,7 @@ root.StraylogonWinevtx = { parseEvtxFileAsync };
     spray: { points: 45, name: 'Password spraying', why: 'One source failed to sign in to many different accounts that exist. Trying one password on everyone avoids locking anyone out.', limit: 'Needs 10 accounts in half an hour, or 5 in ten seconds, and at least half of the accounts active from that source failing. Slower spraying, or spraying from many addresses, stays under that. A broken app or an expired password on a shared machine can look similar.' },
     'user-enum': { points: 45, name: 'User enumeration', why: 'One source tried many account names that don\'t exist. That\'s guessing at usernames.', limit: 'Needs 10 names in half an hour, or 5 failures in ten seconds. A script with an old staff list looks the same.' },
     'spray-hit': { points: 30, name: 'Signed in during the guessing', why: 'An account that had never signed in from this source did so while it was spraying passwords or trying names. One of the guesses may have worked.', limit: 'If the log starts just before the guessing, someone\'s ordinary sign-in from there can look new.' },
-    'new-machine': { points: 15, name: 'First time on this machine', why: 'The account had never signed in from here before.', limit: 'People do get new laptops. Only judged after three days of history, for accounts seen on three earlier days. For an address with no machine name, only a new network (/24) counts, since addresses move.' },
+    'new-machine': { points: 15, name: 'First time on this machine', why: 'The account had never signed in from here before.', limit: 'People do get new laptops. Only judged after three days of history, for accounts seen on three earlier days. For an address with no machine name, only a new network counts, since addresses move: the /24, or in Entra ID\'s log the network\'s owner (its ASN).' },
     'new-service': { points: 10, name: 'First time to this service', why: 'The account had never asked for this server or service before.', limit: 'Only judged after three days of history, for accounts seen on three earlier days. A new project looks the same.' },
     'fan-out': { points: 30, name: 'Suddenly reaching many servers', why: 'Many different servers in one hour, at least three times this account\'s or machine\'s busiest hour on earlier days.', limit: 'Admins do this on patch day. Without three days of history it takes 20 servers and only adds 20 points. Domain controllers, and servers most machines talk to, don\'t count.' },
     'ntlm-switch': { points: 25, name: 'NTLM where it normally uses Kerberos', why: 'This pair normally signs in with Kerberos. A stolen password hash only works with NTLM (pass the hash).', limit: 'Connecting by IP address instead of by name also falls back to NTLM. A domain controller\'s 4776 names the workstation, not the server.' },
@@ -2768,6 +3093,7 @@ root.StraylogonWinevtx = { parseEvtxFileAsync };
     privileged: { points: 5, name: 'Privileged sign-in', context: true, why: 'Signed in with administrator rights (4672). Context, not an alarm.', limit: 'Only seen in the log of the server that was signed in to.' },
     'explicit-creds': { points: 5, name: 'Explicit credentials', context: true, why: 'Someone typed or stored this account\'s password to use it from another session (4648). Context, not an alarm.', limit: 'Logged on the machine it was done from, so it needs that machine\'s log.' },
     delegation: { points: 5, name: 'Delegation', context: true, why: 'A service asked for this ticket on the user\'s behalf (constrained delegation). Context, not an alarm.', limit: 'Unconstrained delegation leaves nothing in this field.' },
+    ...Entra.RULES,
   };
   const POINTS = Object.fromEntries(Object.entries(RULES).map(([k, r]) => [k, r.points]));
   const level = (score) => (score >= HIGH ? 'high' : score >= MEDIUM ? 'medium' : score > 0 ? 'low' : 'none');
@@ -2780,7 +3106,7 @@ root.StraylogonWinevtx = { parseEvtxFileAsync };
   const isRC4 = (e) => e === 23 || e === 24, isAES = (e) => e >= 17 && e <= 20;
 
   // What is remembered between logs. Plain maps of plain objects, so it can be copied.
-  function newState() { return { span: 0, from: 0, to: 0, ent: new Map(), pair: new Map(), svc: new Map(), g: { tickets: 0, rc4: 0 } }; }
+  function newState() { return { span: 0, cloudSpan: 0, from: 0, to: 0, ent: new Map(), pair: new Map(), svc: new Map(), g: { tickets: 0, rc4: 0 } }; }
   const copyState = (s) => (typeof structuredClone === 'function' ? structuredClone(s) : JSON.parse(JSON.stringify(s)));
   const get = (map, key, make) => { let v = map.get(key); if (!v) map.set(key, v = make()); return v; };
   const newEnt = () => ({ days: 0, day: -1, aes: 0, rc4: 0, max: 0, today: 0, fanDays: 0 });
@@ -2812,13 +3138,17 @@ root.StraylogonWinevtx = { parseEvtxFileAsync };
     const isIP = P.map((p) => /^[\d.]+$|:/.test(p));
     const net = (p) => (p.includes(':') ? p.split(':').slice(0, 4).join(':') : p.slice(0, p.lastIndexOf('.')));
     const M = new Array(nC);
+    // Entra's log has its own history: thirty days of it doesn't make one day of Windows logs a baseline, or the other way
+    const isCloud = (c) => log.svcType[log.convSvc[c]] === 5, K = (c) => (isCloud(c) ? 'c' : '');
     const mem = (c) => M[c] || (M[c] = {
-      u: get(st.ent, 'u|' + A[log.convUser[c]], newEnt), s: get(st.ent, 's|' + P[log.convSrc[c]], newEnt), v: get(st.svc, P[log.convSvc[c]], () => ({ aes: 0, rc4: 0 })),
-      su: get(st.pair, 'su|' + P[log.convSrc[c]] + '|' + A[log.convUser[c]], newPair), uv: get(st.pair, 'uv|' + A[log.convUser[c]] + '|' + P[log.convSvc[c]], newPair),
-      un: isIP[log.convSrc[c]] ? get(st.pair, 'un|' + A[log.convUser[c]] + '|' + net(P[log.convSrc[c]]), newPair) : null,
+      u: get(st.ent, K(c) + 'u|' + A[log.convUser[c]], newEnt), s: get(st.ent, K(c) + 's|' + P[log.convSrc[c]], newEnt), v: get(st.svc, P[log.convSvc[c]], () => ({ aes: 0, rc4: 0 })),
+      su: get(st.pair, K(c) + 'su|' + P[log.convSrc[c]] + '|' + A[log.convUser[c]], newPair), uv: get(st.pair, K(c) + 'uv|' + A[log.convUser[c]] + '|' + P[log.convSvc[c]], newPair),
+      un: isIP[log.convSrc[c]] ? get(st.pair, K(c) + 'un|' + A[log.convUser[c]] + '|' + net(P[log.convSrc[c]]), newPair) : null,
     });
-    const before = st.span, t0 = n ? t[0] : 0;
+    let w0 = 0; if (log.cloud) while (w0 < n && kind[w0] === KIND.CLOUD) w0++;
+    const before = st.span, t0 = w0 < n ? t[w0] : n ? t[0] : 0, beforeC = st.cloudSpan || 0, c0 = log.cloud ? log.cloud.t0 : 0;
     const history = (i) => before + (t[i] - t0);
+    const cloud = log.cloud ? Entra.watch({ log, tag, find, touch, get, st, findings, history: (i) => beforeC + (t[i] - c0) }) : null;
 
     // sliding windows, per source or account, made when first needed
     const fails = new Map(), roasts = new Map(), fans = new Map();
@@ -2842,11 +3172,12 @@ root.StraylogonWinevtx = { parseEvtxFileAsync };
       if (m >= need && !w.burst) { w.burst = { who, ent, knows, last: t[i], servers: m, usual: ent.max, rows: w.q.slice(w.h), day: Math.floor(t[i] / DAY), i }; fanBursts.push(w.burst); } else if (w.burst) { w.burst.last = t[i]; if (m > w.burst.servers) w.burst.servers = m; w.burst.rows.push(i); }
     }
 
-    let last = 0;
+    let last = 0, lastC = 0, lastW = w0 < n ? w0 : 0;
     for (let i = 0; i < n; i++) {
       if (t[i] >= until) break;
       last = i; now = t[i];
-      const k = kind[i], c = conv[i], u = user[i], s = src[i], v = svc[i], fl = flags[i];
+      const k = kind[i], token = k === KIND.CLOUD; if (token) lastC = t[i]; else lastW = i;
+      const c = conv[i], u = user[i], s = src[i], v = svc[i], fl = flags[i];
       if (hide[i] === HIDE.NEVER && k !== KIND.RENEW) continue;
       const m = mem(c), day = Math.floor(t[i] / DAY), machine = log.isMachine[u] === 1, system = log.isSystem[u] === 1, named = A[u] !== '(no name)';
       for (const e of [m.u, m.s]) if (e.day !== day) { if (e.today > e.max) e.max = e.today; e.today = 0; e.day = day; e.days++; }
@@ -2877,12 +3208,12 @@ root.StraylogonWinevtx = { parseEvtxFileAsync };
       }
 
       // ---- failures from one source, over many accounts
-      const why = fl & FLAG.FAIL ? failure(status[i]) : null;
-      if ((why || !(fl & FLAG.FAIL)) && !machine && named && k !== KIND.TICKETFAIL && k !== KIND.EXPLICIT) {
-        let w = fails.get(s);
-        if (!w) fails.set(s, w = { q: [], h: 0, burst: null, wrong: new Map(), none: new Map(), active: new Map() });
+      const why = fl & FLAG.FAIL ? (token ? Entra.failure(status[i]) : failure(status[i])) : null, right = token && !!(fl & FLAG.FAIL) && Entra.codeClass(status[i]) === 'ask';
+      if ((why || right || !(fl & FLAG.FAIL)) && !machine && named && (!token || log.id[i] <= 2) && k !== KIND.TICKETFAIL && k !== KIND.EXPLICIT) {
+        const from = token ? -1 - s : s; let w = fails.get(from);
+        if (!w) fails.set(from, w = { q: [], h: 0, burst: null, wrong: new Map(), none: new Map(), active: new Map() });
         const count = (x, d) => { for (const m2 of [w.active, x.why === 'nouser' ? w.none : x.why ? w.wrong : null]) if (m2) { const v2 = (m2.get(x.u) || 0) + d; if (v2) m2.set(x.u, v2); else m2.delete(x.u); } };
-        const me = { i, u, why, fresh: !why && !m.su.seen };
+        const me = { i, u, why, fresh: !why && !m.su.seen, right };
         w.q.push(me); count(me, 1);
         while (t[w.q[w.h].i] < t[i] - T.SPRAY_WINDOW) count(w.q[w.h++], -1);
         if (w.h > 1024 && w.h * 2 > w.q.length) { w.q = w.q.slice(w.h); w.h = 0; }
@@ -2901,17 +3232,18 @@ root.StraylogonWinevtx = { parseEvtxFileAsync };
               for (let j = w.h; j < w.q.length; j++) {
                 const x = w.q[j];
                 if (test(x)) began = true;
-                if (test(x)) { touch(f.f, x.i); findings[f.f].d.accounts.add(x.u); tag(conv[x.i], rule, null, f.f, undefined, t[x.i]); } else if (x.fresh && began) { tag(conv[x.i], 'spray-hit', {}, f.f, undefined, t[x.i]); touch(f.f, x.i); }
+                if (test(x)) { touch(f.f, x.i); findings[f.f].d.accounts.add(x.u); tag(conv[x.i], rule, null, f.f, undefined, t[x.i]); } else if (x.fresh && began) { tag(conv[x.i], 'spray-hit', { mfa: x.right }, f.f, undefined, t[x.i]); touch(f.f, x.i); }
               }
             }
           }
           if (w.burst) {
             for (const [rule, key] of [['spray', 'spray'], ['user-enum', 'enum']]) { const b = w.burst[key]; if (b && b.test(me)) { w.burst.last = t[i]; touch(b.f, i); findings[b.f].d.accounts.add(u); tag(c, rule, null, b.f); } }
             const b = w.burst.spray || w.burst.enum;
-            if (me.fresh) { tag(c, 'spray-hit', {}, b.f); touch(b.f, i); }
+            if (me.fresh) { tag(c, 'spray-hit', { mfa: right }, b.f); touch(b.f, i); }
           }
         }
       }
+      if (token) { cloud.row(i, m, day); continue; }
       if (fl & FLAG.ABSORBED) {                             // counted once, below, as the server's own record
         if (k === KIND.TICKET) kerberos(i, m, day);
         continue;
@@ -2977,6 +3309,7 @@ root.StraylogonWinevtx = { parseEvtxFileAsync };
     }
 
     // ---- what only makes sense once the whole log is read: a routine isn't a burst
+    if (cloud) cloud.finish();
     for (const [c, i, su, weak] of asrep) {
       if (su.pre > T.REGULAR_DAYS) { tag(c, 'no-preauth', { days: su.pre }, undefined, undefined, t[i]); continue; }
       tag(c, 'asrep-roast', { days: su.pre }, undefined, undefined, t[i]);
@@ -3019,10 +3352,11 @@ root.StraylogonWinevtx = { parseEvtxFileAsync };
     }
     for (const e of st.ent.values()) { if (e.today > e.max) e.max = e.today; e.today = 0; }
     for (const f of findings) f.convs = Array.from(f.convs);
-    st.span = before + (n ? Math.min(t[last], until) - t0 : 0);
+    st.span = before + (n && !(log.cloud && log.cloud.only) ? Math.min(t[lastW], until) - t0 : 0);
+    if (cloud) st.cloudSpan = beforeC + Math.max(0, lastC - c0);
     if (!st.from) st.from = t0; st.to = n ? t[last] : st.to;
     const starts = t0 + Math.max(0, T.HISTORY - before);
-    return { tags: out, score, findings, state: st, info: { history: before, starts: n && starts <= t[n - 1] ? Math.max(t0, starts) : null, tgtLog, tgtGaps: gaps, tickets: st.g.tickets, rc4: st.g.rc4 } };
+    return { tags: out, score, findings, state: st, info: { history: before, starts: n && starts <= t[n - 1] ? Math.max(t0, starts) : null, tgtLog, tgtGaps: gaps, tickets: st.g.tickets, rc4: st.g.rc4, cloud: log.cloud ? { history: beforeC, starts: c0 + Math.max(0, T.HISTORY - beforeC) <= log.cloud.t1 ? Math.max(c0, c0 + T.HISTORY - beforeC) : null } : null } };
   }
 
   const api = { RULES, POINTS, T, HIGH, MEDIUM, level, failure, judge, newState, isRC4, isAES };
@@ -3250,16 +3584,17 @@ root.StraylogonWinevtx = { parseEvtxFileAsync };
   'use strict';
   const FE = root.StraylogonFilterEdit || require('./filteredit.js');
   const Rules = root.StraylogonRules || require('./rules.js');
+  const Entra = root.StraylogonEntra || require('./entra.js');
 
   const FIELDS = [
-    ['user', 'account: lgrove, CORP\\lgrove, svc_*'], ['src', 'the machine or address it came from'], ['svc', 'the target: the service or server asked for'], ['dc', 'the domain controller that answered'],
-    ['event', 'event ID, e.g. event:4769'], ['enc', 'ticket encryption: rc4, aes, aes256, des, 0x17'], ['logon', 'sign-in type: network, rdp, service, or 3'],
-    ['status', 'ok, fail, a reason, or a code like 0x18'], ['auth', 'kerberos or ntlm'], ['log', 'the machine whose log it came from'], ['tag', 'what a rule said, e.g. tag:kerberoast'],
+    ['user', 'account: lgrove, CORP\\lgrove, svc_*'], ['src', 'the machine or address it came from'], ['svc', 'the target: the service or server asked for'], ['dc', 'who answered: a domain controller, or "Entra ID"'],
+    ['event', 'event ID, e.g. event:4769'], ['enc', 'ticket encryption: rc4, aes, aes256, des, 0x17'], ['logon', 'sign-in type: network, rdp, service, noninteractive, or 3'],
+    ['status', 'ok, fail, a reason, or a code like 0x18'], ['auth', 'kerberos, ntlm or entra'], ['app', 'Entra ID: the app used, e.g. app:"Azure Portal"'], ['country', 'Entra ID: where the address is, e.g. country:US'], ['log', 'the machine whose log it came from'], ['tag', 'what a rule said, e.g. tag:kerberoast'],
     ['score>', 'score, 0 to 100'], ['signins>', 'sign-ins on the path'], ['failures>', 'failed sign-ins on the path'], ['time', 'time window, e.g. time:03:04:01Z-03:09:01Z'],
   ];
   const ENC = { rc4: [23, 24], aes: [17, 18, 19, 20], aes128: [17, 19], aes256: [18, 20], des: [1, 3], none: [255] };
-  const LOGON = { interactive: 2, network: 3, batch: 4, service: 5, unlock: 7, cleartext: 8, newcredentials: 9, new: 9, rdp: 10, remoteinteractive: 10, cached: 11 };
-  const WHY = { password: 'password', badpassword: 'password', nouser: 'nouser', unknown: 'nouser', blocked: 'blocked', disabled: 'blocked', locked: 'blocked', expired: 'blocked' };
+  const LOGON = { interactive: [2, 201], noninteractive: 202, background: 202, app: 203, managed: 204, network: 3, batch: 4, service: 5, unlock: 7, cleartext: 8, newcredentials: 9, new: 9, rdp: 10, remoteinteractive: 10, cached: 11 };
+  const WHY = { password: 'password', badpassword: 'password', nouser: 'nouser', unknown: 'nouser', blocked: 'blocked', disabled: 'blocked', locked: 'blocked', expired: 'blocked' }, CLOUD = { mfa: ['ask', 'mfa'], policy: ['policy'] };
   const code = (v) => (/^0x[0-9a-f]+$/i.test(v) ? parseInt(v, 16) : /^\d+$/.test(v) ? +v : null);
 
   // The time term on its own: the window it gives, held to the log, or what's wrong with it.
@@ -3284,11 +3619,11 @@ root.StraylogonWinevtx = { parseEvtxFileAsync };
   // An account by any of its names. lgrove is the log's main domain's lgrove and no other's; CORP\lgrove and
   // lgrove@corp.example.local both work, for whatever names the domain goes by.
   function userMatcher(v, ctx) {
-    const main = (ctx.domain || '').toUpperCase(), of = (d) => { const u = d.toUpperCase(); const x = (ctx.domains || []).find((y) => y.names.includes(u) || y.label === u); return x ? x.label.toUpperCase() : u; };
+    const main = (ctx.domain || '').toUpperCase(), of = (d) => { const u = d.toUpperCase(); const x = (ctx.domains || []).find((y) => y.names.includes(u) || y.label === u); if (x && x.cloud && x.label.toUpperCase() !== main) return '@' + x.label; return x ? x.label.toUpperCase() : u; };
     let name = v, dom = null;
     const b = v.indexOf('\\'), a = v.lastIndexOf('@');
     if (b > 0) { dom = v.slice(0, b); name = v.slice(b + 1); } else if (a > 0) { dom = v.slice(a + 1); name = v.slice(0, a); }
-    if (dom !== null && dom !== '*') { const l = of(dom); name = l === main ? name : l + '\\' + name; } else if (dom === '*') { const t = FE.placeMatcher(name); return (s) => t(s.slice(s.lastIndexOf('\\') + 1)); }
+    if (dom !== null && dom !== '*') { const l = of(dom); name = l === main ? name : l[0] === '@' ? name + l : l + '\\' + name; } else if (dom === '*') { const t = FE.placeMatcher(name); return (s) => t(s.slice(s.lastIndexOf('\\') + 1)); }
     return FE.placeMatcher(name);
   }
 
@@ -3338,17 +3673,18 @@ root.StraylogonWinevtx = { parseEvtxFileAsync };
           case 'user': { const t = anyOf(v, (x) => userMatcher(x, ctx)); if (t) { const h = overNames(L.accounts, t); m = (c) => h[L.convUser[c]] === 1; on = 'path'; if (!neg) { wants.tgt = true; if (/\$|^(system|dwm|umfd|local|network)/i.test(v)) wants.machine = true; } } break; }
           case 'src': { const t = anyOf(v, FE.placeMatcher); if (t) { const h = overNames(L.places, t); m = (c) => h[L.convSrc[c]] === 1; on = 'path'; if (!neg) wants.tgt = true; } break; }
           case 'svc': { const t = anyOf(v, FE.placeMatcher); if (t) { const h = overNames(L.places, t); m = (c) => h[L.convSvc[c]] === 1; on = 'path'; if (!neg && /krbtgt/i.test(v)) wants.tgt = true; } break; }
-          case 'event': { const l = each(code); if (l) { m = (i) => l.includes(L.id[i]) && !(L.flags[i] & 16); if (!neg && l.some((x) => x === 4768)) wants.tgt = true; } break; }
+          case 'event': { const l = each(code); if (l) { m = (i) => l.includes(L.id[i]) && !(L.flags[i] & 16) && L.kind[i] !== 10; if (!neg && l.some((x) => x === 4768)) wants.tgt = true; } break; }
           case 'enc': { const l = each((x) => ENC[x] || (code(x) === null ? null : [code(x)])); if (l) m = (i) => l.includes(L.enc[i]) && (L.kind[i] === 1 || L.kind[i] === 2); break; }
           case 'logon': { const l = each((x) => { const n = LOGON[x] !== undefined ? LOGON[x] : code(x); return n; }); if (l) { m = (i) => l.includes(L.lt[i]); if (!neg && l.includes(5)) wants.machine = true; } break; }
           case 'status': {
             const l = v.toLowerCase().split(',').filter(Boolean).map((x) => (x === 'ok' || x === 'success' ? (i) => !(L.flags[i] & 128) : x === 'fail' || x === 'failed' || x === 'failure' ? (i) => (L.flags[i] & 128) !== 0
-              : WHY[x] ? (i) => (L.flags[i] & 128) !== 0 && Rules.failure(L.status[i]) === WHY[x] : code(x) !== null ? (i) => L.status[i] === code(x) : null));
+              : CLOUD[x] ? (i) => L.kind[i] === 10 && (L.flags[i] & 128) !== 0 && CLOUD[x].includes(Entra.codeClass(L.status[i])) : WHY[x] ? (i) => (L.flags[i] & 128) !== 0 && (L.kind[i] === 10 ? Entra : Rules).failure(L.status[i]) === WHY[x] : code(x) !== null ? (i) => L.status[i] === code(x) : null));
             if (l.length && l.every(Boolean)) m = (i) => l.some((t) => t(i));
             break;
           }
-          case 'auth': { const l = each((x) => (x.startsWith('kerb') ? 1 : x === 'ntlm' ? 2 : null)); if (l) m = (i) => l.includes(L.auth[i]); break; }
+          case 'auth': { const l = each((x) => (x.startsWith('kerb') ? 1 : x === 'ntlm' ? 2 : x === 'entra' || x === 'azure' ? 4 : null)); if (l) m = (i) => l.includes(L.auth[i]); break; }
           case 'dc': { const t = anyOf(v, (x) => (x.toLowerCase() === 'none' ? (s) => s === '' : FE.placeMatcher(x))); if (t) { const h = overNames(L.places, (s) => s !== '' && t(s)), none = t(''); m = (i) => (L.via[i] < 0 ? none : h[L.via[i]] === 1); } break; }
+          case 'app': case 'country': { const t = anyOf(v, FE.placeMatcher); if (t) { const h = overNames(L.extras, (x) => { const y = x.includes('\t') ? Entra.infoOf(x)[field] : ''; return y !== '' && t(y); }); m = (i) => L.kind[i] === 10 && h[L.extra[i]] === 1; } break; }
           case 'log': { const t = anyOf(v, FE.placeMatcher); if (t) { const h = overNames(L.hosts, (x) => t(x) || t(x.split('.')[0])); m = (i) => h[L.host[i]] === 1; } break; }
           default: errors.push('Unknown field “' + field + '”'); continue;
         }
@@ -3646,7 +3982,7 @@ root.StraylogonWinevtx = { parseEvtxFileAsync };
 (function (root) {
   'use strict';
   const LIMIT = 150, FOLD = 5, FOLD_PLAIN = 10, COLOURS = 6, OPEN = 40;
-  const NAMES = { workstation: ['workstation', 'workstations'], server: ['server', 'servers'], dc: ['controller', 'controllers'], service: ['service account', 'service accounts'], address: ['address', 'addresses'], domain: ['domain', 'domains'], ntlm: ['unnamed server', 'unnamed servers'], account: ['account', 'accounts'] };
+  const NAMES = { workstation: ['workstation', 'workstations'], server: ['server', 'servers'], dc: ['controller', 'controllers'], service: ['service account', 'service accounts'], address: ['address', 'addresses'], domain: ['domain', 'domains'], ntlm: ['unnamed server', 'unnamed servers'], app: ['cloud app', 'cloud apps'], entra: ['Entra ID', 'Entra ID'], account: ['account', 'accounts'] };
 
   // What each place in a log is. Nothing in a sign-in log says "workstation", so a machine that several different people
   // sign in to over the network is taken for a server, and one that people only sign in from for a workstation. One with a
@@ -3655,13 +3991,14 @@ root.StraylogonWinevtx = { parseEvtxFileAsync };
     const out = new Map(), dcs = new Set(L.dcs), into = new Map(), from = new Map(), round = new Map();
     for (let c = 0; c < L.convSrc.length; c++) {
       const u = L.convUser[c], s = L.convSrc[c], v = L.convSvc[c];
+      if (L.svcType[v] === 5) { if (!from.has(s)) from.set(s, -1); continue; }
       if (L.isMachine[u] || L.isSystem[u]) continue;
       if (!from.has(s)) from.set(s, u); else if (from.get(s) !== u) from.set(s, -1);
       if (s !== v && L.svcType[v] === 1) { round.set(s, (round.get(s) || 0) + 1); let x = into.get(v); if (!x) into.set(v, x = new Set()); if (x.size < 4) x.add(u); }
     }
     L.places.forEach((p, i) => {
       const t = L.svcType[i], reached = into.has(i) ? into.get(i).size : 0;
-      out.set(p, dcs.has(i) ? 'dc' : t === 3 ? 'domain' : t === 4 ? 'ntlm' : t === 2 ? 'service' : /^[\d.]+$|:/.test(p) ? 'address' : reached >= 4 || !from.has(i) || (reached >= 2 && from.get(i) >= 0 && round.get(i) >= 10) ? 'server' : 'workstation');
+      out.set(p, i === L.entra ? 'entra' : t === 5 ? 'app' : dcs.has(i) ? 'dc' : t === 3 ? 'domain' : t === 4 ? 'ntlm' : t === 2 ? 'service' : /^[\d.]+$|:/.test(p) ? 'address' : reached >= 4 || !from.has(i) || (reached >= 2 && from.get(i) >= 0 && round.get(i) >= 10) ? 'server' : 'workstation');
     });
     return out;
   }
@@ -3772,7 +4109,7 @@ root.StraylogonWinevtx = { parseEvtxFileAsync };
   // fixed places and use their own fixed random numbers.
   function layout(g, W, H, d3, width, moved, was) {
     const B = { x0: 10, x1: W - 10, y0: 52, y1: H - 12 }, core = g.nodes.filter((x) => x.core), rest = g.nodes.filter((x) => !x.core), many = rest.length > 45;
-    const box = (x) => { const s = size(x), named = x.core || !many; return { w: Math.max(s, named ? Math.min(150, width(x)) / 2 : 0) + 5, h: s + (named ? 8 : 0) + 4, dy: named ? 7 : 0 }; };
+    const box = (x) => { const s = size(x), named = x.core || !many; return { w: Math.max(s, named ? Math.min(200, width(x)) / 2 : 0) + 5, h: s + (named ? 8 : 0) + 4, dy: named ? 7 : 0 }; };
     const cx = W / 2, cy = (B.y0 + B.y1) / 2;
     if (g.center) sides(g, B, box, cx, cy);
     else {
@@ -3923,7 +4260,9 @@ root.StraylogonWinevtx = { parseEvtxFileAsync };
     0x6: 'no such account', 0x7: 'no such service', 0x9: 'no password set', 0xC: 'not allowed at this time or place', 0xE: 'encryption type not supported', 0x12: 'account disabled, locked or expired', 0x17: 'password expired', 0x18: 'wrong password', 0x19: 'pre-authentication needed', 0x1B: 'user-to-user only', 0x1F: 'ticket failed its integrity check', 0x20: 'ticket expired', 0x25: 'clocks too far apart', 0x29: 'ticket was modified', 0x3C: 'generic error',
     0xC0000064: 'no such account', 0xC000006A: 'wrong password', 0xC000006D: 'wrong user name or password', 0xC000006E: 'account restriction', 0xC000006F: 'outside allowed hours', 0xC0000070: 'not allowed from this machine', 0xC0000071: 'password expired', 0xC0000072: 'account disabled', 0xC00000DC: 'domain controller in a bad state', 0xC0000133: 'clocks too far apart', 0xC000015B: 'not allowed this type of sign-in', 0xC000018C: 'trust relationship failed', 0xC0000192: 'Netlogon not running', 0xC0000193: 'account expired', 0xC0000224: 'must change password first', 0xC0000234: 'account locked out', 0xC0000371: 'no local copy of the password', 0xC0000413: 'blocked by authentication policy',
   };
-  const statusText = (s) => (s === 0xffffffff ? 'failed' : STATUS[s] || 'code 0x' + s.toString(16).toUpperCase());
+  const ENTRA = StraylogonEntra, TOKEN = StraylogonCollect.KIND.CLOUD;
+  for (const k of [1, 2, 3, 4]) LOGON[ENTRA.LT + k] = ENTRA.STREAM_NAME[k];
+  const statusText = (s, kind) => (kind === TOKEN ? ENTRA.codeText(s) : s === 0xffffffff ? 'failed' : STATUS[s] || 'code 0x' + s.toString(16).toUpperCase());
 
   // ------------------------------------------------------------ state
   let D = null;
@@ -4043,7 +4382,7 @@ root.StraylogonWinevtx = { parseEvtxFileAsync };
       if (!good.length) {
         await undo();
         const other = d3.sum(mine, (f) => f.other);
-        throw new Error(r.errors.length ? r.errors[0].message : other ? 'it has ' + plural(other, 'record') + ', but none of the sign-in events this reads (4768, 4769, 4770, 4771, 4776, 4624, 4625, 4648)' : 'it holds no events');
+        throw new Error(r.errors.length ? r.errors[0].message : other ? 'it has ' + plural(other, 'record') + ', but none of the sign-in events this reads (4768, 4769, 4770, 4771, 4776, 4624, 4625, 4648, or Entra ID sign-ins)' : 'it holds no events');
       }
       const ask = good.filter((f) => f.bare);
       if (ask.length) {
@@ -4056,6 +4395,8 @@ root.StraylogonWinevtx = { parseEvtxFileAsync };
       await run('keep', { ids: (adding ? rest : []).concat(good.map((f) => f.id)) });
       await build({ name, adding, change: adding ? { added: good.map((f) => f.name) } : null });
       hideBusy();
+      const empty = mine.filter((f) => !f.n && !f.other && !r.errors.some((e) => e.name === f.name)).map((f) => f.name);
+      if (empty.length && !r.errors.length) toast((empty.length === 1 ? empty[0] + ' has' : empty.length + ' of the files have') + ' nothing in ' + (empty.length === 1 ? 'it' : 'them') + ', so ' + (empty.length === 1 ? 'it was' : 'they were') + ' left out', 6000);
       if (r.errors.length) toast(r.errors.map((e) => e.name + ': ' + e.message).join('\n'), 8000);
     } catch (e) {
       hideBusy();
@@ -4155,11 +4496,11 @@ root.StraylogonWinevtx = { parseEvtxFileAsync };
     const ids = Object.keys(L.counts).filter((k) => k !== '4672');
     D = {
       name, log: L, J, stats: r.stats, files: r.files, convs, n: L.n, t0: L.t0, t1: Math.max(L.t1, L.t0 + 1),
-      colSrc: colour(bySrc, L.places), colUser: colour(byUser, L.accounts), dcs: new Set(L.dcs.map((x) => L.places[x])), kinds: StraylogonMap.kinds(L), type: new Map(L.places.map((p, i) => [p, L.svcType[i]])),
+      colSrc: colour(bySrc, L.places), colUser: colour(byUser, L.accounts), dcs: new Set(L.dcs.concat(L.cloud ? [L.entra] : []).map((x) => L.places[x])), kinds: StraylogonMap.kinds(L), type: new Map(L.places.map((p, i) => [p, L.svcType[i]])),
       sorted: { accounts: L.accounts.slice().sort(), places: L.places.slice().sort() }, hidden: { tgt: 0, machine: 0 }, ready: BASE.state ? { ...BASE } : null,
       sugg: { user: sugg(byUser, L.accounts), src: sugg(bySrc, L.places), svc: sugg(bySvc, L.places), dc: sugg(byDC, L.places), event: ids.map((v) => ({ v, d: EVENT[v] })), enc: ['rc4', 'aes', 'aes256', 'aes128', 'des'].map((v) => ({ v, d: '' })),
-        logon: ['network', 'interactive', 'rdp', 'batch', 'service', 'unlock', 'cleartext', 'new', 'cached'].map((v) => ({ v, d: '' })), status: [['ok', ''], ['fail', 'any failure'], ['password', 'wrong password'], ['nouser', 'no such account'], ['blocked', 'disabled, locked or expired']].map(([v, d]) => ({ v, d })),
-        auth: [{ v: 'kerberos', d: '' }, { v: 'ntlm', d: '' }], log: L.hosts.map((v) => ({ v, d: 'log' })), tag: Object.entries(RULES).map(([v, x]) => ({ v, d: '+' + x.points })) },
+        logon: ['network', 'interactive', 'rdp', 'batch', 'service', 'unlock', 'cleartext', 'new', 'cached'].concat(L.cloud ? ['noninteractive', 'app', 'managed'] : []).map((v) => ({ v, d: '' })), status: [['ok', ''], ['fail', 'any failure'], ['password', 'wrong password'], ['nouser', 'no such account'], ['blocked', 'disabled, locked or expired']].concat(L.cloud ? [['mfa', 'stopped at MFA'], ['policy', 'blocked by policy']] : []).map(([v, d]) => ({ v, d })),
+        auth: [{ v: 'kerberos', d: '' }, { v: 'ntlm', d: '' }].concat(L.cloud ? [{ v: 'entra', d: '' }] : []), ...cloudSugg(L), log: L.hosts.map((v) => ({ v, d: 'log' })), tag: Object.entries(RULES).map(([v, x]) => ({ v, d: '+' + x.points })) },
     };
     for (let i = 0; i < L.n; i++) if (!(L.flags[i] & FLAG.ABSORBED)) { if (L.hide[i] === HIDE.TGT) D.hidden.tgt++; else if (L.hide[i] === HIDE.MACHINE) D.hidden.machine++; }
     D.demo = name === DEMO_NAME;
@@ -4177,7 +4518,7 @@ root.StraylogonWinevtx = { parseEvtxFileAsync };
     qEl.value = S.query; S.lastClick = null; resetPages();
     $('#open').textContent = D.demo ? 'Open logs' : 'Add logs';
     $('#dropT').textContent = D.demo ? 'Drop your logs' : 'Drop to add these logs';
-    $('#dropP').textContent = D.demo ? 'Security.evtx from any number of machines, exports, or Zeek logs. They stay in your browser.' : 'They join what\'s open, and everything is scored again.';
+    $('#dropP').textContent = D.demo ? 'Security.evtx from any number of machines, exports, Zeek, or Entra ID sign-ins. They stay in your browser.' : 'They join what\'s open, and everything is scored again.';
     const lv = linkFor();
     if (lv) useLink(lv);
     renderSub();
@@ -4185,6 +4526,15 @@ root.StraylogonWinevtx = { parseEvtxFileAsync };
     if (keep) refreshDetail(); else setDetail(null);
     if (lv) afterLink(lv);
     newCapture(first);
+  }
+  // the apps and countries in Entra's log, busiest first
+  function cloudSugg(L) {
+    if (!L.cloud) return { app: [], country: [] };
+    const n = new Map(), app = new Map(), country = new Map(), up = (m, k, v) => k && m.set(k, (m.get(k) || 0) + v);
+    for (let i = 0; i < L.n; i++) if (L.kind[i] === TOKEN) n.set(L.extra[i], (n.get(L.extra[i]) || 0) + 1);
+    for (const [x, v] of n) { const y = ENTRA.infoOf(L.extras[x]); up(app, y.app, v); up(country, y.country, v); }
+    const l = (m) => Array.from(m).sort((a, b) => b[1] - a[1]).slice(0, 200).map(([v, k]) => ({ v, d: plural(k, 'sign-in') }));
+    return { app: l(app), country: l(country) };
   }
   const dropClicked = (q) => Array.from(S.clicked).reduce((a, x) => { const i = x.indexOf(':'); return FE.clear(a, x.slice(0, i), x.slice(i + 1)); }, q);
 
@@ -4560,6 +4910,7 @@ root.StraylogonWinevtx = { parseEvtxFileAsync };
     const t = D.type.get(k);
     if (t === 3) return { main: 'krbtgt', sub: 'signing in to the domain' };
     if (t === 4) return { main: 'NTLM', sub: 'server not named' };
+    if (t === 5) return { main: k, sub: '' };
     if (D.dcs.has(k)) return { main: k, sub: 'domain controller' };
     return { main: k, sub: t === 2 ? 'service account' : '' };
   }
@@ -4746,8 +5097,8 @@ root.StraylogonWinevtx = { parseEvtxFileAsync };
     const hdr = [
       ['From', c.s, 'left:' + padX + 'px'],
       ['Account', c.u, colX.u != null ? 'left:' + colX.u + 'px' : 'left:50%'],
-      [W < 760 ? 'DC' : W < 900 ? 'Controller' : 'Domain controller', c.d, colX.d != null ? 'left:' + colX.d + 'px' : 'left:70%'],
-      ['Target' + (W < 1000 ? '' : ', as the controller saw it'), c.v, 'right:' + padX + 'px', '', 'What the controller was asked for. A solid block means the target\'s own log shows the sign-in too; a pale one means only the controller says so.'],
+      [D.log.cloud ? 'Answered by' : W < 760 ? 'DC' : W < 900 ? 'Controller' : 'Domain controller', c.d, colX.d != null ? 'left:' + colX.d + 'px' : 'left:70%'],
+      ['Target' + (W < 1000 ? '' : D.log.cloud ? ', as it was asked for' : ', as the controller saw it'), c.v, 'right:' + padX + 'px', '', 'What the controller was asked for. A solid block means the target\'s own log shows the sign-in too; a pale one means only the controller says so.' + (D.log.cloud ? ' Entra ID gives out a token for an app; whether it was used is in that app\'s own log.' : '')],
     ];
     const inView = VIEW.paged ? Object.fromEntries(COLS.map((col) => [col.k, new Set(view.convs.flatMap(col.keys)).size])) : null;
     hdr.forEach((h, i) => { h[3] = inView && W >= 760 && inView[COLS[i].k] > (h[1] ? h[1].all : 0) ? ' of ' + fmtInt(inView[COLS[i].k]) : ''; });
@@ -5040,14 +5391,14 @@ root.StraylogonWinevtx = { parseEvtxFileAsync };
     const from = Array.from(new Set(st.files.map((f) => f.format))).join(', ');
     const parts = [
       '<span><button class="files" id="files" title="The files that are open: add, remove or save them">' + esc(D.name) + '</button> · ' + (D.demo ? 'synthetic' : esc(from)) + '</span>',
-      '<span title="' + esc(Object.entries(L.counts).map(([k, v]) => k + ' ' + EVENT[k] + ': ' + fmtInt(v)).join('\n') + (zeek ? '\nZeek: ' + fmtInt(zeek) : '') + '\nOther events skipped: ' + fmtInt(st.other)) + '">' + fmtInt(L.n) + ' sign-in events</span>',
+      '<span title="' + esc(Object.entries(L.counts).map(([k, v]) => k + ' ' + EVENT[k] + ': ' + fmtInt(v)).join('\n') + (zeek ? '\nZeek: ' + fmtInt(zeek) : '') + Object.entries(L.cloudCounts).map(([k, v]) => '\nEntra ID, ' + ENTRA.STREAM_NAME[k] + ': ' + fmtInt(v)).join('') + '\nOther events skipped: ' + fmtInt(st.other)) + '">' + fmtInt(L.n) + ' sign-in events</span>',
       '<span title="' + fmtStamp(D.t0) + ' to ' + fmtStamp(D.t1) + '">' + fmtDur(D.t1 - D.t0) + ' from ' + FMT[S.tz].day(at(D.t0)) + ' ' + (isUTC() ? 'UTC' : 'local time') + '</span>',
     ];
     if (view) parts.push('<span>Showing <b>' + fmtInt(view.shown) + '</b> of ' + plural(view.every, 'sign-in') + '</span>');
     const none = !interest().paths, held = S.odd && !none && view && !view.odd;
     parts.push('<button class="chip" id="odd" aria-pressed="' + (S.odd && !none && !held) + '" title="' + (none ? 'No path here scores 40 or more, so everything is shown' : held ? 'Your filter asks for something by name, so everything it matches is shown. Click to keep everything shown when you clear it' : 'Paths that score 40 or more, and what the same account or machine did in the ten minutes around them. Click to show ' + (S.odd ? 'everything' : 'only those')) + '"' + (none ? ' disabled' : '') + '>' + (none ? 'Nothing scores 40: showing everything' : held ? 'Interesting only (paused)' : S.odd ? 'Interesting only' : 'Everything') + '</button>');
     const chip = (id, on, off, shown, n, title) => (n ? '<button class="chip" id="' + id + '" aria-pressed="' + !shown + '" title="' + title + '">' + (shown ? on : off) + ' (' + fmtInt(n) + ')</button>' : '');
-    parts.push(chip('machine', 'Hide machinery', 'Machinery hidden', S.machine, D.hidden.machine, 'Computer accounts talking to domain controllers, SYSTEM, desktop window and font sessions, and service sign-ins. Anything that scores 40 or more stays visible.'));
+    parts.push(chip('machine', 'Hide machinery', 'Machinery hidden', S.machine, D.hidden.machine, 'Computer accounts talking to domain controllers, SYSTEM, desktop window and font sessions, service sign-ins, and managed identities in Azure. Anything that scores 40 or more stays visible.'));
     parts.push(chip('tgt', 'Hide ticket-granting', 'Ticket-granting hidden', S.tgt, D.hidden.tgt, 'Ticket-granting tickets (4768). Drawn, everything would flow to krbtgt. They still count for the rules, and failed ones and those that score 40 or more stay visible.'));
     parts.push(D.ready ? '<button class="chip" id="baseline" aria-pressed="true" title="Compared with ' + esc(D.ready.name) + '. Click to stop">Baseline: ' + fmtDur(D.ready.span) + ' ✕</button>'
       : '<button class="chip" id="baseline" title="Learn what is usual from an older log, for the first-time and sudden-change rules">Add a baseline</button>');
@@ -5070,7 +5421,18 @@ root.StraylogonWinevtx = { parseEvtxFileAsync };
     'rc4-rare': (d) => 'RC4, when ' + (100 - 100 * d.share).toFixed(d.share < 0.01 && d.share > 0 ? 1 : 0) + '% of tickets are AES',
     spray: (d, f) => 'password spraying: ' + f.d.accounts.size + ' accounts from ' + D.log.places[f.src],
     'user-enum': (d, f) => 'user enumeration: ' + f.d.accounts.size + ' names that don\'t exist, from ' + D.log.places[f.src],
-    'spray-hit': (d, f) => 'signed in while ' + D.log.places[f.src] + ' was guessing',
+    'spray-hit': (d, f) => (d.mfa ? 'right password' : 'signed in') + ' while ' + (d.wide ? 'that network' : D.log.places[f.src]) + ' was guessing',
+    'spray-wide': (d, f) => 'password spraying: ' + f.d.accounts.size + ' accounts from ' + f.d.from.size + ' addresses on one network' + (f.d.asn ? ' (AS' + f.d.asn + ')' : ''),
+    guessing: (d, f) => 'password guessing: ' + fmtInt(f.d.n) + ' wrong ones in ' + fmtDur(Math.max(1, f.t1 - f.t0)),
+    'mfa-push': (d, f) => 'MFA turned down ' + fmtInt(f.d.n) + ' times',
+    'mfa-push-hit': (d, f) => 'signed in after turning MFA down ' + fmtInt(f.d.n) + ' times',
+    'mfa-probe': (d, f) => 'tried ' + f.d.apps + ' apps after being stopped',
+    'device-code': (d) => 'signed in with a device code' + (d.app ? ', for ' + d.app : ''),
+    'device-code-usual': (d) => 'device code, as on ' + d.days + ' days',
+    'session-moved': (d, f) => 'one session in two places: began on ' + D.log.places[f.d.from] + (d.swap ? ', then another system' : ''),
+    'password-only': (d) => 'only a password (' + d.how + ')',
+    'new-country': (d) => 'first time from ' + d.country + (d.t ? ', ' + fmtWhen(d.t) : ''),
+    'entra-risk': (d) => 'Entra ID called it ' + d.level + ' risk',
     'new-machine': (d) => 'first time on this machine' + (d.t ? ', ' + fmtWhen(d.t) : ''),
     'new-service': (d) => 'first time to this service' + (d.t ? ', ' + fmtWhen(d.t) : ''),
     'fan-out': (d, f) => (f.d.who === 'machine' ? 'this machine' : 'this account') + ' reached ' + f.d.servers.size + ' servers in ' + fmtDur(Math.max(1, f.t1 - f.t0)) + (f.d.knows ? ', ' + (f.d.usual ? 'never more than ' + f.d.usual + ' in an hour before' : 'none before') : ''),
@@ -5193,15 +5555,17 @@ root.StraylogonWinevtx = { parseEvtxFileAsync };
   }
   // What these logs can and can't show. Most wrong conclusions from sign-in logs start here.
   function coverageHTML() {
-    const L = D.log, J = D.J, logs = L.logs.filter((x) => x.n).sort((a, b) => b.dc - a.dc || b.n - a.n), dcs = logs.filter((x) => x.dc), rest = logs.filter((x) => !x.dc && x.logons);
+    const L = D.log, J = D.J, logs = L.logs.filter((x) => x.n).sort((a, b) => b.dc - a.dc || b.n - a.n), dcs = logs.filter((x) => x.dc), rest = logs.filter((x) => !x.dc && !x.cloud && x.logons);
     const line = (dt, dd) => '<dt>' + dt + '</dt><dd>' + dd + '</dd>';
     const nm = (x) => esc((x.key >= 0 ? L.places[x.key] : x.host.replace(/^zeek:/, ''))) + (x.zeek ? ' (Zeek)' : '');
     const few = (l) => l.slice(0, 5).map(nm).join(', ') + (l.length > 5 ? ' and ' + (l.length - 5) + ' more' : '');
     let h = '<h3>What these logs cover</h3><dl class="kv">';
+    const C = L.cloud; if (C) h += cloudCover(L, C, J, line);
+    if (C && C.only) return h + '</dl>';
     h += line('Controllers', dcs.length ? few(dcs) : 'none, so no Kerberos tickets');
     h += line('Servers', rest.length ? few(rest) : 'none, so nobody can say if a ticket was used');
-    const hist = J.info.history + (D.t1 - D.t0);
-    h += line('History', fmtDur(hist) + (D.ready ? ', ' + fmtDur(D.ready.span) + ' of it from the baseline' : '') + '. ' + (J.info.starts == null ? 'Too short to say what is new or sudden: that takes 3 days. Add an older log as the baseline.' : J.info.starts <= D.t0 + 1 ? 'First-time rules cover the whole log.' : 'First-time rules start ' + fmtWhen(J.info.starts) + '.'));
+    const own = logs.filter((x) => !x.cloud), w0 = C ? d3.min(own, (x) => x.from) : D.t0, w1 = C ? d3.max(own, (x) => x.to) : D.t1, hist = J.info.history + (w1 - w0);
+    h += line(C ? 'Windows history' : 'History', fmtDur(hist) + (D.ready ? ', ' + fmtDur(D.ready.span) + ' of it from the baseline' : '') + '. ' + (J.info.starts == null ? 'Too short to say what is new or sudden: that takes 3 days. Add an older log as the baseline.' : J.info.starts <= w0 + 1 ? 'First-time rules cover the whole log.' : 'First-time rules start ' + fmtWhen(J.info.starts) + '.'));
     if (J.info.tickets) h += line('RC4', (J.info.rc4 ? fmtInt(J.info.rc4) + ' of ' : 'none of ') + plural(J.info.tickets, 'service ticket'));
     if (dcs.length) h += line('Missing logs', J.info.tgtLog === 'gaps' ? Math.round(J.info.tgtGaps * 100) + '% of sign-ins have no ticket-granting ticket here, so another controller\'s log is probably missing. The no-tgt rule is off.' : J.info.tgtLog === 'short' ? 'Can\'t tell: that takes over 10 hours of log and 10 accounts.' : 'No sign of any.');
     if (L.notes.duplicates) h += line('Duplicates', fmtInt(L.notes.duplicates) + ' records were in more than one file and counted once');
@@ -5209,10 +5573,22 @@ root.StraylogonWinevtx = { parseEvtxFileAsync };
     if (L.notes.zeekTwice) h += line('Seen twice', plural(L.notes.zeekTwice, 'request') + ' that Zeek and the controller both recorded, counted once');
     if (dcs.some((x) => x.zeek)) h += line('Zeek', 'Doesn\'t record pre-authentication, so AS-REP roasting can\'t be found in ' + (dcs.every((x) => x.zeek) ? 'these logs' : 'what only Zeek saw') + '. For that, add the Security log from ' + esc(Array.from(new Set(dcs.filter((x) => x.zeek && !dcs.some((y) => !y.zeek && y.key === x.key)).map((x) => L.places[x.key]))).slice(0, 4).join(', ') || 'every controller') + '.');
     const alike = (L.notes.alike || []).filter(([z]) => !(z in SET.alias));
-    if (alike.length) h += line('Two names?', 'Zeek and Windows seem to call these by different names, so their history is split:<br><span class="mono">' + alike.slice(0, 6).map(([z, w]) => esc(z + ' = ' + w)).join('<br>') + '</span>' + (alike.length > 6 ? '<br>and ' + (alike.length - 6) + ' more' : '') + '<br><button class="lnkb" data-act="alias">Count each pair as one</button>');
+    if (alike.length) h += line('Two names?', (L.zeekCounts && d3.sum(Object.values(L.zeekCounts)) && alike.some(([z]) => z[0] !== '@') ? 'Zeek and Windows' : 'Entra ID and Windows') + ' seem to call these by different names, so their history is split:<br><span class="mono">' + alike.slice(0, 6).map(([z, w, n]) => esc(z + ' = ' + w) + (n ? '</span> <span class="n">' + esc(n) + '</span><span class="mono">' : '')).join('<br>') + '</span>' + (alike.length > 6 ? '<br>and ' + (alike.length - 6) + ' more' : '') + '<br><button class="lnkb" data-act="alias">Count each pair as one</button>');
     const j = L.joins.ticket + L.joins.ntlm + L.joins.fail + L.joins.explicit;
     if (j) h += line('Joined', plural(j, 'sign-in') + ' logged by both a controller and the machine, counted once');
     return h + '</dl>';
+  }
+
+  // what Entra's own logs can show: which of them are here, and what this export left out
+  function cloudCover(L, C, J, line) {
+    const missing = [1, 2, 3].filter((k) => !C.by[k]).map((k) => ENTRA.STREAM_NAME[k]);
+    let h = line('Entra ID', [1, 2, 3, 4].filter((k) => C.by[k]).map((k) => fmtInt(C.by[k]) + ' ' + ENTRA.STREAM_NAME[k]).join(', ') + (missing.length ? '. None from the ' + missing.join(' or ') + ' log' + (missing.length > 1 ? 's' : '') + (C.by[2] ? '' : ', which is where a stolen token shows') : ''));
+    h += line(C.only ? 'History' : 'Entra ID history', fmtDur(J.info.cloud.history + C.t1 - C.t0) + '. ' + (J.info.cloud.starts === null ? 'Too short to say what is new: that takes 3 days.' : 'First-time rules start ' + fmtWhen(J.info.cloud.starts) + '.'));
+    if (C.steps) h += line('Steps', fmtInt(C.steps) + ' records of sign-ins still under way, counted once as each one ended');
+    if (C.by[1] || C.by[2]) h += line('Devices', C.devices ? 'named in ' + Math.round(100 * C.devices / C.n) + '% of sign-ins. The rest show an address' : 'no names in this export, so every source is an address');
+    if (!C.sessions) h += line('Sessions', 'no session IDs, so a session used in two places can\'t be seen');
+    if (!C.asn) h += line('Networks', 'no network numbers (ASN), so spraying from many addresses can\'t be seen');
+    return h;
   }
 
   // the files that are open: what each holds, and what to do with it
@@ -5223,7 +5599,7 @@ root.StraylogonWinevtx = { parseEvtxFileAsync };
     if (D.demo) return h + '<p class="note">A made-up company, written by a script. Opening your own logs replaces it.</p>';
     for (const f of D.files) {
       const s = st.get(f.id) || { dup: 0 };
-      h += '<h3 class="mono fn">' + esc(f.name) + '</h3><dl class="kv"><dt>From</dt><dd>' + esc(f.hosts.slice(0, 4).map((x) => x.replace(/^zeek:/, 'Zeek at ')).join(', ')) + (f.hosts.length > 4 ? ' and ' + (f.hosts.length - 4) + ' more' : '') + '</dd><dt>Time</dt><dd>' + fmtStamp(f.t0) + '<br>' + fmtStamp(f.t1) + '</dd>' +
+      h += '<h3 class="mono fn">' + esc(f.name) + '</h3><dl class="kv"><dt>From</dt><dd>' + esc(f.hosts.slice(0, 4).map((x) => (x === ENTRA.HOST ? ENTRA.PLACE : x.replace(/^zeek:/, 'Zeek at '))).join(', ')) + (f.hosts.length > 4 ? ' and ' + (f.hosts.length - 4) + ' more' : '') + '</dd><dt>Time</dt><dd>' + fmtStamp(f.t0) + '<br>' + fmtStamp(f.t1) + '</dd>' +
         '<dt>Sign-ins</dt><dd>' + fmtInt(f.n) + ' events' + (s.dup ? ', ' + fmtInt(s.dup) + ' already in another file' : '') + '</dd>' + (f.bare ? '<dt>Zone</dt><dd>' + esc(f.zone || 'UTC') + ' <button class="lnkb" data-act="zone" data-v="' + f.id + '">Change</button></dd>' : '') + '</dl>' +
         (D.files.length > 1 ? '<div class="acts"><button data-act="drop-file" data-v="' + f.id + '">Remove</button></div>' : '');
     }
@@ -5242,7 +5618,7 @@ root.StraylogonWinevtx = { parseEvtxFileAsync };
     return h + '<div class="acts"><button data-act="files">All open files</button></div>';
   }
 
-  const kindOf = (k) => { const t = D.type.get(k); return t === 3 ? 'signing in to the domain itself' : t === 4 ? 'an NTLM check. The controller\'s log names the workstation, not the server that was being reached' : D.dcs.has(k) ? 'domain controller' : t === 2 ? 'service account' : 'machine'; };
+  const kindOf = (k) => { const t = D.type.get(k); return t === 3 ? 'signing in to the domain itself' : t === 4 ? 'an NTLM check. The controller\'s log names the workstation, not the server that was being reached' : t === 5 ? 'app or API in the cloud' : k === ENTRA.PLACE && D.log.cloud ? 'Microsoft\'s cloud sign-in service' : D.dcs.has(k) ? 'domain controller' : t === 2 ? 'service account' : 'machine'; };
 
   function pathHTML(p) {
     if (!p) return null;
@@ -5283,7 +5659,7 @@ root.StraylogonWinevtx = { parseEvtxFileAsync };
     const col = COLS.find((x) => x.k === nd.col);
     const convs = byScore(nd.other ? nd.paths.flatMap((pk) => VIEW.graph.paths.get(pk).convs) : VIEW.convs.filter((c) => col.keys(c).includes(nd.key)));
     const field = FIELD_OF[nd.col];
-    let h = '<button class="back" data-act="overview">← Overview</button><h2 class="mono">' + esc(nd.other || !nd.key ? cap(nodeLabel(nd).main) : nd.key) + '</h2><div class="kicker">' + (nd.other ? '' : nd.col === 'u' ? 'Account' : nd.col === 's' ? 'Signed in from here' : nd.col === 'd' ? (nd.key ? 'Domain controller: it answered these' : 'The controller\'s own log would say which one answered') : cap(kindOf(nd.key))) + '</div>';
+    let h = '<button class="back" data-act="overview">← Overview</button><h2 class="mono">' + esc(nd.other || !nd.key ? cap(nodeLabel(nd).main) : nd.key) + '</h2><div class="kicker">' + (nd.other ? '' : nd.col === 'u' ? 'Account' : nd.col === 's' ? 'Signed in from here' : nd.col === 'd' ? (nd.key === ENTRA.PLACE && D.log.cloud ? 'Microsoft\'s cloud sign-in service: it answered these' : nd.key ? 'Domain controller: it answered these' : 'The controller\'s own log would say which one answered') : cap(kindOf(nd.key))) + '</div>';
     if (!nd.other && nd.col !== 'd') h += entityHTML((nd.col === 'u' ? 'a:' : 'm:') + nd.key);
     h += sums(convs);
     if (!nd.other) h += '<div class="acts">' + (nd.key ? graphButton((nd.col === 'u' ? 'a:' : 'm:') + nd.key, 'Graph') : '') + partButtons(field, valueOf(nd)) + '</div>';
@@ -5316,11 +5692,12 @@ root.StraylogonWinevtx = { parseEvtxFileAsync };
   // Everything the log holds for one path, whatever the time window
   function factsOf(c) {
     const L = D.log, count = () => new Map(), up = (m, k) => m.set(k, (m.get(k) || 0) + 1);
-    const ev = count(), enc = count(), sk = count(), why = count(), lt = count(), ips = count(), adv = count(), pre = count(), auth = count();
+    const ev = count(), enc = count(), sk = count(), why = count(), lt = count(), ips = count(), adv = count(), pre = count(), auth = count(), app = count(), where = count(), how = count(), sys = count(), sessions = new Set();
     let tickets = 0, used = 0, zeek = 0;
     for (let q = L.start[c]; q < L.start[c + 1]; q++) {
       const i = L.rows[q], k = L.kind[i];
-      up(ev, (L.flags[i] & FLAG.ZEEK ? 'Zeek ' : '') + L.id[i]);
+      up(ev, k === TOKEN ? 'Entra ID ' + ENTRA.STREAM_NAME[L.id[i]] : (L.flags[i] & FLAG.ZEEK ? 'Zeek ' : '') + L.id[i]);
+      if (k === TOKEN) { const x = ENTRA.infoOf(L.extras[L.extra[i]]); up(auth, 'Entra ID'); up(app, x.app || 'not named'); if (x.country) up(where, x.country + (x.city ? ', ' + x.city : '') + (x.asn ? ' (AS' + x.asn + ')' : '')); up(how, [x.client, ENTRA.deviceCode(x) ? 'device code' : x.protocol, x.token && !/^none$/i.test(x.token) ? x.token.replace(/([A-Z])/g, ' $1').toLowerCase() : ''].filter(Boolean).join(', ') || 'not said'); if (x.os || x.browser) up(sys, [x.os, x.browser].filter(Boolean).join(', ')); if (L.sess[i] >= 0) sessions.add(L.sess[i]); }
       if (L.enc[i] !== 255) up(enc, L.enc[i]);
       if (L.skey[i] !== 255 && !(L.flags[i] & FLAG.FAIL)) up(sk, L.skey[i]);
       if (L.flags[i] & FLAG.FAIL) up(why, L.status[i]);
@@ -5333,7 +5710,7 @@ root.StraylogonWinevtx = { parseEvtxFileAsync };
     }
     const l = (m) => Array.from(m).sort((a, b) => b[1] - a[1]);
     const svc = L.convSvc[c], own = L.logs.filter((x) => x.key === svc && x.logons > 0);
-    return { events: l(ev), enc: l(enc), sk: l(sk), why: l(why), lt: l(lt), addresses: l(ips).map(([p]) => p), adv: l(adv), pre: l(pre), auth: l(auth), tickets, used, visible: own.length > 0 || (zeek > 0 && D.stats.ap > 0), own };
+    return { events: l(ev), enc: l(enc), sk: l(sk), why: l(why), lt: l(lt), addresses: l(ips).map(([p]) => p), adv: l(adv), pre: l(pre), auth: l(auth), app: l(app), where: l(where), how: l(how), sys: l(sys), sessions: sessions.size, cloud: L.svcType[svc] === 5, tickets, used, visible: own.length > 0 || (zeek > 0 && D.stats.ap > 0), own };
   }
   function useText(f, svc) {
     if (!f.tickets) return '';
@@ -5355,14 +5732,15 @@ root.StraylogonWinevtx = { parseEvtxFileAsync };
     h += scoreHTML(c);
     h += '<h3>Details</h3><dl class="kv">' +
       line('Account', '<span class="mono">' + esc(c.user) + '</span>') + line('From', '<span class="mono">' + esc(c.src) + '</span>' + (f.addresses.length && f.addresses.some((x) => x !== c.src) ? '<br><span class="n mono">' + f.addresses.slice(0, 4).map(esc).join(', ') + (f.addresses.length > 4 ? ' and ' + (f.addresses.length - 4) + ' more' : '') + '</span>' : '')) +
-      line('Controller', c.legs.map((l) => (l.dc ? '<span class="mono">' + esc(l.dc) + '</span>' : 'not in these logs') + (c.legs.length > 1 ? ' <span class="n">×' + fmtInt(l.n) + '</span>' : '')).join('<br>')) +
+      line(f.cloud ? 'Answered by' : 'Controller', c.legs.map((l) => (l.dc ? '<span class="mono">' + esc(l.dc) + '</span>' : 'not in these logs') + (c.legs.length > 1 ? ' <span class="n">×' + fmtInt(l.n) + '</span>' : '')).join('<br>')) +
       line('Target', '<span class="mono">' + esc(c.svc) + '</span><br><span class="n">' + kindOf(c.svc) + (D.type.get(c.svc) === 1 ? c.own ? '. Its own log shows the sign-in' : '. Asked for; its own log isn\'t here' : '') + '</span>') +
+      (f.cloud ? line('App used', times(f.app.slice(0, 6), (x) => x)) + line('Where', times(f.where.slice(0, 6), (x) => x)) + line('How', times(f.how.slice(0, 5), (x) => x)) + line('System', times(f.sys.slice(0, 5), (x) => x)) + line('Sessions', f.sessions ? fmtInt(f.sessions) : '') : '') +
       line('Signed in with', times(f.auth, (x) => x)) + line('Sign-in type', times(f.lt, (x) => LOGON[x] || 'type ' + x)) +
       line('Encryption', times(f.enc, encName)) + line('Session key', f.sk.length && (f.sk.length !== f.enc.length || f.sk.some(([k]) => !f.enc.some(([e]) => e === k))) ? times(f.sk, encName) : '') + line('Client offered', times(f.adv.slice(0, 3), (x) => x.replace(/-CTS-HMAC-SHA1-96/g, '').replace(/-HMAC/g, ''))) + line('Pre-authentication', times(f.pre, (x) => PREAUTH[x] || 'type ' + x)) +
-      line('Failures', times(f.why, statusText)) + line('Tickets', useText(f, c.svc)) +
+      line('Failures', times(f.why, (x) => statusText(x, f.cloud ? TOKEN : 0))) + line('Tickets', useText(f, c.svc)) +
       line('First seen', fmtStamp(c.first)) + line('Last seen', fmtStamp(c.last)) + '</dl>';
     const inQ = [['src', c.src], ['user', c.user], ['svc', c.svc]].some(([k, v]) => { const x = FE.has(S.query, k, v); return x.shown || x.hidden; });
-    h += '<div class="acts">' + graphButton('a:' + c.user, 'Graph: account') + graphButton('m:' + c.src, 'Graph: source') + (D.type.get(c.svc) <= 2 ? graphButton('m:' + c.svc, 'Graph: service') : '') +
+    h += '<div class="acts">' + graphButton('a:' + c.user, 'Graph: account') + graphButton('m:' + c.src, 'Graph: source') + (D.type.get(c.svc) <= 2 || f.cloud ? graphButton('m:' + c.svc, f.cloud ? 'Graph: app' : 'Graph: service') : '') +
       '<button data-act="only-conv" data-k="' + esc(c.key) + '">Show only this</button><button data-act="hide" data-f="svc" data-v="' + esc(c.svc) + '" title="Add !svc:' + esc(c.svc) + ' to the filter">Hide service</button>' +
       '<button data-act="clear-conv" data-k="' + esc(c.key) + '"' + (inQ ? '' : ' disabled') + ' title="' + (inQ ? 'Take its source, account and service out of the filter' : 'The filter doesn\'t name it') + '">Clear filter</button>' +
       '<button data-act="copy-conv" data-k="' + esc(c.key) + '">Copy as JSON</button></div>';
@@ -5373,7 +5751,8 @@ root.StraylogonWinevtx = { parseEvtxFileAsync };
     const L = D.log, all = Array.from(L.rows.subarray(L.start[ci], L.start[ci + 1])), win = S.win, rows = win ? all.filter((i) => L.t[i] >= win[0] && L.t[i] <= win[1]) : all, MOST = 300;
     const what = (i) => {
       const x = [], fl = L.flags[i];
-      if (fl & FLAG.FAIL) x.push('<b class="bad">' + esc(statusText(L.status[i])) + '</b>');
+      if (fl & FLAG.FAIL) x.push('<b class="bad">' + esc(statusText(L.status[i], L.kind[i])) + (L.kind[i] === TOKEN && L.opts[i] > 1 ? ' ×' + L.opts[i] : '') + '</b>');
+      if (L.kind[i] === TOKEN) { const y = ENTRA.infoOf(L.extras[L.extra[i]]); if (!(fl & FLAG.FAIL) && L.status[i]) x.push(esc(statusText(L.status[i], TOKEN))); x.push(esc(y.app)); if (ENTRA.deviceCode(y)) x.push('<b class="bad">device code</b>'); else if (y.protocol) x.push(esc(y.protocol)); if (L.places[L.src[i]] !== L.ips[L.ip[i]]) x.push('<span class="mono">' + esc(L.ips[L.ip[i]]) + '</span>'); }
       if (L.enc[i] !== 255) x.push(encName(L.enc[i]));
       if (L.lt[i] !== 255) x.push(LOGON[L.lt[i]] || 'type ' + L.lt[i]);
       if (L.auth[i] === 2 && L.id[i] !== 4776) x.push('NTLM');
@@ -5384,7 +5763,7 @@ root.StraylogonWinevtx = { parseEvtxFileAsync };
       return x.join(', ');
     };
     return '<h3>Events (' + fmtInt(rows.length) + (win && rows.length !== all.length ? ' of ' + fmtInt(all.length) + ', in this window' : '') + ')</h3><div class="scroll"><table><tr><th>Time</th><th>Event</th><th>What</th><th>Log</th></tr>' +
-      rows.slice(0, MOST).map((i) => '<tr><td>' + (long() ? fmtStamp(L.t[i]) : fmtClock(L.t[i])) + '</td><td title="' + esc(EVENT[L.id[i]]) + '">' + (L.flags[i] & FLAG.ZEEK ? 'Zeek' : L.id[i]) + '</td><td class="wrap">' + what(i) + '</td><td title="' + esc(L.hosts[L.host[i]]) + '">' + esc(L.hosts[L.host[i]].replace(/^zeek:.*/, 'Zeek').split('.')[0]) + '</td></tr>').join('') +
+      rows.slice(0, MOST).map((i) => '<tr><td>' + (long() ? fmtStamp(L.t[i]) : fmtClock(L.t[i])) + '</td><td title="' + esc(L.kind[i] === TOKEN ? ENTRA.STREAM_NAME[L.id[i]] : EVENT[L.id[i]]) + '">' + (L.kind[i] === TOKEN ? 'Entra ID' : L.flags[i] & FLAG.ZEEK ? 'Zeek' : L.id[i]) + '</td><td class="wrap">' + what(i) + '</td><td title="' + esc(L.hosts[L.host[i]]) + '">' + esc(L.kind[i] === TOKEN ? 'Entra' : L.hosts[L.host[i]].replace(/^zeek:.*/, 'Zeek').split('.')[0]) + '</td></tr>').join('') +
       '</table></div>' + (rows.length > MOST ? '<p class="note">First ' + MOST + ' of ' + fmtInt(rows.length) + '.</p>' : '') +
       (rows.some((i) => L.flags[i] & FLAG.ABSORBED) ? '<p class="note">The controller and the server both logged some of these. They count once.</p>' : '');
   }
@@ -5406,6 +5785,7 @@ root.StraylogonWinevtx = { parseEvtxFileAsync };
       '<p><code>user:lgrove</code> <code>user:CORP\\lgrove</code> <code>user:lgrove@corp.example</code> <code>user:svc_*</code></p>' +
       '<p><code>src:WS-104</code> <code>src:10.20.0.0/16</code> <code>svc:FILE01,FILE02</code> <code>dc:DC01</code></p>' +
       '<p><code>event:4769</code> <code>enc:rc4</code> <code>logon:rdp</code> <code>auth:ntlm</code></p>' +
+      '<p>For Entra ID: <code>auth:entra</code> <code>app:"Azure Portal"</code> <code>country:US</code> <code>logon:noninteractive</code> <code>status:mfa</code></p>' +
       '<p><code>status:fail</code> <code>status:ok</code> <code>status:password</code> <code>status:nouser</code> <code>status:blocked</code> <code>status:0x18</code></p>' +
       '<p><code>time:03:04:01Z-03:09:01Z</code> (the timeline writes this one for you)</p>' +
       '<p>These test a whole path, one source, account and service: <code>score&gt;=60</code> <code>score:high</code> <code>signins&gt;100</code> <code>failures&gt;=5</code> <code>tag:kerberoast</code> <code>!tag:privileged</code>. <a href="#" data-act="rules">All the tags</a></p>' +
@@ -5414,7 +5794,7 @@ root.StraylogonWinevtx = { parseEvtxFileAsync };
       ['score>=40', 'tag:kerberoast', 'enc:rc4', 'status:fail', 'auth:ntlm', 'user:svc_* !src:MON01,SCAN01,BACKUP01'].map((q) => '<p><a href="#" data-act="try" data-q="' + esc(q) + '"><code>' + esc(q) + '</code></a></p>').join('') +
       '<h3>Clicks</h3><p>The filter bar holds the whole filter, and clicks edit it. Click a source, account, controller or target to put it in the filter, replacing only that part. Hold Shift and click several to have any of them; they apply when you let go of Shift. Click it again, or press Esc, to take it back out. ↶ undoes the last change; it\'s the same as the browser\'s Back. Clicking a band only opens its details.</p>' +
       '<h3>Interesting only</h3><p>On to begin with, in every view. It keeps the paths that score 40 or more, and what the same account or machine did in the ten minutes around whatever gave them their score, drawn faintly. The top line always says how many sign-ins that is out of how many. Naming something in the filter shows all of it, ordinary or not.</p>' +
-      '<h3>The map</h3><p><b>Map</b> at the top draws machines and services, and a line for each account that went from one to another. The pictures say what each is: a screen for a workstation, a rack for a server, a shield for a domain controller, a cog for a service account, a globe for an address with no name, a triangle for the domain. The accounts that matter have a colour each. Thick, glowing lines score high. What only happened around it is small, at the edge.</p><p>A fan of alike things is one bubble with a number; click it to open it. Drag anything to move it. Double-click a machine to put it in the middle with everything it dealt with: where people came from on the left, what was reached on the right. Controllers are left off, because every sign-in goes through one; <b>Controllers</b> puts them on.</p>' +
+      '<h3>The map</h3><p><b>Map</b> at the top draws machines and services, and a line for each account that went from one to another. The pictures say what each is: a screen for a workstation, a rack for a server, a shield for a domain controller, a cog for a service account, a globe for an address with no name, a cloud for an app behind Entra ID, a triangle for the domain. The accounts that matter have a colour each. Thick, glowing lines score high. What only happened around it is small, at the edge.</p><p>A fan of alike things is one bubble with a number; click it to open it. Drag anything to move it. Double-click a machine to put it in the middle with everything it dealt with: where people came from on the left, what was reached on the right. Controllers are left off, because every sign-in goes through one; <b>Controllers</b> puts them on.</p>' +
       '<h3>What\'s hidden</h3><p>Windows signs in to itself all day. <b>Machinery</b> is computer accounts talking to domain controllers, SYSTEM, the desktop window and font sessions, and service sign-ins. <b>Ticket-granting</b> is event 4768, which would send every band to krbtgt. The buttons at the top show them. Anything that scores 40 or more is never hidden, and naming them in the filter (<code>event:4768</code>, <code>user:WS-104$</code>) shows them too.</p>' +
       '<h3>Time</h3><p>The time window is part of the filter: dragging on the timeline writes <code>time:…</code>, and typing one moves the timeline. Times are in UTC (the <code>Z</code>) unless you switch the button under ▶ to <b>Local</b>. A time can name its own zone: <code>time:19:04-19:09-08:00</code>. When the log runs past midnight the term has dates. Delete the term, or double-click the timeline, for the whole log.</p>' +
       '<h3>Links</h3><p><b>Copy link</b> (🔗 by the filter) gives an address that opens this view. It all sits after the <code>#</code>, which browsers never send to a server. Names you clicked are written as numbers that mean nothing without the same log. Names you typed go in as you typed them, and the page tells you so. Whoever opens it loads the same log to see the view.</p>' +
@@ -5435,7 +5815,7 @@ root.StraylogonWinevtx = { parseEvtxFileAsync };
     if (act === 'overview') { S.sel = null; applyFocus(); refreshDetail(); }
     else if (act === 'help' || act === 'rules' || act === 'files') select({ type: act });
     else if (act === 'all') $('#odd').click();
-    else if (act === 'alias') { for (const [z, w] of D.log.notes.alike || []) if (!(z in SET.alias)) { SET.alias[z] = w; SET.aliasText = (SET.aliasText ? SET.aliasText + '\n' : '') + z + '=' + w; } changeFiles('zones', { zones: [] }, { zone: 'Services with two names paired' }); }
+    else if (act === 'alias') { for (const [z, w] of D.log.notes.alike || []) if (!(z in SET.alias)) { SET.alias[z] = w; SET.aliasText = (SET.aliasText ? SET.aliasText + '\n' : '') + z + '=' + w; } changeFiles('zones', { zones: [] }, { zone: 'Two names for one thing, paired' }); }
     else if (act === 'add-files') $('#file').click();
     else if (act === 'start-over') startOver();
     else if (act === 'save') openSave();
@@ -5653,7 +6033,7 @@ root.StraylogonWinevtx = { parseEvtxFileAsync };
     tl.gArea.append('path').attr('class', 'dn').attr('d', area(dn, 1));
     tl.gArea.append('line').attr('class', 'mid').attr('x1', l).attr('x2', l + iw).attr('y1', mid).attr('y2', mid);
     // first-time and "suddenly" rules need history first: shade the part of the log they were still learning from
-    const from = D.J.info.starts, learn = from == null ? D.t1 : from;
+    const C = D.log.cloud, both = C && !C.only ? [D.J.info.starts, D.J.info.cloud.starts].filter((v) => v != null) : [D.J.info.starts], from = both.length ? (both[0] == null ? null : Math.min(...both)) : null, learn = from == null ? D.t1 : from;
     if (learn > D.t0 + 1) {
       const w = x(at(learn)) - l;
       tl.gArea.append('rect').attr('class', 'learn').attr('x', l).attr('y', t).attr('width', w).attr('height', ih);
@@ -5795,15 +6175,15 @@ root.StraylogonWinevtx = { parseEvtxFileAsync };
   const GLYPH = {
     workstation: 'M-7,-6.5h14v9h-14zM0,2.5v4M-3.5,6.5h7', server: 'M-7,-7h14v6h-14zM-7,1h14v6h-14zM-4,-4h.01M-4,4h.01M0,-4h4M0,4h4', dc: 'M0,-8L7,-5.2V0C7,4.4 4,7 0,8.4C-4,7 -7,4.4 -7,0V-5.2ZM-2.8,0L-.6,2.2L3,-1.8',
     service: 'M3.4,0A3.4,3.4 0 1 1 -3.4,0A3.4,3.4 0 1 1 3.4,0M0,-7.4V-4.8M0,4.8V7.4M-7.4,0H-4.8M4.8,0H7.4M-5.2,-5.2L-3.5,-3.5M3.5,3.5L5.2,5.2M5.2,-5.2L3.5,-3.5M-3.5,3.5L-5.2,5.2',
-    address: 'M7,0A7,7 0 1 1 -7,0A7,7 0 1 1 7,0M-7,0H7M0,-7C3.8,-3.4 3.8,3.4 0,7C-3.8,3.4 -3.8,-3.4 0,-7', domain: 'M0,-7.5L8.2,6.5H-8.2Z', ntlm: 'M-3,-3.4A3,3 0 1 1 1.2,-.8C.3,-.3 0,.4 0,1.6M0,5.4h.01', account: 'M3.3,-3.6A3.3,3.3 0 1 1 -3.3,-3.6A3.3,3.3 0 1 1 3.3,-3.6M-6.4,7.4C-6.4,3.6 -3.4,2 0,2S6.4,3.6 6.4,7.4',
+    address: 'M7,0A7,7 0 1 1 -7,0A7,7 0 1 1 7,0M-7,0H7M0,-7C3.8,-3.4 3.8,3.4 0,7C-3.8,3.4 -3.8,-3.4 0,-7', domain: 'M0,-7.5L8.2,6.5H-8.2Z', app: 'M-3.6,5.6H4.2A3.4,3.4 0 0 0 4.8,-1.1A5,5 0 0 0 -4.6,-2.2A3.9,3.9 0 0 0 -3.6,5.6Z', entra: 'M-3.6,5.6H4.2A3.4,3.4 0 0 0 4.8,-1.1A5,5 0 0 0 -4.6,-2.2A3.9,3.9 0 0 0 -3.6,5.6ZM-2.2,1.4L-.4,3.2L2.6,-.2', ntlm: 'M-3,-3.4A3,3 0 1 1 1.2,-.8C.3,-.3 0,.4 0,1.6M0,5.4h.01', account: 'M3.3,-3.6A3.3,3.3 0 1 1 -3.3,-3.6A3.3,3.3 0 1 1 3.3,-3.6M-6.4,7.4C-6.4,3.6 -3.4,2 0,2S6.4,3.6 6.4,7.4',
   };
-  const ROUND = new Set(['service', 'account', 'address']);
+  const ROUND = new Set(['service', 'account', 'address', 'app']);
   const circle = (r) => 'M' + r + ',0A' + r + ',' + r + ' 0 1 1 ' + -r + ',0A' + r + ',' + r + ' 0 1 1 ' + r + ',0Z';
   const tile = (kind, r) => { if (ROUND.has(kind)) return circle(r); const c = r * 0.36, s = r - c; return 'M' + -s + ',' + -r + 'H' + s + 'A' + c + ',' + c + ' 0 0 1 ' + r + ',' + -s + 'V' + s + 'A' + c + ',' + c + ' 0 0 1 ' + s + ',' + r + 'H' + -s + 'A' + c + ',' + c + ' 0 0 1 ' + -r + ',' + s + 'V' + -s + 'A' + c + ',' + c + ' 0 0 1 ' + -s + ',' + -r + 'Z'; };
   const kindAt = (id) => (id.startsWith('a:') ? 'account' : D.kinds.get(id) || 'address');
   const countOf = (n, kind) => fmtInt(n) + ' ' + MX.NAMES[kind][n === 1 ? 0 : 1];
   const mpName = (n) => (n.members ? countOf(n.members.length, n.kind) : n.id === 'krbtgt' ? 'the domain' : n.id === 'NTLM' ? 'server not named' : n.id.startsWith('a:') ? n.id.slice(2) : n.id);
-  const mpText = (n) => { const s = mpName(n); return s.length > 22 ? s.slice(0, 21) + '…' : s; };
+  const mpText = (n) => { const s = mpName(n); return s.length > 30 ? s.slice(0, 29) + '…' : s; };
   let mpFont = null;
   function mpW(text, small) { measureCtx.font = mpFont && !small ? mpFont : (small ? '11px ' : (mpFont = '600 12px ' + getComputedStyle(document.documentElement).getPropertyValue('--sans'))) + (small ? getComputedStyle(document.documentElement).getPropertyValue('--sans') : ''); return measureCtx.measureText(text).width; }
   const mpBand = (x) => StraylogonRules.level(x.score);
@@ -5931,7 +6311,7 @@ root.StraylogonWinevtx = { parseEvtxFileAsync };
     mpHeads.selectAll('path').data(links.filter((l) => l.core || links.length < 80), (l) => l.id).join('path').attr('class', 'mv').attr('d', (l) => { const k = l.score >= StraylogonRules.MEDIUM ? 1.25 : l.core ? 1 : 0.75; return 'M' + -3 * k + ',' + -4.5 * k + 'L' + 6 * k + ',0L' + -3 * k + ',' + 4.5 * k + 'Z'; }).style('fill', mpColour).style('--o', mpAlpha);
     const ns = mpNodes.selectAll('g.mn').data(g.nodes, (n) => n.id).join((en) => {
       const x = en.append('g'); x.append('circle').attr('class', 'halo'); x.append('path').attr('class', 'stack'); x.append('path').attr('class', 'tile'); x.append('path').attr('class', 'pic'); x.append('text').attr('class', 'cnt'); x.append('text').attr('class', 'nm'); x.append('circle').attr('class', 'grab'); return x;
-    }).attr('class', (n) => 'mn ' + mpBand(n) + (n.core ? '' : ' side') + (n.kind === 'dc' ? ' dc' : '') + (n.members ? ' many' : '') + (n.id === g.center ? ' mid' : ''));
+    }).attr('class', (n) => 'mn ' + mpBand(n) + (n.core ? '' : ' side') + (n.kind === 'dc' || n.kind === 'entra' ? ' dc' : '') + (n.members ? ' many' : '') + (n.id === g.center ? ' mid' : ''));
     ns.select('.halo').attr('r', (n) => MX.size(n) + 9).style('display', (n) => (n.core && n.score >= StraylogonRules.HIGH ? null : 'none'));
     ns.select('.stack').attr('d', (n) => tile(n.kind, MX.size(n))).attr('transform', 'translate(4,-4)').style('display', (n) => (n.members ? null : 'none'));
     ns.select('.tile').attr('d', (n) => tile(n.kind, MX.size(n)));
@@ -6024,7 +6404,7 @@ root.StraylogonWinevtx = { parseEvtxFileAsync };
     return '<div class="t">' + esc(mpName(n)) + '</div>' + (n.members ? '<div class="who">' + esc(n.members.slice(0, 12).join(', ') + (n.members.length > 12 ? ' and ' + (n.members.length - 12) + ' more' : '')) + '</div>' : '<div class="who">' + esc(cap(kindWord(n.id))) + '</div>') +
       sayRow('Sign-ins', fmtInt(d3.sum(convs, (c) => c.n))) + (n.score ? sayRow('Worst score', n.score) : '') + topTags(convs).map((x) => '<div class="why">' + esc(x) + '</div>').join('') + '<div class="hint">' + (n.members ? 'Click to open it' : n.id === MP.g.center ? 'In the middle' : 'Click for details, double-click to put it in the middle') + '</div>';
   }
-  const kindWord = (id) => ({ workstation: 'workstation, going by who signs in to it', server: 'server, going by who signs in to it', dc: 'domain controller', service: 'service account', address: 'address with no known name', domain: 'signing in to the domain itself', ntlm: 'an NTLM check that doesn\'t name the server', account: 'account' }[kindAt(id)]);
+  const kindWord = (id) => ({ workstation: 'workstation, going by who signs in to it', server: 'server, going by who signs in to it', dc: 'domain controller', service: 'service account', address: 'address with no known name', domain: 'signing in to the domain itself', app: 'app or API in the cloud', entra: 'Microsoft\'s cloud sign-in service', ntlm: 'an NTLM check that doesn\'t name the server', account: 'account' }[kindAt(id)]);
 
   // ---- the panel for a machine or account: its worst score, its tags across everything it did, and its paths
   function hostHTML(key) {
@@ -6072,7 +6452,8 @@ root.StraylogonWinevtx = { parseEvtxFileAsync };
     const f = factsOf(c.i), J = D.J;
     return {
       source: c.src, account: c.user, controllers: (c.legs || []).map((l) => ({ name: l.dc || null, sign_ins: l.n })), service: c.svc, confirmed_by_its_own_log: c.own, sign_ins: c.n, failures: c.fail, first_seen: iso(c.first), last_seen: iso(c.last), addresses: f.addresses,
-      events: Object.fromEntries(f.events), encryption: Object.fromEntries(f.enc.map(([e, n]) => [encName(e), n])), failure_reasons: Object.fromEntries(f.why.map(([s, n]) => [statusText(s), n])),
+      events: Object.fromEntries(f.events), encryption: Object.fromEntries(f.enc.map(([e, n]) => [encName(e), n])), failure_reasons: Object.fromEntries(f.why.map(([s, n]) => [statusText(s, f.cloud ? TOKEN : 0), n])),
+      entra: f.cloud ? { apps: Object.fromEntries(f.app), from: Object.fromEntries(f.where), how: Object.fromEntries(f.how), sessions: f.sessions } : undefined,
       tickets: f.tickets ? { asked_for: f.tickets, seen_used: f.used, use_visible: f.visible } : null,
       score: J.score[c.i], level: StraylogonRules.level(J.score[c.i]), reasons: J.tags[c.i].map((g) => ({ tag: g.id, points: g.points, says: tagText(g, c.i), limits: RULES[g.id].limit })),
     };
@@ -6080,7 +6461,7 @@ root.StraylogonWinevtx = { parseEvtxFileAsync };
   function viewJSON() {
     const g = VIEW.graph, L = D.log;
     return {
-      tool: 'straylogon', tool_version: VERSION, version: 1, log: { name: D.name, synthetic: D.demo || undefined, events: L.counts, zeek_events: L.zeekCounts, start: iso(L.t0), end: iso(L.t1), logged_by: L.logs.filter((x) => x.n).map((x) => ({ host: x.host, domain_controller: x.dc, from: iso(x.from), to: iso(x.to) })) },
+      tool: 'straylogon', tool_version: VERSION, version: 1, log: { name: D.name, synthetic: D.demo || undefined, events: L.counts, zeek_events: L.zeekCounts, entra_events: L.cloud ? L.cloudCounts : undefined, start: iso(L.t0), end: iso(L.t1), logged_by: L.logs.filter((x) => x.n).map((x) => ({ host: x.host, domain_controller: x.dc, from: iso(x.from), to: iso(x.to) })) },
       view: { query: S.query, metric: S.metric, scale: S.scale, window: S.win ? S.win.map(iso) : null, page: VIEW.pages ? { number: S.page + 1, of: VIEW.pages.length } : null, machinery_hidden: !S.machine, ticket_granting_hidden: !S.tgt, interesting_only: !!VIEW.odd, drawn_as: S.view },
       map: S.view === 'map' ? mapJSON() : undefined,
       sankey: S.view === 'map' ? undefined : {
@@ -6206,7 +6587,7 @@ root.StraylogonWinevtx = { parseEvtxFileAsync };
     const { names, unknown } = StraylogonFields.parseNames($('#setNames').value);
     $('#setRoles').textContent = unknown.length ? 'Not a role: ' + unknown.join(', ') : '';
     const alias = {};
-    for (const l of $('#setAlias').value.split('\n')) { const m = /^\s*([^\s=]+\/[^\s=]+)\s*=\s*(\S+)\s*$/.exec(l); if (m) { const k = m[1].indexOf('/'); alias[m[1].slice(0, k).toLowerCase() + '/' + m[1].slice(k + 1).split(/[.:/@]/)[0].toUpperCase()] = m[2]; } }
+    for (const l of $('#setAlias').value.split('\n')) { const at = /^\s*(@[^\s=]+)\s*=\s*@?(\S+)\s*$/.exec(l); if (at) alias[at[1].toLowerCase()] = at[2]; const m = !at && /^\s*([^\s=]+\/[^\s=]+)\s*=\s*(\S+)\s*$/.exec(l); if (m) { const k = m[1].indexOf('/'); alias[m[1].slice(0, k).toLowerCase() + '/' + m[1].slice(k + 1).split(/[.:/@]/)[0].toUpperCase()] = m[2]; } }
     return { alias, aliasText: $('#setAlias').value, names, namesText: $('#setNames').value, expectedText: $('#setExpected').value, expected: new Set($('#setExpected').value.split(/[\s,]+/).filter(Boolean).map((x) => x.toLowerCase().replace(/@.*$/, ''))) };
   }
   function openSettings() {
@@ -6300,7 +6681,7 @@ root.StraylogonWinevtx = { parseEvtxFileAsync };
   }
   function showEmptyStart() {
     $('#sub').innerHTML = '<span>Open or drop Windows Security logs to begin. Everything stays in this browser.</span>';
-    D ? 0 : detail.innerHTML = '<h2>Open some logs</h2><p>Security.evtx files from domain controllers and servers, one or many at once. Also event XML, JSON lines, CSV from Splunk or Sentinel, and Zeek\'s kerberos.log and ntlm.log.</p>';
+    D ? 0 : detail.innerHTML = '<h2>Open some logs</h2><p>Security.evtx files from domain controllers and servers, one or many at once. Also event XML, JSON lines, CSV from Splunk or Sentinel, Zeek\'s kerberos.log and ntlm.log, and Entra ID\'s sign-in logs.</p>';
     if (pending) showLinkBar(WAIT_HTML);
   }
   loadDemo();

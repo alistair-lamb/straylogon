@@ -52,7 +52,9 @@
     0x6: 'no such account', 0x7: 'no such service', 0x9: 'no password set', 0xC: 'not allowed at this time or place', 0xE: 'encryption type not supported', 0x12: 'account disabled, locked or expired', 0x17: 'password expired', 0x18: 'wrong password', 0x19: 'pre-authentication needed', 0x1B: 'user-to-user only', 0x1F: 'ticket failed its integrity check', 0x20: 'ticket expired', 0x25: 'clocks too far apart', 0x29: 'ticket was modified', 0x3C: 'generic error',
     0xC0000064: 'no such account', 0xC000006A: 'wrong password', 0xC000006D: 'wrong user name or password', 0xC000006E: 'account restriction', 0xC000006F: 'outside allowed hours', 0xC0000070: 'not allowed from this machine', 0xC0000071: 'password expired', 0xC0000072: 'account disabled', 0xC00000DC: 'domain controller in a bad state', 0xC0000133: 'clocks too far apart', 0xC000015B: 'not allowed this type of sign-in', 0xC000018C: 'trust relationship failed', 0xC0000192: 'Netlogon not running', 0xC0000193: 'account expired', 0xC0000224: 'must change password first', 0xC0000234: 'account locked out', 0xC0000371: 'no local copy of the password', 0xC0000413: 'blocked by authentication policy',
   };
-  const statusText = (s) => (s === 0xffffffff ? 'failed' : STATUS[s] || 'code 0x' + s.toString(16).toUpperCase());
+  const ENTRA = StraylogonEntra, TOKEN = StraylogonCollect.KIND.CLOUD;
+  for (const k of [1, 2, 3, 4]) LOGON[ENTRA.LT + k] = ENTRA.STREAM_NAME[k];
+  const statusText = (s, kind) => (kind === TOKEN ? ENTRA.codeText(s) : s === 0xffffffff ? 'failed' : STATUS[s] || 'code 0x' + s.toString(16).toUpperCase());
 
   // ------------------------------------------------------------ state
   let D = null;

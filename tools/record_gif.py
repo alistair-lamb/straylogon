@@ -54,4 +54,7 @@ with tempfile.TemporaryDirectory() as tmp, sync_playwright() as p:
     # the stills: the demo as it opens, and its map
     page.close(); page = new_page(b, errs, viewport={'width': W, 'height': H}); page.goto(URL); ready(page, 1.2); page.screenshot(path=str(ROOT / 'docs' / 'screenshot.png'))
     page.click('#view [data-v=map]'); time.sleep(0.8); page.screenshot(path=str(ROOT / 'docs' / 'map.png'))
+    # and Windows with Entra ID: the same company's controllers, and its cloud sign-ins
+    subprocess.run(['node', '-e', "import('%s').then((s) => require('fs').writeFileSync('%s/SignIns.json', s.toPortal(s.entra({ seed: 7 }).rows)))" % (ROOT / 'tools' / 'synth_entra.mjs', tmp)], check=True)
+    page.close(); page = new_page(b, errs, viewport={'width': W, 'height': H}); page.goto(URL); ready(page); page.set_input_files('#file', [tmp + '/DC01.xml', tmp + '/DC02.xml', tmp + '/SignIns.json']); until(page, "() => document.querySelector('#sub').innerText.startsWith('3 files')"); ready(page, 1); page.click('#view [data-v=map]'); time.sleep(1); page.screenshot(path=str(ROOT / 'docs' / 'entra.png'))
     b.close()

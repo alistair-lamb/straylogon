@@ -22,15 +22,15 @@
   const GLYPH = {
     workstation: 'M-7,-6.5h14v9h-14zM0,2.5v4M-3.5,6.5h7', server: 'M-7,-7h14v6h-14zM-7,1h14v6h-14zM-4,-4h.01M-4,4h.01M0,-4h4M0,4h4', dc: 'M0,-8L7,-5.2V0C7,4.4 4,7 0,8.4C-4,7 -7,4.4 -7,0V-5.2ZM-2.8,0L-.6,2.2L3,-1.8',
     service: 'M3.4,0A3.4,3.4 0 1 1 -3.4,0A3.4,3.4 0 1 1 3.4,0M0,-7.4V-4.8M0,4.8V7.4M-7.4,0H-4.8M4.8,0H7.4M-5.2,-5.2L-3.5,-3.5M3.5,3.5L5.2,5.2M5.2,-5.2L3.5,-3.5M-3.5,3.5L-5.2,5.2',
-    address: 'M7,0A7,7 0 1 1 -7,0A7,7 0 1 1 7,0M-7,0H7M0,-7C3.8,-3.4 3.8,3.4 0,7C-3.8,3.4 -3.8,-3.4 0,-7', domain: 'M0,-7.5L8.2,6.5H-8.2Z', ntlm: 'M-3,-3.4A3,3 0 1 1 1.2,-.8C.3,-.3 0,.4 0,1.6M0,5.4h.01', account: 'M3.3,-3.6A3.3,3.3 0 1 1 -3.3,-3.6A3.3,3.3 0 1 1 3.3,-3.6M-6.4,7.4C-6.4,3.6 -3.4,2 0,2S6.4,3.6 6.4,7.4',
+    address: 'M7,0A7,7 0 1 1 -7,0A7,7 0 1 1 7,0M-7,0H7M0,-7C3.8,-3.4 3.8,3.4 0,7C-3.8,3.4 -3.8,-3.4 0,-7', domain: 'M0,-7.5L8.2,6.5H-8.2Z', app: 'M-3.6,5.6H4.2A3.4,3.4 0 0 0 4.8,-1.1A5,5 0 0 0 -4.6,-2.2A3.9,3.9 0 0 0 -3.6,5.6Z', entra: 'M-3.6,5.6H4.2A3.4,3.4 0 0 0 4.8,-1.1A5,5 0 0 0 -4.6,-2.2A3.9,3.9 0 0 0 -3.6,5.6ZM-2.2,1.4L-.4,3.2L2.6,-.2', ntlm: 'M-3,-3.4A3,3 0 1 1 1.2,-.8C.3,-.3 0,.4 0,1.6M0,5.4h.01', account: 'M3.3,-3.6A3.3,3.3 0 1 1 -3.3,-3.6A3.3,3.3 0 1 1 3.3,-3.6M-6.4,7.4C-6.4,3.6 -3.4,2 0,2S6.4,3.6 6.4,7.4',
   };
-  const ROUND = new Set(['service', 'account', 'address']);
+  const ROUND = new Set(['service', 'account', 'address', 'app']);
   const circle = (r) => 'M' + r + ',0A' + r + ',' + r + ' 0 1 1 ' + -r + ',0A' + r + ',' + r + ' 0 1 1 ' + r + ',0Z';
   const tile = (kind, r) => { if (ROUND.has(kind)) return circle(r); const c = r * 0.36, s = r - c; return 'M' + -s + ',' + -r + 'H' + s + 'A' + c + ',' + c + ' 0 0 1 ' + r + ',' + -s + 'V' + s + 'A' + c + ',' + c + ' 0 0 1 ' + s + ',' + r + 'H' + -s + 'A' + c + ',' + c + ' 0 0 1 ' + -r + ',' + s + 'V' + -s + 'A' + c + ',' + c + ' 0 0 1 ' + -s + ',' + -r + 'Z'; };
   const kindAt = (id) => (id.startsWith('a:') ? 'account' : D.kinds.get(id) || 'address');
   const countOf = (n, kind) => fmtInt(n) + ' ' + MX.NAMES[kind][n === 1 ? 0 : 1];
   const mpName = (n) => (n.members ? countOf(n.members.length, n.kind) : n.id === 'krbtgt' ? 'the domain' : n.id === 'NTLM' ? 'server not named' : n.id.startsWith('a:') ? n.id.slice(2) : n.id);
-  const mpText = (n) => { const s = mpName(n); return s.length > 22 ? s.slice(0, 21) + '…' : s; };
+  const mpText = (n) => { const s = mpName(n); return s.length > 30 ? s.slice(0, 29) + '…' : s; };
   let mpFont = null;
   function mpW(text, small) { measureCtx.font = mpFont && !small ? mpFont : (small ? '11px ' : (mpFont = '600 12px ' + getComputedStyle(document.documentElement).getPropertyValue('--sans'))) + (small ? getComputedStyle(document.documentElement).getPropertyValue('--sans') : ''); return measureCtx.measureText(text).width; }
   const mpBand = (x) => StraylogonRules.level(x.score);
@@ -158,7 +158,7 @@
     mpHeads.selectAll('path').data(links.filter((l) => l.core || links.length < 80), (l) => l.id).join('path').attr('class', 'mv').attr('d', (l) => { const k = l.score >= StraylogonRules.MEDIUM ? 1.25 : l.core ? 1 : 0.75; return 'M' + -3 * k + ',' + -4.5 * k + 'L' + 6 * k + ',0L' + -3 * k + ',' + 4.5 * k + 'Z'; }).style('fill', mpColour).style('--o', mpAlpha);
     const ns = mpNodes.selectAll('g.mn').data(g.nodes, (n) => n.id).join((en) => {
       const x = en.append('g'); x.append('circle').attr('class', 'halo'); x.append('path').attr('class', 'stack'); x.append('path').attr('class', 'tile'); x.append('path').attr('class', 'pic'); x.append('text').attr('class', 'cnt'); x.append('text').attr('class', 'nm'); x.append('circle').attr('class', 'grab'); return x;
-    }).attr('class', (n) => 'mn ' + mpBand(n) + (n.core ? '' : ' side') + (n.kind === 'dc' ? ' dc' : '') + (n.members ? ' many' : '') + (n.id === g.center ? ' mid' : ''));
+    }).attr('class', (n) => 'mn ' + mpBand(n) + (n.core ? '' : ' side') + (n.kind === 'dc' || n.kind === 'entra' ? ' dc' : '') + (n.members ? ' many' : '') + (n.id === g.center ? ' mid' : ''));
     ns.select('.halo').attr('r', (n) => MX.size(n) + 9).style('display', (n) => (n.core && n.score >= StraylogonRules.HIGH ? null : 'none'));
     ns.select('.stack').attr('d', (n) => tile(n.kind, MX.size(n))).attr('transform', 'translate(4,-4)').style('display', (n) => (n.members ? null : 'none'));
     ns.select('.tile').attr('d', (n) => tile(n.kind, MX.size(n)));
@@ -251,7 +251,7 @@
     return '<div class="t">' + esc(mpName(n)) + '</div>' + (n.members ? '<div class="who">' + esc(n.members.slice(0, 12).join(', ') + (n.members.length > 12 ? ' and ' + (n.members.length - 12) + ' more' : '')) + '</div>' : '<div class="who">' + esc(cap(kindWord(n.id))) + '</div>') +
       sayRow('Sign-ins', fmtInt(d3.sum(convs, (c) => c.n))) + (n.score ? sayRow('Worst score', n.score) : '') + topTags(convs).map((x) => '<div class="why">' + esc(x) + '</div>').join('') + '<div class="hint">' + (n.members ? 'Click to open it' : n.id === MP.g.center ? 'In the middle' : 'Click for details, double-click to put it in the middle') + '</div>';
   }
-  const kindWord = (id) => ({ workstation: 'workstation, going by who signs in to it', server: 'server, going by who signs in to it', dc: 'domain controller', service: 'service account', address: 'address with no known name', domain: 'signing in to the domain itself', ntlm: 'an NTLM check that doesn\'t name the server', account: 'account' }[kindAt(id)]);
+  const kindWord = (id) => ({ workstation: 'workstation, going by who signs in to it', server: 'server, going by who signs in to it', dc: 'domain controller', service: 'service account', address: 'address with no known name', domain: 'signing in to the domain itself', app: 'app or API in the cloud', entra: 'Microsoft\'s cloud sign-in service', ntlm: 'an NTLM check that doesn\'t name the server', account: 'account' }[kindAt(id)]);
 
   // ---- the panel for a machine or account: its worst score, its tags across everything it did, and its paths
   function hostHTML(key) {
