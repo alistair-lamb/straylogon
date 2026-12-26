@@ -153,6 +153,17 @@
     opt = opt || {};
     const anim = opt.anim == null ? 450 : opt.anim;
     const view = computeView();
+    VIEW_ODD = view.odd;
+    $('#emptyMsg').innerHTML = view.odd ? '<b>Nothing stands out here</b>' + fmtInt(view.every) + ' ordinary sign-ins in this log are hidden. <button class="chip" data-show="all">Show everything</button>' : '<b>No sign-ins match</b>Loosen the filter, widen the time window, or show what is hidden.';
+    if (S.view === 'map') {
+      VIEW = { ...view, graph: { nodes: [], links: [], counts: {}, paths: new Map() }, pages: null, paged: false };
+      if (S.sel && !selectionAlive()) S.sel = null;
+      drawMap(view, opt);
+      if (opt.timeline) drawTimeline(view);
+      renderSub(view);
+      if (!opt.keepDetail) refreshDetail();
+      return;
+    }
     const W = chartEl.clientWidth;
     const baseH = chartEl.clientHeight - 30;
     const H0 = Math.max(220, baseH - 16);
@@ -387,6 +398,7 @@
     const s = S.sel;
     if (s.type === 'conv') return VIEW.convMap.has(s.key);
     if (s.type === 'path') return VIEW.graph.paths.has(s.key);
+    if (s.type === 'mnode' || s.type === 'mlink') return S.view === 'map' && VIEW.convs.some((c) => (s.type === 'mnode' ? c.src === s.key || c.svc === s.key || c.legs.some((l) => l.dc === s.key) : c.src + '\n' + c.svc === s.key));
     if (s.type === 'node') return VIEW.graph.nodes.some((n) => n.id === s.key);
     return true;
   }
@@ -406,6 +418,7 @@
   }
 
   function applyFocus() {
+    if (S.view === 'map') { focusMap(); return; }
     const keys = focusKeys();
     svg.classed('focus', !!keys);
     if (!keys) return;
@@ -487,9 +500,11 @@
     const parts = [
       '<span><button class="files" id="files" title="The files that are open: add, remove or save them">' + esc(D.name) + '</button> · ' + (D.demo ? 'synthetic' : esc(from)) + '</span>',
       '<span title="' + esc(Object.entries(L.counts).map(([k, v]) => k + ' ' + EVENT[k] + ': ' + fmtInt(v)).join('\n') + (zeek ? '\nZeek: ' + fmtInt(zeek) : '') + '\nOther events skipped: ' + fmtInt(st.other)) + '">' + fmtInt(L.n) + ' sign-in events</span>',
-      '<span>' + fmtDur(D.t1 - D.t0) + ' from ' + fmtStamp(D.t0) + ' ' + (isUTC() ? 'UTC' : 'local time') + '</span>',
+      '<span title="' + fmtStamp(D.t0) + ' to ' + fmtStamp(D.t1) + '">' + fmtDur(D.t1 - D.t0) + ' from ' + FMT[S.tz].day(at(D.t0)) + ' ' + (isUTC() ? 'UTC' : 'local time') + '</span>',
     ];
-    if (view) parts.push('<span>Showing <b>' + fmtInt(view.convs.length) + '</b> of ' + plural(view.total, 'path') + '</span>');
+    if (view) parts.push('<span>Showing <b>' + fmtInt(view.shown) + '</b> of ' + plural(view.every, 'sign-in') + '</span>');
+    const none = !interest().paths, held = S.odd && !none && view && !view.odd;
+    parts.push('<button class="chip" id="odd" aria-pressed="' + (S.odd && !none && !held) + '" title="' + (none ? 'No path here scores 40 or more, so everything is shown' : held ? 'Your filter asks for something by name, so everything it matches is shown. Click to keep everything shown when you clear it' : 'Paths that score 40 or more, and what the same account or machine did in the ten minutes around them. Click to show ' + (S.odd ? 'everything' : 'only those')) + '"' + (none ? ' disabled' : '') + '>' + (none ? 'Nothing scores 40: showing everything' : held ? 'Interesting only: paused by your filter' : S.odd ? 'Interesting only' : 'Everything') + '</button>');
     const chip = (id, on, off, shown, n, title) => (n ? '<button class="chip" id="' + id + '" aria-pressed="' + !shown + '" title="' + title + '">' + (shown ? on : off) + ' (' + fmtInt(n) + ')</button>' : '');
     parts.push(chip('machine', 'Hide machinery', 'Machinery hidden', S.machine, D.hidden.machine, 'Computer accounts talking to domain controllers, SYSTEM, desktop window and font sessions, and service sign-ins. Anything that scores 40 or more stays visible.'));
     parts.push(chip('tgt', 'Hide ticket-granting', 'Ticket-granting hidden', S.tgt, D.hidden.tgt, 'Ticket-granting tickets (4768). Drawn, everything would flow to krbtgt. They still count for the rules, and failed ones and those that score 40 or more stay visible.'));

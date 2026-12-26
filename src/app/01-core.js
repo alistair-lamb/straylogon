@@ -56,7 +56,7 @@
 
   // ------------------------------------------------------------ state
   let D = null;
-  const S = { tz: (() => { try { return localStorage.getItem('straylogon-tz') === 'local' ? 'local' : 'utc'; } catch (e) { return 'utc'; } })(), metric: 'signins', scale: 'sqrt', colorBy: 'score', query: '', win: null, page: 0, expanded: new Set(), lastClick: null, cap: 0, anchor: null, sel: null, hover: null, playing: false, machine: false, tgt: false, clicked: new Set() };
+  const S = { tz: (() => { try { return localStorage.getItem('straylogon-tz') === 'local' ? 'local' : 'utc'; } catch (e) { return 'utc'; } })(), metric: 'signins', scale: 'sqrt', colorBy: 'score', query: '', win: null, page: 0, expanded: new Set(), lastClick: null, cap: 0, anchor: null, sel: null, hover: null, playing: false, machine: false, tgt: false, odd: true, view: 'sankey', mapDC: false, clicked: new Set() };
   const BASE = { state: null, name: '', from: 0, to: 0, span: 0 };        // what an older log says is usual
   const SET = { names: {}, namesText: '', expectedText: '', expected: new Set() };
   let VIEW = null;  // last computed view: { convs, convMap, graph, mask }

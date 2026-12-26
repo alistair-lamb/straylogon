@@ -40,6 +40,8 @@
     for (const k of ['metric', 'scale', 'colorBy']) if (v[k]) setChoice(k, v[k]);
     S.machine = !!v.machine;
     S.tgt = !!v.tgt;
+    S.odd = v.odd !== false;
+    S.view = v.view === 'map' ? 'map' : 'sankey'; S.mapDC = !!v.mapDC; showStage();
     const back = StraylogonViewLink.showNames(v.query || '', v.fp === D.fp ? D.sorted : { accounts: [], places: [] });   // numbers mean something only in the log they came from
     let q = back.q;
     S.clicked = new Set(back.clicked);
@@ -71,7 +73,7 @@
   function applyLinked(v) { relink(v); syncURL(false); }
   function viewState() {
     const h = D ? StraylogonViewLink.hideNames(S.query, D.sorted, S.clicked) : { q: S.query, typed: [] };
-    return { query: h.q, typed: h.typed, win: D && S.win ? S.win.map((x) => x - D.t0) : null, metric: S.metric, scale: S.scale, colorBy: S.colorBy, machine: S.machine, tgt: S.tgt,
+    return { query: h.q, typed: h.typed, win: D && S.win ? S.win.map((x) => x - D.t0) : null, metric: S.metric, scale: S.scale, colorBy: S.colorBy, machine: S.machine, tgt: S.tgt, odd: S.odd, view: S.view, mapDC: S.mapDC,
       page: VIEW && VIEW.pages ? S.page + 1 : 0, trail: graphTrail(), fp: D && D.fp };
   }
   // a file's own path would give away where it sits and often whose computer it is, so only the page's name goes in

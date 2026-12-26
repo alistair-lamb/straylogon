@@ -27,9 +27,9 @@
   function openHostGraph(ip, quiet) {
     if (!D) return;
     stopPlay();
-    HG.view = computeView({ allTime: true });
+    HG.view = computeView({ allTime: true, all: true });
     HG.on = true;
-    $('#chart').hidden = true; $('#hgv').hidden = false;
+    showStage();
     HG.trail = [ip];
     showHost(ip);
     if (!quiet) syncURL(true);
@@ -37,7 +37,7 @@
   function closeHostGraph(quiet) {
     stopPlay();
     HG.on = false; HG.trail = []; HG.g = null;
-    $('#hgv').hidden = true; $('#chart').hidden = false;
+    showStage();
     if (S.sel && (S.sel.type === 'hnode' || S.sel.type === 'hedge')) S.sel = null;
     hideTip();
     if (!quiet) { render({ anim: 0, timeline: true }); syncURL(true); }
@@ -67,7 +67,7 @@
   // the filter changed while the graph is open: same host, new neighbours
   function hgRefilter() {
     renderSub(VIEW);
-    HG.view = computeView({ allTime: true });
+    HG.view = computeView({ allTime: true, all: true });
     hgLayout(false);
     drawTimeline(hgTimelineView());
     if (S.sel && S.sel.type !== 'hnode' && S.sel.type !== 'hedge') S.sel = null;

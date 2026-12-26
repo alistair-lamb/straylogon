@@ -65,6 +65,7 @@
   document.addEventListener('click', (e) => { const b = e.target.closest && e.target.closest('button'); if (b && e.detail > 0 && b === document.activeElement && !b.closest('.ov, .pop')) b.blur(); });
   chartEl.addEventListener('click', () => { if (S.sel) { S.sel = null; applyFocus(); refreshDetail(); } });
   // working the diagram takes the keyboard back from the filter box, so Esc and the arrow keys reach it
+  document.addEventListener('click', (e) => { if (e.target.closest && e.target.closest('[data-show=all]')) $('#odd').click(); });
   chartEl.addEventListener('pointerdown', () => { if (document.activeElement === qEl) qEl.blur(); });
   detail.addEventListener('click', (e) => { if (window.innerWidth <= 860 && e.target === detail) detail.classList.toggle('open'); });
 

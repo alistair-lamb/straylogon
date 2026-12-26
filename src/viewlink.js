@@ -53,6 +53,9 @@
     if (v.win) p.set('t', v.win.map((x) => +x.toFixed(3)).join('-'));
     if (v.machine) p.set('machinery', '1');
     if (v.tgt) p.set('tgt', '1');
+    if (v.odd === false) p.set('all', '1');
+    if (v.view === 'map') p.set('view', 'map');
+    if (v.view === 'map' && v.mapDC) p.set('dcs', '1');
     if (v.page > 1) p.set('page', String(v.page));
     if (v.trail && v.trail.length) p.set('graph', v.trail.join(','));   // a17: account number 17, m203: machine or service
     if (v.fp) p.set('fp', v.fp);
@@ -68,6 +71,8 @@
     if (t && +t[2] > +t[1]) v.win = [+t[1], +t[2]];
     if (p.get('machinery') === '1') v.machine = true;
     if (p.get('tgt') === '1') v.tgt = true;
+    if (p.get('all') === '1') v.odd = false;
+    if (p.get('view') === 'map') { v.view = 'map'; if (p.get('dcs') === '1') v.mapDC = true; }
     if (/^[1-9]\d{0,4}$/.test(p.get('page') || '')) v.page = +p.get('page');
     const g = (p.get('graph') || '').split(',').filter((x) => /^[am]\d{1,8}$/.test(x)).slice(0, 20);
     if (g.length) v.trail = g;

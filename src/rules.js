@@ -66,10 +66,14 @@
     const A = log.accounts, P = log.places, dcs = new Set(log.dcs.concat(log.common)), nC = log.convSrc.length;
     const until = opt.until === undefined ? Infinity : opt.until;
     const tags = new Array(nC).fill(null), findings = [];
-    const tag = (c, id, data, f, points) => {
+    // when a tag was earned, to the nearest ten minutes: the page shows what happened around it
+    let now = 0;
+    const when = (g, at) => { if (g.at.length < 64 && !g.at.some((x) => Math.abs(x - at) < 600)) g.at.push(at); };
+    const tag = (c, id, data, f, points, at) => {
+      if (at === undefined) at = now;
       const m = tags[c] || (tags[c] = new Map()), was = m.get(id), p = points === undefined ? RULES[id].points : points;
-      if (was) { was.n++; if (p > was.points) was.points = p; if (was.f < 0 && f >= 0) { was.f = f; was.d = data || was.d; } return; }
-      m.set(id, { id, points: p, n: 1, d: data || {}, f: f === undefined ? -1 : f });
+      if (was) { was.n++; when(was, at); if (p > was.points) was.points = p; if (was.f < 0 && f >= 0) { was.f = f; was.d = data || was.d; } return; }
+      m.set(id, { id, points: p, n: 1, d: data || {}, f: f === undefined ? -1 : f, at: [at] });
     };
     const find = (rule, i, data) => { findings.push({ rule, t0: t[i], t1: t[i], src: src[i], user: user[i], convs: new Set(), d: data || {} }); return findings.length - 1; };
     const touch = (f, i, c) => { const x = findings[f]; if (t[i] > x.t1) x.t1 = t[i]; if (t[i] < x.t0) x.t0 = t[i]; x.convs.add(c === undefined ? conv[i] : c); };
@@ -111,7 +115,7 @@
     let last = 0;
     for (let i = 0; i < n; i++) {
       if (t[i] >= until) break;
-      last = i;
+      last = i; now = t[i];
       const k = kind[i], c = conv[i], u = user[i], s = src[i], v = svc[i], fl = flags[i];
       if (hide[i] === HIDE.NEVER && k !== KIND.RENEW) continue;
       const m = mem(c), day = Math.floor(t[i] / DAY), machine = log.isMachine[u] === 1, system = log.isSystem[u] === 1, named = A[u] !== '(no name)';
@@ -167,7 +171,7 @@
               for (let j = w.h; j < w.q.length; j++) {
                 const x = w.q[j];
                 if (test(x)) began = true;
-                if (test(x)) { touch(f.f, x.i); findings[f.f].d.accounts.add(x.u); tag(conv[x.i], rule, null, f.f); } else if (x.fresh && began) { tag(conv[x.i], 'spray-hit', {}, f.f); touch(f.f, x.i); }
+                if (test(x)) { touch(f.f, x.i); findings[f.f].d.accounts.add(x.u); tag(conv[x.i], rule, null, f.f, undefined, t[x.i]); } else if (x.fresh && began) { tag(conv[x.i], 'spray-hit', {}, f.f, undefined, t[x.i]); touch(f.f, x.i); }
               }
             }
           }
@@ -244,15 +248,15 @@
 
     // ---- what only makes sense once the whole log is read: a routine isn't a burst
     for (const [c, i, su, weak] of asrep) {
-      if (su.pre > T.REGULAR_DAYS) { tag(c, 'no-preauth', { days: su.pre }); continue; }
-      tag(c, 'asrep-roast', { days: su.pre });
-      if (weak) { const m = tags[c]; if (!m.has('rc4-change')) tag(c, 'roast-rc4'); }
+      if (su.pre > T.REGULAR_DAYS) { tag(c, 'no-preauth', { days: su.pre }, undefined, undefined, t[i]); continue; }
+      tag(c, 'asrep-roast', { days: su.pre }, undefined, undefined, t[i]);
+      if (weak) { const m = tags[c]; if (!m.has('rc4-change')) tag(c, 'roast-rc4', null, undefined, undefined, t[i]); }
     }
     for (const b of roastBursts) {
       if (b.su.roast >= T.REGULAR_DAYS) continue;
       const services = new Set(b.rows.map((x) => svc[x])), weak = new Set(b.rows.filter((x) => isRC4(enc[x])).map((x) => svc[x]));
       const f = find('kerberoast', b.i, { services, rc4: weak.size, used: b.rows.filter((x) => flags[x] & FLAG.USED).length });
-      for (const x of b.rows) { touch(f, x); tag(conv[x], 'kerberoast', null, f); if (isRC4(enc[x]) && !(tags[conv[x]] && tags[conv[x]].has('rc4-change'))) tag(conv[x], 'roast-rc4'); }
+      for (const x of b.rows) { touch(f, x); tag(conv[x], 'kerberoast', null, f, undefined, t[x]); if (isRC4(enc[x]) && !(tags[conv[x]] && tags[conv[x]].has('rc4-change'))) tag(conv[x], 'roast-rc4', null, undefined, undefined, t[x]); }
     }
     for (const b of fanBursts) {
       if (!b.knows) {   // no history: a routine shows as the same entity doing about the same on other days
@@ -268,13 +272,13 @@
       }
       const f = find('fan-out', b.i, { who: b.who, servers, peak: b.servers, usual: b.usual, knows: b.knows });
       let added = 0;
-      for (const x of b.rows) { const m = tags[conv[x]]; const had = m && m.get('fan-out'); if (had && had.f !== f) continue; touch(f, x); tag(conv[x], 'fan-out', null, f, b.knows ? undefined : 20); added++; }
+      for (const x of b.rows) { const m = tags[conv[x]]; const had = m && m.get('fan-out'); if (had && had.f !== f) continue; touch(f, x); tag(conv[x], 'fan-out', null, f, b.knows ? undefined : 20, t[x]); added++; }
       if (!added) findings[f].gone = true;
       for (const x of b.rows) { const m = tags[conv[x]]; if (m) m.delete('new-service'); }        // new servers are what a fan-out is
     }
     const gaps = checked.size ? missing.size / checked.size : 0;
     const tgtLog = checked.size < 10 ? 'short' : gaps > T.TGT_MISSING && missing.size > 3 ? 'gaps' : 'ok';
-    if (tgtLog === 'ok') for (const [c] of noTgt) tag(c, 'no-tgt');
+    if (tgtLog === 'ok') for (const [c, i] of noTgt) tag(c, 'no-tgt', null, undefined, undefined, t[i]);
 
     // ---- scores
     const score = new Uint8Array(nC), out = new Array(nC);

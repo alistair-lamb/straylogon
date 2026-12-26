@@ -195,8 +195,8 @@
 
     // The events as columns: in time order, whatever order the files and their rows came in (Splunk gives the newest
     // first), and each record once.
-    // A record that's in two files is found in two ways. By its number: the same machine, record number and event ID
-    // within a second (an export may have rounded the time; the time is checked because a rebuilt machine counts from the
+    // A record that's in two files is found in two ways. By its number: the same machine, record number, event ID and
+    // account within a second (an export may have rounded the time; the time is checked because a rebuilt machine counts from the
     // start again). Without a number: the same machine, second, event, account, address, port and service, but only
     // between files and one for one, because two events that look alike in one file really are two.
     function settle() {
@@ -221,6 +221,8 @@
       // of two copies, the one that says more stays
       const says = (i) => (R.enc[i] !== NONE) + (R.pre[i] !== NONE) + (R.lt[i] !== NONE) + (R.skey[i] !== NONE) + (R.ip[i] > 0) + (R.port[i] > 0) + (R.g1[i] > 0) + (R.sid[i] > 0) + (R.extra[i] > 0) + (R.opts[i] > 0) + (rec[i] > 0) + (t[i] % 1 !== 0);
       const alike = (a, b) => R.user[a] === R.user[b] && R.svc[a] === R.svc[b];
+      const plain = files > 1 ? Int32Array.from(users.list, (u) => names1.id(u.slice(0, u.lastIndexOf('\n')))) : null, noName = names1.id('(no name)');
+      const sameUser = (a, b) => { const x = plain[R.user[a]], y = plain[R.user[b]]; return x === y || x === noName || y === noName; };
       let bareRec = false;
       if (files > 1) {
         const seen = new Table(n);
@@ -228,7 +230,7 @@
           const i = at(q);
           if (!rec[i]) { bareRec = true; continue; }
           const a = rec[i] >>> 0, b = (host[i] * 65536 + id[i]) >>> 0, j = seen.get(a, b);
-          if (j >= 0 && t[i] - t[j] <= 1 && rec[j] === rec[i] && (host[i] !== unknown || alike(i, j))) {
+          if (j >= 0 && t[i] - t[j] <= 1 && rec[j] === rec[i] && sameUser(i, j) && (host[i] !== unknown || alike(i, j))) {
             if (file[i] !== file[j] && says(i) > says(j)) { kill(j); seen.set(a, b, i); } else kill(i);
           } else seen.set(a, b, i);
         }
@@ -242,7 +244,7 @@
         }
       }
       if (bareRec) {
-        const plain = Int32Array.from(users.list, (u) => names1.id(u.slice(0, u.lastIndexOf('\n')))), low = Int32Array.from(svcs.list, (x) => names1.id(x.toLowerCase()));
+        const low = Int32Array.from(svcs.list, (x) => names1.id(x.toLowerCase()));
         for (let q = 0; q < n;) {
           const sec = Math.floor(t[at(q)]); let z = q, any = false;
           while (z < n && Math.floor(t[at(z)]) === sec) { if (!rec[at(z)]) any = true; z++; }

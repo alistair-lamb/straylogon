@@ -56,7 +56,7 @@
     ctx = ctx || {};
     const L = ctx.log;
     const tokens = String(q || '').match(/(?:[^\s"]+|"[^"]*")+/g) || [];
-    const groups = new Map(), convTests = [], tagTests = [], time = timeWindow(q, ctx), errors = time.errors.slice(), wants = { tgt: false, machine: false };
+    const groups = new Map(), convTests = [], tagTests = [], time = timeWindow(q, ctx), errors = time.errors.slice(), wants = { tgt: false, machine: false, all: false };
     const anyOf = (v, make) => FE.anyOf(v, make);
     // names are few and events are many, so each name is tested once
     const overNames = (list, t) => { const hit = new Uint8Array(list.length); for (let i = 0; i < list.length; i++) hit[i] = t(list[i]) ? 1 : 0; return hit; };
@@ -70,11 +70,11 @@
         const key = /^score/i.test(num[1]) ? 'score' : /^f/i.test(num[1]) ? 'fail' : 'n', val = +num[3];
         const get = key === 'score' ? (c) => ctx.score(c.i) : (c) => c[key];
         const cmp = { '>': (a) => a > val, '<': (a) => a < val, '>=': (a) => a >= val, '<=': (a) => a <= val, '=': (a) => a === val, ':': (a) => a === val }[num[2]];
-        convTests.push(neg ? (c) => !cmp(get(c)) : (c) => cmp(get(c)));
+        convTests.push(neg ? (c) => !cmp(get(c)) : (c) => cmp(get(c))); wants.all = true;
         continue;
       }
       const lv = tok.match(/^score:(high|medium|low|none)$/i);
-      if (lv) { const want = lv[1].toLowerCase(), t = (c) => Rules.level(ctx.score(c.i)) === want; convTests.push(neg ? (c) => !t(c) : t); continue; }
+      if (lv) { const want = lv[1].toLowerCase(), t = (c) => Rules.level(ctx.score(c.i)) === want; convTests.push(neg ? (c) => !t(c) : t); wants.all = true; continue; }
       const kv = tok.match(/^([a-z][a-z0-9]*):(.+)$/i);
       let field, m = null, on = 'row';
       if (kv) {
@@ -85,7 +85,7 @@
           const ids = v.toLowerCase().split(',').filter(Boolean), unknown = ids.filter((x) => !Rules.RULES[x]);
           if (unknown.length) { errors.push('Unknown tag “' + unknown[0] + '”'); continue; }
           const t = (c) => ctx.tags(c.i).some((g) => ids.includes(g.id));
-          if (neg) convTests.push((c) => !t(c)); else tagTests.push(t);
+          if (neg) convTests.push((c) => !t(c)); else { tagTests.push(t); wants.all = true; }
           continue;
         }
         if (!FIELDS.some(([f]) => f === field)) { errors.push('Unknown field “' + field + '”'); continue; }
@@ -116,6 +116,7 @@
         const t = FE.textMatcher(tok), a = overNames(L.accounts, t), p = overNames(L.places, t);
         m = (c) => a[L.convUser[c]] === 1 || p[L.convSrc[c]] === 1 || p[L.convSvc[c]] === 1;
       }
+      if (!neg && field !== 'dc' && field !== 'log') wants.all = true;   // asked for by name, so ordinary or not
       const key = field + '|' + (neg ? 1 : 0);
       if (!groups.has(key)) groups.set(key, { neg, on, ms: [] });
       groups.get(key).ms.push(m);

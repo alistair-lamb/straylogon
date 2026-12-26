@@ -74,7 +74,7 @@ header{display:flex;flex-wrap:wrap;align-items:center;gap:10px 14px;padding:10px
 .pop.on{display:block}
 .pop button{display:block;width:100%;text-align:left;border:0;background:none;padding:8px 10px;border-radius:5px;font-size:13px}
 .pop button:hover{background:var(--raise)}
-.sub{display:flex;flex-wrap:wrap;gap:4px 18px;align-items:center;padding:6px 16px;font-size:12.5px;color:var(--muted);border-bottom:1px solid var(--line);background:var(--panel)}
+.sub{display:flex;flex-wrap:wrap;gap:4px 14px;align-items:center;padding:6px 16px;font-size:12.5px;color:var(--muted);border-bottom:1px solid var(--line);background:var(--panel)}
 .sub b{color:var(--ink);font-weight:600}
 .sub .err{color:var(--warn)}
 .sub .files{border:0;background:none;padding:0;color:var(--ink);font-weight:600;text-decoration:underline;text-decoration-color:var(--faint);text-underline-offset:3px}
@@ -94,6 +94,10 @@ header{display:flex;flex-wrap:wrap;align-items:center;gap:10px 14px;padding:10px
     <div class="ac" id="ac" role="listbox"></div>
   </div>
   <div class="ctl">
+    <div class="seg" id="view" role="group" aria-label="Drawn as">
+      <button data-v="sankey" aria-pressed="true" title="Who signed in to what, from where, as bands">Sankey</button>
+      <button data-v="map" aria-pressed="false" title="The whole domain: machines, and who went from one to another">Map</button>
+    </div>
     <div class="seg" id="metric" role="group" aria-label="Band width">
       <button data-v="signins" aria-pressed="true" title="Number of sign-ins">Sign-ins</button>
       <button data-v="failures" aria-pressed="false" title="Only the ones that failed">Failed</button>
@@ -199,8 +203,30 @@ main{position:relative;display:grid;grid-template-columns:minmax(0,1fr) auto;min
 #pager #pprev:hover:not(:disabled),#pager #pnext:hover:not(:disabled){border-color:var(--accent)}
 #pager button:disabled{opacity:.35;cursor:default}
 #pager .chip{margin-right:8px}
-#empty{position:absolute;inset:30px 0 0;display:none;place-items:center;text-align:center;color:var(--muted);padding:24px}
+#mapv{position:relative;grid-column:1;grid-row:1;min-height:0;min-width:0;overflow:hidden}
+#mapv[hidden]{display:none}
+#mp{display:block;width:100%;height:100%;cursor:grab}
+#mpbar{position:absolute;left:12px;top:10px;display:flex;gap:8px;align-items:center;font-size:12px;color:var(--muted)}
+#mpcount{background:var(--halo);padding:3px 6px;border-radius:6px}
+#mp .ml{fill:none;stroke-linecap:round;cursor:pointer;transition:stroke-opacity .18s}
+#mp .mh{stroke:transparent;stroke-width:11px;cursor:pointer}
+#mp .mw{stroke:var(--s0);stroke-opacity:.35;stroke-dasharray:2 3}
+#mp .mn{cursor:pointer}
+#mp .mn .dot{stroke:var(--panel);stroke-width:1.5}
+#mp .mn.dc .dot{fill:var(--accent)}
+#mp .mn.on .dot{stroke:var(--accent);stroke-width:3.5}
+#mp text{font-size:11.5px;fill:var(--ink);paint-order:stroke;stroke:var(--halo);stroke-width:3px;stroke-linejoin:round;pointer-events:none;font-family:var(--mono)}
+#mp .mt{font-size:10.5px;fill:var(--warn);font-weight:600;text-anchor:middle}
+#mp .hide{opacity:0}
+#mp .peek{opacity:1}
+#mp .off{opacity:0;visibility:hidden;pointer-events:none;transition:opacity .34s,visibility 0s .34s}
+#mp.focus .ml:not(.hot){stroke-opacity:.07}
+#mp.focus .mn:not(.hot){opacity:.25}
+#mp.focus .mt:not(.hot),#mp.focus .mw{opacity:.12}
+#mp.focus .mn.hot text.hide{opacity:1}
+#empty{position:absolute;grid-column:1;grid-row:1;inset:30px 0 0;pointer-events:none;display:none;place-items:center;text-align:center;color:var(--muted);padding:24px}
 #empty.on{display:grid}
+#empty button{pointer-events:auto;margin-top:8px}
 #empty b{display:block;color:var(--ink);font-size:16px;margin-bottom:4px}
 #tip{position:fixed;z-index:40;pointer-events:none;background:var(--panel);border:1px solid var(--line);border-radius:8px;box-shadow:0 10px 28px rgba(0,0,0,.3);padding:8px 10px;font-size:12.5px;max-width:360px;opacity:0;transition:opacity .12s}
 #tip.on{opacity:1}
@@ -212,8 +238,8 @@ main{position:relative;display:grid;grid-template-columns:minmax(0,1fr) auto;min
 <main>
   <section id="hgv" aria-label="Graph of one account or machine" hidden>
     <div id="hgbar">
-      <button class="btn" id="hgback" title="Back to the Sankey, as you left it (Esc)">← Sankey</button>
-      <button class="btn" id="hgprev" title="Back to what was in the middle before (Backspace)" hidden>‹ Back</button>
+      <button class="btn" id="hgback" title="Back to the diagram, as you left it (Esc)">← Back</button>
+      <button class="btn" id="hgprev" title="Back to what was in the middle before (Backspace)" hidden>‹ Previous</button>
       <div class="hgt"><nav id="hgtitle" aria-label="What was put in the middle"></nav> <span id="hgcount"></span><span id="hgnote"></span></div>
       <button class="btn" id="hgreset" title="Fit the graph to the window again, with the first 24 connections">Reset</button>
     </div>
@@ -223,8 +249,12 @@ main{position:relative;display:grid;grid-template-columns:minmax(0,1fr) auto;min
     <div id="cols"></div>
     <svg id="sk" role="img" aria-label="Sankey diagram of source machines to accounts to domain controllers to targets"></svg>
     <nav id="pager" aria-label="Diagram pages" hidden></nav>
-    <div id="empty"><div><b>No sign-ins match</b>Loosen the filter, widen the time window, or show what is hidden.</div></div>
+    </section>
+  <section id="mapv" aria-label="Map of the domain" hidden>
+    <svg id="mp" role="img" aria-label="Map of machines and the accounts that signed in from one to another"></svg>
+    <div id="mpbar"><span id="mpcount"></span><button class="chip" id="mpdc" aria-pressed="false" title="Every sign-in goes through a domain controller, so they are left off. Click to put them in the middle">Controllers</button><button class="chip" id="mpmore" hidden></button><button class="chip" id="mpfit" title="Fit the map to the window again">Fit</button></div>
   </section>
+  <div id="empty"><div id="emptyMsg"></div></div>
 
 <style>
 #detail{width:380px;border-left:1px solid var(--line);background:var(--panel);overflow:auto;padding:16px 18px 28px;font-size:13px}
@@ -402,6 +432,8 @@ footer{display:grid;grid-template-columns:auto minmax(0,1fr);align-items:stretch
 <!--VIEWLINK-->
 <!--PAGER-->
 <!--HOSTGRAPH-->
+<!--INTEREST-->
+<!--MAP-->
 </script>
 <script id="demo-data" type="application/octet-stream"><!--DEMO--></script>
 <script>

@@ -39,11 +39,12 @@ def until(page, js, arg=None, timeout=60):
         time.sleep(0.1)
     raise SystemExit('timed out waiting for ' + js)
 
-IDLE = "() => !document.querySelector('#busyOv').classList.contains('on') && document.querySelectorAll('#sk g.nd').length > 0"
+IDLE = "() => !document.querySelector('#busyOv').classList.contains('on') && document.querySelectorAll('#sk g.nd, #mp g.mn').length > 0"
 def ready(page, settle=0.8):
     until(page, IDLE); time.sleep(settle)
 
-def opened(browser, errs, hash='', **ctx):
+def opened(browser, errs, hash='#all=1', **ctx):
+    """The page, showing everything unless hash says otherwise: most checks are about more than what stands out."""
     page = new_page(browser, errs, **ctx); page.goto(URL + hash); ready(page); return page
 
 q = lambda page: page.input_value('#q')

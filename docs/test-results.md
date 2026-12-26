@@ -28,6 +28,12 @@ Attack clips from the two sets above and [splunk/attack_data](https://github.com
 
 Brute force against a single account isn't one of the rules, so those samples score nothing.
 
+## Merging files
+
+`test/merge.test.js` loads one controller's log with a second copy of itself, six ways: identical, in whole seconds, rounded, with a short machine name, with no record numbers, and with no record numbers or ports. Every time the sign-ins, paths, tags and scores are those of one copy. Files added one at a time in any order give what opening them together gives, and a saved file opened again gives what was saved. These are synthetic logs and one public one. Real exports from Splunk and Sentinel haven't been tried.
+
+Adding all this changed no score: 12,353 paths, from three made-up companies and the public EVTX samples that hold sign-ins, have the same score and tags as in 0.1.0-rc.2.
+
 ## The rules on a made-up company
 
 `tools/score_demo.mjs` writes nine days of a 200-person company, with and without an intrusion, for several seeds. Every planted step was tagged for all five seeds tried. On the ordinary days nothing scored high. About 200 of 3,800 paths scored 10 to 39, mostly first times. In one seed, an admin patching 22 servers from a jump host they had never used reached 45 to 50, which is medium.
@@ -42,11 +48,14 @@ Los Alamos National Laboratory has published real, anonymised sign-in logs ([201
 
 Chrome on Linux, 2 cores, 8 GB of memory, synthetic logs from `tools/make_evtx.mjs`:
 
-| Log | Sign-in events | Opened in | Peak memory | After | Turn a page | Filter |
-|---|---|---|---|---|---|---|
-| 1.2 GB, two thirds other events | 0.66 million | 23 s | 0.6 GB | 0.3 GB | 60 ms | 100 ms |
-| 3 GB, all sign-ins | 4.5 million | 75 s | 1.0 GB | 0.6 GB | 150 ms | 130 ms |
-| 10 GB, all sign-ins | 14.9 million | 250 s | 2.5 GB | 1.8 GB | 390 ms | 300 ms |
+| Log | Sign-in events | Opened in | Peak memory | Turn a page | Filter |
+|---|---|---|---|---|---|
+| 1 GB | 0.55 million | 28 s | 0.6 GB | 130 ms | 140 ms |
+| and then another 1 GB added | 1.1 million | 31 s more | 0.8 GB | | |
+| 10 GB | 5.5 million | 263 s | 1.6 GB | 370 ms | 270 ms |
+| and then another 1 GB added | 5.5 million, all of the second file being duplicates | 46 s more | 2.7 GB | | |
+
+Two thirds of the records in these are other events, as on a real controller. Files that are open stay parsed in memory, so adding one doesn't read the others again. An earlier version, which didn't keep them, opened 10 GB of nothing but sign-ins (14.9 million) with a peak of 2.5 GB; that hasn't been repeated.
 
 10 GB is the largest tried, not the ceiling. Made-up logs have fewer different names than a big company's, so expect more memory on real ones.
 

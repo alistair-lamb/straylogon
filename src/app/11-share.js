@@ -16,8 +16,9 @@
     const g = VIEW.graph, L = D.log;
     return {
       tool: 'straylogon', tool_version: VERSION, version: 1, log: { name: D.name, synthetic: D.demo || undefined, events: L.counts, zeek_events: L.zeekCounts, start: iso(L.t0), end: iso(L.t1), logged_by: L.logs.filter((x) => x.n).map((x) => ({ host: x.host, domain_controller: x.dc, from: iso(x.from), to: iso(x.to) })) },
-      view: { query: S.query, metric: S.metric, scale: S.scale, window: S.win ? S.win.map(iso) : null, page: VIEW.pages ? { number: S.page + 1, of: VIEW.pages.length } : null, machinery_hidden: !S.machine, ticket_granting_hidden: !S.tgt },
-      sankey: {
+      view: { query: S.query, metric: S.metric, scale: S.scale, window: S.win ? S.win.map(iso) : null, page: VIEW.pages ? { number: S.page + 1, of: VIEW.pages.length } : null, machinery_hidden: !S.machine, ticket_granting_hidden: !S.tgt, interesting_only: !!VIEW.odd, drawn_as: S.view },
+      map: S.view === 'map' ? mapJSON() : undefined,
+      sankey: S.view === 'map' ? undefined : {
         nodes: g.nodes.map((n) => ({ id: n.id, column: { s: 'source', u: 'account', d: 'controller', v: 'service' }[n.col], label: n.other ? 'Other' : n.key || null, value: n.raw })),
         links: g.links.map((l) => ({ source: l.source.id, target: l.target.id, value: l.path.v, score: l.path.score })),
       },
@@ -38,7 +39,7 @@
   function svgString() {
     if (!HG.on) render({ anim: 0, keepDetail: true });   // settle first: halfway through an animation the picture is a jumble
     else drawHostGraph(false);
-    const src = HG.on ? $('#hg') : $('#sk');
+    const src = HG.on ? $('#hg') : S.view === 'map' ? $('#mp') : $('#sk');
     const clone = src.cloneNode(true);
     const a = src.querySelectorAll('*'), b = clone.querySelectorAll('*');
     for (let i = 0; i < a.length; i++) {
@@ -66,7 +67,7 @@
     return bits.join(' · ');
   }
   async function pngBlob() {   // twice the size on screen, so it stays sharp in a report
-    const box = (HG.on ? $('#hg') : $('#sk')).getBoundingClientRect();
+    const box = (HG.on ? $('#hg') : S.view === 'map' ? $('#mp') : $('#sk')).getBoundingClientRect();
     const img = new Image();
     img.src = 'data:image/svg+xml;charset=utf-8,' + encodeURIComponent(svgString());
     await img.decode();

@@ -20,23 +20,29 @@
 
   // Which events the filter and the two "hidden" switches keep. It doesn't depend on the time, so a drag or play reuses
   // it (never change it in place). A path that scores medium or more is never hidden, whatever kind it is.
-  function eventMask(Q) {
-    const key = nonTime(S.query) + '|' + S.machine + '|' + S.tgt;
-    if (D.mask && D.mask.key === key) return D.mask;
+  // "Interesting only" keeps the paths that stand out and what happened around them. It steps aside when nothing stands
+  // out, and when the filter asks for something by name.
+  function interest() { return D.J.near || (D.J.near = StraylogonInterest.around(D.log, D.J, StraylogonRules.MEDIUM)); }
+  const oddOn = (Q) => S.odd && interest().paths > 0 && !Q.wants.all;
+  function eventMask(Q, all) {
+    const odd = !all && oddOn(Q), key = nonTime(S.query) + '|' + S.machine + '|' + S.tgt + '|' + odd, had = all ? D.maskAll : D.mask;
+    if (had && had.key === key) return had;
     const L = D.log, n = D.n, bits = new Uint8Array(n), { conv, hide, flags } = L, score = D.J.score;
     const show = new Uint8Array(L.convSrc.length).fill(1);
     if (Q.path) for (let c = 0; c < show.length; c++) show[c] = Q.path(c) ? 1 : 0;
     const machine = S.machine || Q.wants.machine, tgt = S.tgt || Q.wants.tgt;
-    const total = new Uint8Array(show.length);
+    const total = new Uint8Array(show.length), near = odd ? interest().mask : null;
+    let every = 0;
     for (let i = 0; i < n; i++) {
       if (flags[i] & FLAG.ABSORBED) continue;
       const h = hide[i], c = conv[i];
       if (h && (h === HIDE.NEVER || !((h === HIDE.TGT ? tgt : machine) || score[c] >= StraylogonRules.MEDIUM))) continue;
-      total[c] = 1;
+      total[c] = 1; every++;
+      if (near && !near[i]) continue;
       if (show[c] && (!Q.row || Q.row(i))) bits[i] = 1;
     }
     D.convTotal = d3.sum(total);
-    return (D.mask = { key, bits });
+    return (D[all ? 'maskAll' : 'mask'] = { key, bits, every, odd });
   }
 
   function computeView(opt) {
@@ -44,7 +50,7 @@
     const Q = compileQuery(S.query);
     $('#qbox').classList.toggle('bad', Q.errors.length > 0);
     $('#qbox').title = Q.errors.join('\n');
-    const L = D.log, mask = eventMask(Q).bits, nC = D.convs.length;
+    const M = eventMask(Q, opt && opt.all), L = D.log, mask = M.bits, nC = D.convs.length;
     const nL = L.legConv.length, okL = new Uint32Array(nL), badL = new Uint32Array(nL), legsOf = new Map();
     const ok = new Uint32Array(nC), bad = new Uint32Array(nC);
     const a = win ? lowerBound(win[0]) : 0, z = win ? lowerBound(win[1]) : D.n;
@@ -61,7 +67,7 @@
       convMap.set(c.key, c);
     }
     convs.sort((x, y) => y.v - x.v);
-    return { convs, convMap, mask, total: D.convTotal };
+    return { convs, convMap, mask, total: D.convTotal, every: M.every, odd: M.odd, shown: d3.sum(convs, (c) => c.n) };
   }
 
   // ------------------------------------------------------------ graph
@@ -113,6 +119,7 @@
   // A band is a source, an account, the controller that answered and a target. The score belongs to the source, account
   // and target, so it's the same on every controller's share.
   // keep[col]: the keys that get their own node, or null for all of them. The rest share that column's Other node.
+  let VIEW_ODD = false;   // is the view being drawn "interesting only"?
   function assemble(convs, keep, counts, maxPaths) {
     const sc = scaleFn();
     const paths = new Map();
@@ -148,6 +155,7 @@
       if (p.convs.some((c) => c.own)) z.own = true;
       if (S.colorBy === 'score') [p.color, p.opacity] = shadeOf(p.score);
       else { p.color = 'var(--c' + (S.colorBy === 'src' ? (a.other ? 0 : D.colSrc.get(a.key) || 0) : (b.other ? 0 : D.colUser.get(b.key) || 0)) + ')'; p.opacity = 0.45; }
+      if (VIEW_ODD && p.score < StraylogonRules.MEDIUM) p.opacity = 0.22;   // there for context
       links.push({ key: p.key + '#1', path: p, source: a.id, target: b.id, value: w });
       links.push({ key: p.key + '#2', path: p, source: b.id, target: d.id, value: w });
       links.push({ key: p.key + '#3', path: p, source: d.id, target: z.id, value: w });

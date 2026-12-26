@@ -13,6 +13,7 @@ Zeek kerberos.log, ntlm.log ─────────────────�
 - **`session.js`** keeps each open file apart, so one can be added, removed or given another time zone without reading the rest again. It also writes the merged export.
 - **`collect.js`** merges the files, stores events as columns of numbers, then works out who, from where and to what.
 - **`rules.js`** reads the events once in time order, remembering what each account, machine and service normally does.
+- **`interest.js`** picks what is shown first, and **`map.js`** lays out the map.
 - **`src/app/`** is the viewer, built on strayflow's.
 
 ## Events
@@ -32,7 +33,7 @@ Zeek kerberos.log, ntlm.log ─────────────────�
 
 - 4769 and 4624 are joined on `LogonGuid`; the all-zero GUID joins nothing. The server's 4624 is the one counted, because it shows the ticket was used. One ticket is often used many times.
 - An NTLM sign-in's 4776 and 4624, a failure's 4771 and 4625, and a 4648 and the sign-in it caused are matched on account and a few seconds.
-- A record in two files counts once. It's found by machine, record number and event ID, with times within a second. If a copy has no record number: by machine, second, event, account, address, port and service, only between files and one for one, so two real sign-ins in the same second stay two.
+- A record in two files counts once. It's found by machine, record number, event ID and account, with times within a second. If a copy has no record number: by machine, second, event, account, address, port and service, only between files and one for one, so two real sign-ins in the same second stay two.
 - `DC01` and `DC01.corp.example` are one machine, unless two domains here each have a DC01.
 - Files merge in an order that doesn't depend on which was opened first, so adding them one by one gives the same scores as opening them together.
 

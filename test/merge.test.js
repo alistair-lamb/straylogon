@@ -32,6 +32,7 @@ test('the same moment on two controllers, or from two ports, isn\'t a duplicate'
   assert.strictEqual(sum((await open(F('a', row({})), F('b', row({ host: 'DC02.tallow.example' })))).merge()).n, 2);
   assert.strictEqual(sum((await open(F('a', row({}, { IpPort: '50001' })), F('b', row({}, { IpPort: '50002' })))).merge()).n, 2);
   assert.strictEqual(sum((await open(F('a', S.toCSV([e])), F('b', S.toCSV([{ ...e, t: e.t + 9 * 86400 }])))).merge()).n, 2, 'a machine built again counts its records from the start');
+  assert.strictEqual(sum((await open(F('a', S.toCSV([e])), F('b', S.toCSV([{ ...e, f: { ...e.f, TargetUserName: 'someone.else@TALLOW.EXAMPLE' } }])))).merge()).n, 2, 'nor is another account under the same number');
 });
 test('of two copies, the fuller one is kept', async () => {
   const { S, dc1, sum, open } = await setup(), e = dc1.find((x) => x.id === 4768 && x.f.PreAuthType === '2'), thin = S.toCSV([{ ...e, f: { ...e.f, PreAuthType: '', TicketEncryptionType: '' } }]);

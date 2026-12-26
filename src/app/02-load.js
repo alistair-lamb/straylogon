@@ -196,7 +196,7 @@
   function showChanges(c) {
     lastChange = { ...c, dup: D.log.notes.duplicates };
     select({ type: 'changes' });
-    const bits = [[c.fresh, 'new'], [c.up, 'up'], [c.down, 'down'], [c.gone, 'gone']].filter(([l]) => l.length).map(([l, w], i) => (i ? fmtInt(l.length) : plural(l.length, 'lead')) + ' ' + w);
+    const bits = [[c.fresh, 'new'], [c.up, 'higher'], [c.down, 'lower'], [c.gone, 'gone']].filter(([l]) => l.length).map(([l, w], i) => (w === 'new' ? plural(l.length, 'new lead') : (i ? fmtInt(l.length) : plural(l.length, 'lead')) + ' ' + w));
     toast((bits.length ? bits.join(', ') : 'No lead changed') + (lastChange.dup ? '. ' + plural(lastChange.dup, 'duplicate') + ' merged' : ''), 5000);
   }
 
@@ -259,7 +259,7 @@
     D.J = StraylogonRules.judge(D.log, { expected: SET.expected, state: BASE.state || undefined });
     D.J.state = null;
     D.ready = BASE.state ? { ...BASE } : null;
-    D.mask = null;
+    D.mask = D.maskAll = null;
     renderSub(VIEW);
     if (HG.on) hgRefilter(); else render({ anim: 300, timeline: true });
   }

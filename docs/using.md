@@ -43,6 +43,20 @@ The last column is what the controller was asked for. A **solid** block means th
 
 The score belongs to the source, account and target, so splitting a path over two controllers doesn't change it.
 
+## Interesting only
+
+On to begin with, in the Sankey, the map and the timeline. It keeps every path that scores 40 or more, and whatever the same account or machine did in the ten minutes around what gave it that score, drawn faintly. The top line says how many sign-ins that is out of how many.
+
+It steps aside when your filter asks for something by name, so `user:lgrove` shows all of lgrove. `!user:lgrove`, `dc:` and `log:` leave it on. When nothing in a log scores 40, everything is shown and the page says so.
+
+## The map
+
+**Map** at the top draws machines as squares, service accounts as diamonds, and an arrow from each machine to whatever was signed in to from it. Two or more accounts on the same way share a line. It holds the 150 that matter most, worst first, and says how many are left out.
+
+It follows the same filter, switches and timeline. Machines don't move while the time window does, and the same log always gives the same map. Click a machine or a line for details. Double-click a machine for its own graph.
+
+Every sign-in goes through a domain controller, so on the map they'd be the middle of everything. They're off until you press **Controllers**.
+
 ## What's hidden, and how to see it
 
 - **Machinery:** computer accounts talking to domain controllers (or to servers most machines talk to), SYSTEM, DWM and UMFD sessions, and service sign-ins.
