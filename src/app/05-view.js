@@ -45,6 +45,13 @@
     return (D[all ? 'maskAll' : 'mask'] = { key, bits, every, odd });
   }
 
+  // when the filter leaves nothing: how much it matches once everything hidden is shown
+  function hiddenMatches() {
+    if (!nonTime(S.query).trim()) return 0;
+    const was = [S.machine, S.tgt]; S.machine = S.tgt = true;
+    const n = computeView({ all: true }).shown; [S.machine, S.tgt] = was; return n;
+  }
+
   function computeView(opt) {
     const win = opt && opt.allTime ? null : S.win;
     const Q = compileQuery(S.query);

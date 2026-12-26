@@ -4,7 +4,7 @@
 
 One HTML file. Nothing to install, no server, and the page isn't allowed to use the network.
 
-![DC01's log is open. Adding DC02's changes two leads. The Kerberoasting lead opens, then shows on the map](docs/demo.gif)
+![DC01's log is open. Adding DC02's changes two leads. The Kerberoasting lead opens, the map shows who went where, and one machine is put in the middle](docs/demo.gif)
 
 <sub>A made-up company with an intrusion hidden in it. The page opens on it.</sub>
 
@@ -21,12 +21,12 @@ It reads **`Security.evtx`**, **event XML, JSON lines and CSV** from Splunk or S
 | | |
 |---|---|
 | **Four columns** | source → account → domain controller → target. Width is sign-ins, colour is the score. A pale target is only what the controller was asked for; a solid one is confirmed by its own log. |
-| **A map** | The whole domain as machines, and who went from one to another. |
+| **A map** | The attack in the middle, with a colour for each account in it, and what's ordinary small at the edge. Click a bubble to open it, drag anything, double-click a machine to see everything it dealt with. |
 | **Interesting only** | On to begin with. The paths that score 40 or more and what happened around them, always with how many that is out of how many. |
-| **Many logs as one** | Duplicates count once, times line up in UTC, and each file you add says which leads it moved. Save it all as one file and carry on later. |
+| **Many logs as one** | Duplicates count once, even between Zeek and the controller's own log. Times line up in UTC, and each file you add says which leads it moved. Save it all as one file and carry on later. |
 | **Reasons** | Every score shows what added up to it, and where the rule falls short. |
 
-![The map: two machines, and everything they reached](docs/map.png)
+![The map: an unknown address sprays the domain and asks for 15 service accounts' tickets, then a workstation goes on to more than 20 servers](docs/map.png)
 
 ## What it looks for
 
@@ -48,4 +48,4 @@ It's the sign-in counterpart to [strayflow](https://github.com/alistair-lamb/str
 
 [Using it](docs/using.md) · [How it works](docs/how-it-works.md) · Build: `npm run build`, test: `npm test` (Node 20 or later, nothing to install)
 
-*Prototype, 0.1.0-rc.4.* MIT License. EVTX reading by [winevtx](vendor/winevtx/README.md) (MIT), diagrams by [d3](vendor/d3/LICENSE) (ISC) and [d3-sankey](vendor/d3-sankey/LICENSE) (BSD).
+*Prototype, 0.1.0-rc.5.* MIT License. EVTX reading by [winevtx](vendor/winevtx/README.md) (MIT), diagrams by [d3](vendor/d3/LICENSE) (ISC) and [d3-sankey](vendor/d3-sankey/LICENSE) (BSD).

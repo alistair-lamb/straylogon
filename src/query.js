@@ -92,8 +92,8 @@
         if (!L) continue;
         const each = (f) => { const l = v.toLowerCase().split(',').filter(Boolean).map(f); return l.length && l.every((x) => x !== null && x !== undefined) ? l.flat() : null; };
         switch (field) {
-          case 'user': { const t = anyOf(v, (x) => userMatcher(x, ctx)); if (t) { const h = overNames(L.accounts, t); m = (c) => h[L.convUser[c]] === 1; on = 'path'; if (!neg && /\$|^(system|dwm|umfd|local|network)/i.test(v)) wants.machine = true; } break; }
-          case 'src': { const t = anyOf(v, FE.placeMatcher); if (t) { const h = overNames(L.places, t); m = (c) => h[L.convSrc[c]] === 1; on = 'path'; } break; }
+          case 'user': { const t = anyOf(v, (x) => userMatcher(x, ctx)); if (t) { const h = overNames(L.accounts, t); m = (c) => h[L.convUser[c]] === 1; on = 'path'; if (!neg) { wants.tgt = true; if (/\$|^(system|dwm|umfd|local|network)/i.test(v)) wants.machine = true; } } break; }
+          case 'src': { const t = anyOf(v, FE.placeMatcher); if (t) { const h = overNames(L.places, t); m = (c) => h[L.convSrc[c]] === 1; on = 'path'; if (!neg) wants.tgt = true; } break; }
           case 'svc': { const t = anyOf(v, FE.placeMatcher); if (t) { const h = overNames(L.places, t); m = (c) => h[L.convSvc[c]] === 1; on = 'path'; if (!neg && /krbtgt/i.test(v)) wants.tgt = true; } break; }
           case 'event': { const l = each(code); if (l) { m = (i) => l.includes(L.id[i]) && !(L.flags[i] & 16); if (!neg && l.some((x) => x === 4768)) wants.tgt = true; } break; }
           case 'enc': { const l = each((x) => ENC[x] || (code(x) === null ? null : [code(x)])); if (l) m = (i) => l.includes(L.enc[i]) && (L.kind[i] === 1 || L.kind[i] === 2); break; }

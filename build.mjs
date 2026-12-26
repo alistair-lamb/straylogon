@@ -21,7 +21,7 @@ const put = (mark, text) => { if (!html.includes('<!--' + mark + '-->')) throw n
 put('D3', '<script>' + safe(r('./vendor/d3/dist/d3.min.js')) + '</script>');
 put('SANKEY', '<script>' + safe(r('./vendor/d3-sankey/dist/d3-sankey.min.js')) + '</script>');
 put('WINEVTX', safe(winevtxScript()));
-for (const m of ['BYTES', 'FIELDS', 'COLLECT', 'READERS', 'SESSION', 'RULES', 'FILTEREDIT', 'QUERY', 'VIEWLINK', 'PAGER', 'HOSTGRAPH', 'INTEREST', 'MAP']) put(m, safe(r('./src/' + m.toLowerCase() + '.js')));
+for (const m of ['BYTES', 'FIELDS', 'COLLECT', 'READERS', 'SESSION', 'RULES', 'FILTEREDIT', 'QUERY', 'VIEWLINK', 'PAGER', 'INTEREST', 'MAP']) put(m, safe(r('./src/' + m.toLowerCase() + '.js')));
 put('APP', safe(app));
 put('DEMO', demo);
 put('VERSION', version);

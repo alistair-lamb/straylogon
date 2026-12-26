@@ -31,6 +31,7 @@ Open or drop as many files as you like, together or one at a time. Dropping file
 Each time you add or remove one, everything is scored again, because "first time on this machine" may stop being true once another controller's log is in. **What changed** lists the leads that are new, higher, lower or gone. Your filter, time window and open lead stay.
 
 - **Duplicates count once.** The same event in an EVTX file and a Splunk export is one sign-in, even if the export rounded the time, shortened the machine's name or dropped the record number.
+- **Zeek beside a controller's own log** counts once too. Requests are matched on account, address and port, the controller goes by its name, and `MSSQLSvc/sql01` is counted as the account behind it once the two logs have shown which that is. If Zeek is all there is for one controller and Windows for the other, the page may not be able to tell. It lists the pairs that look alike under "What these logs cover", and **Count each pair as one** joins them.
 - **Times with no zone.** The page asks which zone they were written in. If some of the records are also in a file whose times are known, it works the zone out and suggests it.
 - **Clocks that disagree.** When a server and a controller both logged the same sign-ins, the gap between their clocks is shown under "What these logs cover". No time is changed.
 - **Save as one file** (in the list of files, or under Export) writes everything that's open as JSON lines, in UTC, with Windows' own field names. Open it here again and carry on adding, or load it into Splunk. It holds real names. It isn't evidence: it has only the events and fields this page reads, so keep the originals.
@@ -51,9 +52,27 @@ It steps aside when your filter asks for something by name, so `user:lgrove` sho
 
 ## The map
 
-**Map** at the top draws machines as squares, service accounts as diamonds, and an arrow from each machine to whatever was signed in to from it. Two or more accounts on the same way share a line. It holds the 150 that matter most, worst first, and says how many are left out.
+**Map** at the top draws machines and services, with an arrow from each to whatever was signed in to from it. It holds the 150 that matter most, worst first, and says how many are left out.
 
-It follows the same filter, switches and timeline. Machines don't move while the time window does, and the same log always gives the same map. Click a machine or a line for details. Double-click a machine for its own graph.
+| Picture | What it is |
+|---|---|
+| Screen | workstation |
+| Rack | server |
+| Shield | domain controller |
+| Cog | service account |
+| Globe | an address with no known name |
+| Triangle | the domain itself: ticket-granting requests |
+| Question mark | an NTLM check that doesn't name the server |
+
+No sign-in log says which machines are servers. A machine that four or more people sign in to is taken for one, so a quiet server can show up as a workstation. It's only the picture; no score uses it.
+
+- **Colour is the account.** Up to six accounts that scored 40 or more have a colour each, the same in every picture, with the names at the top right. Everyone else shares a line. Thick means 40 or more, glowing means 60 or more.
+- **The middle is what matters.** What only happened around it is small and grey, at the edge.
+- **A bubble with a number** is five or more alike things reached from the same place by the same account. Click it to open it, **Fold groups** to put it back. Anything that also matters elsewhere stays out of the bubble.
+- **Hover** to fade everything else. Click for details. **Drag** to move something; it stays there until you press **Reset**.
+- **Double-click** a machine, or press a Graph button, to put it in the middle with everything it dealt with, ordinary or not: where people came from on the left, what was reached on the right. An account can go in the middle too. The path at the top left, and `Backspace`, go back.
+
+It follows the same filter, switches and timeline. Nothing moves while the time window does, and the same log always gives the same map.
 
 Every sign-in goes through a domain controller, so on the map they'd be the middle of everything. They're off until you press **Controllers**.
 
@@ -71,6 +90,7 @@ The two buttons at the top show them. A path that scores 40 or more is never hid
 ## Settings
 
 - **Accounts expected to sign in without pre-authentication.** Kept until you close the page, never stored.
+- **Services with two names.** `mssqlsvc/SQL01=svc_sql01`, one per line: a name Zeek uses, and the account it stands for. Kept until you close the page.
 - **Your field names.** For exports with their own column names: `user=acct_name`, one per line. Remembered in this browser.
 
 ## Links
@@ -79,4 +99,4 @@ The two buttons at the top show them. A path that scores 40 or more is never hid
 
 ## Keys
 
-`/` filter · `Esc` let go · `←` `→` turn pages · `Space` play · `Shift`-click pick several · `Backspace` step back in the graph
+`/` filter · `Esc` let go · `←` `→` turn pages · `Space` play · `Shift`-click pick several · `Backspace` back to what was in the middle before

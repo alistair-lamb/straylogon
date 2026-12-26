@@ -38,13 +38,14 @@
   }
   function svgString() {
     if (!HG.on) render({ anim: 0, keepDetail: true });   // settle first: halfway through an animation the picture is a jumble
-    else drawHostGraph(false);
-    const src = HG.on ? $('#hg') : S.view === 'map' ? $('#mp') : $('#sk');
+    else drawHostGraph();
+    if (mapped() && MP.finish) MP.finish();
+    const src = mapped() ? $('#mp') : $('#sk');
     const clone = src.cloneNode(true);
     const a = src.querySelectorAll('*'), b = clone.querySelectorAll('*');
     for (let i = 0; i < a.length; i++) {
       const cs = getComputedStyle(a[i]);
-      const st = ['fill', 'stroke', 'stroke-width', 'stroke-opacity', 'fill-opacity', 'opacity', 'font-family', 'font-size', 'font-weight', 'text-anchor', 'paint-order', 'stroke-linejoin', 'stroke-dasharray', 'display', 'visibility'];
+      const st = ['fill', 'stroke', 'stroke-width', 'stroke-opacity', 'fill-opacity', 'opacity', 'font-family', 'font-size', 'font-weight', 'text-anchor', 'paint-order', 'stroke-linejoin', 'stroke-linecap', 'stroke-dasharray', 'display', 'visibility'];
       b[i].setAttribute('style', st.map((p) => p + ':' + cs.getPropertyValue(p)).join(';'));
     }
     clone.setAttribute('xmlns', 'http://www.w3.org/2000/svg');
@@ -67,7 +68,7 @@
     return bits.join(' · ');
   }
   async function pngBlob() {   // twice the size on screen, so it stays sharp in a report
-    const box = (HG.on ? $('#hg') : S.view === 'map' ? $('#mp') : $('#sk')).getBoundingClientRect();
+    const box = (mapped() ? $('#mp') : $('#sk')).getBoundingClientRect();
     const img = new Image();
     img.src = 'data:image/svg+xml;charset=utf-8,' + encodeURIComponent(svgString());
     await img.decode();

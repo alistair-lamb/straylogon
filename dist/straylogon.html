@@ -5,8 +5,8 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>straylogon</title>
-<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'sha256-8glLv2FBs1lyLE/kVOtsSw8OQswQzHr5IfwVj864ZTk=' 'sha256-gobbXWqgScxuilRnCJQ7ed+02q77DM9Cr2dOwO5Mhr4=' 'sha256-fbNfjYgNhTQqmF++8M2RQ/JHOA5wCrojawQ+xrXGrNY=' 'sha256-B54rAQKIFb3guEo6HEkl3zaTM/jzi4YF+EbL/ezHIh0=' 'sha256-g1rz7ri+NWPfx+kYvJLlAoOlJyVWNMg4IiAp31CZJbE=' blob:; worker-src blob:; style-src 'unsafe-inline'; img-src data: blob:; connect-src 'none'; form-action 'none'; base-uri 'none'">
-<meta name="version" content="0.1.0-rc.4">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'sha256-8glLv2FBs1lyLE/kVOtsSw8OQswQzHr5IfwVj864ZTk=' 'sha256-gobbXWqgScxuilRnCJQ7ed+02q77DM9Cr2dOwO5Mhr4=' 'sha256-C5AGgSi2yybGGoJuSZvMfu1+cLvsT/PF7bpnZS1vREA=' 'sha256-1BpfAYwUfW0Oe2ZdsUca2xjfas3CDqaAArqzi/T4mb4=' 'sha256-UfzcFviqTRFMMZQhZ4hEbmeJmDOp5LtuR/QIrFwnepk=' blob:; worker-src blob:; style-src 'unsafe-inline'; img-src data: blob:; connect-src 'none'; form-action 'none'; base-uri 'none'">
+<meta name="version" content="0.1.0-rc.5">
 <meta name="description" content="Windows sign-in logs as an animated flow map. Drop in Security.evtx files and see who signed in to what, from where, with the odd ones first. Nothing leaves your browser.">
 <style>
 :root{color-scheme:light dark;
@@ -130,46 +130,6 @@ header{display:flex;flex-wrap:wrap;align-items:center;gap:10px 14px;padding:10px
 main{position:relative;display:grid;grid-template-columns:minmax(0,1fr) auto;min-height:0}
 #chart{position:relative;min-height:0;overflow:auto;grid-column:1;grid-row:1}
 #chart[hidden]{display:none}
-#hgv{grid-column:1;grid-row:1;display:grid;grid-template-rows:auto minmax(0,1fr);min-height:0;min-width:0}
-#hgv[hidden]{display:none}
-#hgbar{display:flex;align-items:center;gap:10px;padding:8px 14px;border-bottom:1px solid var(--line);font-size:12.5px;color:var(--muted);min-width:0}
-#hgbar .btn{height:30px}
-.hgt{flex:1;min-width:0;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
-.hgt nav{display:inline}
-.hgt nav b{color:var(--ink);font-family:var(--mono);font-size:13px;margin-right:6px}
-.hgt .crumb{border:0;background:none;padding:2px 3px;border-radius:5px;font:13px var(--mono);color:var(--accent);cursor:pointer}
-.hgt .crumb:hover{background:var(--line)}
-.hgt .sep{margin:0 2px;color:var(--faint);white-space:pre}
-#hgprev[hidden]{display:none}
-#hgnote:not(:empty)::before{content:" · "}
-#hg{display:block;width:100%;height:100%;min-height:0;cursor:grab}
-#hg .hge{stroke-linecap:round;cursor:pointer}
-#hg .hge.none{stroke:var(--s0);stroke-opacity:.6}
-#hg .hge.low{stroke:var(--faint);stroke-opacity:.8}
-#hg .hge.medium{stroke:var(--warn);stroke-opacity:.6}
-#hg .hge.high{stroke:var(--warn);stroke-opacity:1}
-#hg .hge.more{stroke:var(--faint);stroke-dasharray:3 3}
-#hg .hge.on{stroke:var(--accent);stroke-opacity:1}
-#hg .hgl{font-size:10.5px;font-family:var(--mono);fill:var(--muted);text-anchor:middle;paint-order:stroke;stroke:var(--halo);stroke-width:3px;pointer-events:none}
-#hg .hgl.medium,#hg .hgl.high{fill:var(--warn);font-weight:600}
-#hg .hgn{cursor:pointer}
-#hg .hgn .dot{stroke-width:1.5}
-#hg .hgn.none .dot{fill:var(--s0);stroke:var(--panel)}
-#hg .hgn.low .dot{fill:var(--faint);stroke:var(--panel)}
-#hg .hgn.medium .dot{fill:var(--warn);fill-opacity:.55;stroke:var(--warn)}
-#hg .hgn.high .dot{fill:var(--warn);stroke:var(--panel)}
-#hg .hgn.more .dot{fill:var(--panel);stroke:var(--faint);stroke-dasharray:3 2}
-#hg .hgn.center .dot{fill:var(--accent);stroke:var(--panel);stroke-width:2}
-#hg .hgn.on .dot{stroke:var(--accent);stroke-width:3.5}
-#hg .hgn.center.on .dot{stroke:var(--ink)}
-#hg .hgn text{font-size:11.5px;fill:var(--ink);paint-order:stroke;stroke:var(--halo);stroke-width:3px;stroke-linejoin:round;pointer-events:none}
-#hg .hgn.center text{font-size:12.5px;font-weight:650;stroke:none}
-#hg .hgn.center rect.bg{fill:var(--panel);stroke:var(--line)}
-/* a label the collision pass had no room for shows only while its node or edge is hovered */
-#hg .hide{opacity:0}
-#hg .hide.peek{opacity:1}
-/* outside the time window: a connection that leaves fades out over about two play steps */
-#hg .off{opacity:0;visibility:hidden;pointer-events:none;transition:opacity .34s,visibility 0s .34s}
 #cols{position:sticky;top:0;z-index:2;height:30px;background:linear-gradient(var(--bg) 70%,transparent)}
 #cols div{position:absolute;top:8px;font-size:11.5px;font-weight:600;color:var(--muted);white-space:nowrap}
 #cols div span{font-weight:400;color:var(--faint)}
@@ -205,24 +165,65 @@ main{position:relative;display:grid;grid-template-columns:minmax(0,1fr) auto;min
 #pager .chip{margin-right:8px}
 #mapv{position:relative;grid-column:1;grid-row:1;min-height:0;min-width:0;overflow:hidden}
 #mapv[hidden]{display:none}
-#mp{display:block;width:100%;height:100%;cursor:grab}
-#mpbar{position:absolute;left:12px;top:10px;display:flex;gap:8px;align-items:center;font-size:12px;color:var(--muted)}
+#mp{display:block;width:100%;height:100%;cursor:grab;touch-action:none}
+#mpbar{position:absolute;left:12px;right:12px;top:10px;display:flex;flex-wrap:wrap;gap:6px 8px;align-items:center;font-size:12px;color:var(--muted);pointer-events:none}
+#mpbar>*{pointer-events:auto}
+#mpbar [hidden]{display:none}
+#mpbar .chip{background:var(--panel)}
 #mpcount{background:var(--halo);padding:3px 6px;border-radius:6px}
-#mp .ml{fill:none;stroke-linecap:round;cursor:pointer;transition:stroke-opacity .18s}
-#mp .mh{stroke:transparent;stroke-width:11px;cursor:pointer}
-#mp .mw{stroke:var(--s0);stroke-opacity:.35;stroke-dasharray:2 3}
-#mp .mn{cursor:pointer}
-#mp .mn .dot{stroke:var(--panel);stroke-width:1.5}
-#mp .mn.dc .dot{fill:var(--accent)}
-#mp .mn.on .dot{stroke:var(--accent);stroke-width:3.5}
-#mp text{font-size:11.5px;fill:var(--ink);paint-order:stroke;stroke:var(--halo);stroke-width:3px;stroke-linejoin:round;pointer-events:none;font-family:var(--mono)}
-#mp .mt{font-size:10.5px;fill:var(--warn);font-weight:600;text-anchor:middle}
+#hgtitle{font-size:13px}#hgtitle:empty{display:none}#hgtitle b{color:var(--ink);font-size:14px}
+#hgtitle .crumb{border:0;background:none;padding:2px 3px;border-radius:5px;color:var(--accent);cursor:pointer}
+#hgtitle .sep{color:var(--faint);white-space:pre}
+#mpkey{display:flex;flex-wrap:wrap;gap:4px;margin-left:auto}
+#mpkey button{display:flex;align-items:center;gap:6px;border:0;background:var(--halo);padding:3px 8px;border-radius:11px;font-size:12px;color:var(--ink)}
+#mpkey button:hover{background:var(--panel)}
+#mpkey i{width:9px;height:9px;border-radius:50%}
+#mpinfo{position:absolute;left:12px;bottom:12px;width:270px;background:var(--panel);border:1px solid var(--line);border-radius:10px;padding:9px 12px;font-size:12.5px;box-shadow:0 8px 24px rgba(0,0,0,.14);opacity:0;transition:opacity .15s;pointer-events:none}
+#mpinfo.right{left:auto;right:12px}
+#mpinfo.on{opacity:1}
+#mpinfo .t{font-weight:650;overflow-wrap:anywhere}
+#mpinfo .who{color:var(--muted);font-size:11.5px;margin:1px 0 4px;overflow-wrap:anywhere}
+#mpinfo .r{display:flex;justify-content:space-between;gap:12px;color:var(--muted)}
+#mpinfo .r b{color:var(--ink);font-weight:600}
+#mpinfo .why{color:var(--warn);margin-top:2px}
+#mpinfo .hint{color:var(--faint);font-size:11.5px;margin-top:5px}
+#mp .ml{stroke-linecap:round;stroke-opacity:var(--o);cursor:pointer;transition:stroke-opacity .16s}
+#mp .mg{stroke-linecap:round;stroke-opacity:.16;pointer-events:none;transition:stroke-opacity .16s}
+#mp .mh{stroke:transparent;stroke-width:14px;cursor:pointer}
+#mp .mv{fill-opacity:var(--o);pointer-events:none;transition:fill-opacity .16s}
+#mp .mw{stroke:var(--s0);stroke-opacity:.45;stroke-dasharray:2 4;pointer-events:none;transition:stroke-opacity .16s}
+#mp .mn{cursor:pointer;transition:opacity .16s}
+#mp .mn .grab{fill:transparent}
+#mp .mn .tile,#mp .mn .stack{fill:var(--panel);stroke:var(--s1);stroke-width:1.6;transition:stroke-width .12s}
+#mp .mn .pic{fill:none;stroke:var(--ink);stroke-width:1.5;stroke-linecap:round;stroke-linejoin:round}
+#mp .mn .halo{fill:var(--warn);fill-opacity:.15}
+#mp .mn.medium .tile,#mp .mn.medium .stack{stroke:var(--s2);stroke-width:2.2}
+#mp .mn.high .tile{fill:var(--s3);stroke:var(--s3)}
+#mp .mn.high .stack{stroke:var(--s3)}
+#mp .mn.high .pic{stroke:var(--panel)}
+#mp .mn.dc .tile{fill:var(--accent);stroke:var(--accent)}
+#mp .mn.dc .pic{stroke:var(--panel)}
+#mp .mn.mid .tile{stroke:var(--accent);stroke-width:3.2}
+#mp .mn.side .tile{fill:var(--bg);stroke:var(--s0);stroke-width:1.2}
+#mp .mn.side .pic{stroke:var(--s1);stroke-width:2}
+#mp .mn.side.dc .tile{fill:var(--bg);stroke:var(--accent)}#mp .mn.side.dc .pic{stroke:var(--accent)}
+#mp .mn:hover .tile,#mp .mn.on .tile{stroke:var(--accent);stroke-width:3}
+#mp text{font-family:var(--sans);font-size:12px;font-weight:600;fill:var(--ink);paint-order:stroke;stroke:var(--halo);stroke-width:3.5px;stroke-linejoin:round;pointer-events:none}
+#mp .side text{font-size:10.5px;font-weight:400;fill:var(--muted)}
+#mp text.cnt{font-size:14px;font-weight:700;stroke:none}
+#mp .high text.cnt{fill:var(--panel)}
+#mp .mt{pointer-events:none;transition:opacity .16s}
+#mp .mt rect{fill:var(--panel);stroke-width:1.2}
+#mp .mt text{font-size:11.5px;stroke:none}
 #mp .hide{opacity:0}
-#mp .peek{opacity:1}
 #mp .off{opacity:0;visibility:hidden;pointer-events:none;transition:opacity .34s,visibility 0s .34s}
-#mp.focus .ml:not(.hot){stroke-opacity:.07}
-#mp.focus .mn:not(.hot){opacity:.25}
-#mp.focus .mt:not(.hot),#mp.focus .mw{opacity:.12}
+#mp.focus .ml:not(.hot){stroke-opacity:.06}
+#mp.focus .mg:not(.hot){stroke-opacity:0}
+#mp.focus .mv:not(.hot){fill-opacity:.06}
+#mp.focus .ml.hot{stroke-opacity:1}#mp.focus .mv.hot{fill-opacity:1}
+#mp.focus .mn:not(.hot){opacity:.16}
+#mp.focus .mt:not(.hot){opacity:.1}
+#mp.focus .mw{stroke-opacity:.1}
 #mp.focus .mn.hot text.hide{opacity:1}
 #empty{position:absolute;grid-column:1;grid-row:1;inset:30px 0 0;pointer-events:none;display:none;place-items:center;text-align:center;color:var(--muted);padding:24px}
 #empty.on{display:grid}
@@ -236,15 +237,6 @@ main{position:relative;display:grid;grid-template-columns:minmax(0,1fr) auto;min
 #tip .why{color:var(--warn);margin-top:2px}
 </style>
 <main>
-  <section id="hgv" aria-label="Graph of one account or machine" hidden>
-    <div id="hgbar">
-      <button class="btn" id="hgback" title="Back to the diagram, as you left it (Esc)">← Back</button>
-      <button class="btn" id="hgprev" title="Back to what was in the middle before (Backspace)" hidden>‹ Previous</button>
-      <div class="hgt"><nav id="hgtitle" aria-label="What was put in the middle"></nav> <span id="hgcount"></span><span id="hgnote"></span></div>
-      <button class="btn" id="hgreset" title="Fit the graph to the window again, with the first 24 connections">Reset</button>
-    </div>
-    <svg id="hg" role="img" aria-label="Graph of one account or machine and everything it dealt with"></svg>
-  </section>
   <section id="chart" aria-label="Sign-in Sankey diagram">
     <div id="cols"></div>
     <svg id="sk" role="img" aria-label="Sankey diagram of source machines to accounts to domain controllers to targets"></svg>
@@ -252,7 +244,8 @@ main{position:relative;display:grid;grid-template-columns:minmax(0,1fr) auto;min
     </section>
   <section id="mapv" aria-label="Map of the domain" hidden>
     <svg id="mp" role="img" aria-label="Map of machines and the accounts that signed in from one to another"></svg>
-    <div id="mpbar"><span id="mpcount"></span><button class="chip" id="mpdc" aria-pressed="false" title="Every sign-in goes through a domain controller, so they are left off. Click to put them in the middle">Controllers</button><button class="chip" id="mpmore" hidden></button><button class="chip" id="mpfit" title="Fit the map to the window again">Fit</button></div>
+    <div id="mpbar"><button class="chip" id="hgback" title="Back to where you were (Esc)" hidden>← Back</button><button class="chip" id="hgprev" title="What was in the middle before (Backspace)" hidden>‹ Previous</button><nav id="hgtitle" aria-label="What was put in the middle"></nav><span id="mpcount"></span><button class="chip" id="mpdc" aria-pressed="false" title="Every sign-in goes through a domain controller, so they are left off. Click to put them on">Controllers</button><button class="chip" id="mpmore" hidden></button><button class="chip" id="mpfold" title="Put the opened groups back into bubbles" hidden>Fold groups</button><button class="chip" id="mpfit" title="Fit the map to the window, with everything back where it started">Reset</button><div id="mpkey" aria-label="Accounts by colour"></div></div>
+    <div id="mpinfo" role="status"></div>
   </section>
   <div id="empty"><div id="emptyMsg"></div></div>
 
@@ -376,7 +369,7 @@ footer{display:grid;grid-template-columns:auto minmax(0,1fr);align-items:stretch
 .ov .box.set p b{display:inline;font-size:inherit;margin:0;color:var(--ink)}
 .set .ok{color:var(--accent)}
 #zoneList{overflow:auto}
-#toast{position:fixed;left:50%;bottom:134px;transform:translateX(-50%);z-index:70;background:var(--ink);color:var(--bg);padding:9px 14px;border-radius:8px;font-size:13px;opacity:0;transition:opacity .2s;pointer-events:none;max-width:90vw}
+#toast{position:fixed;left:50%;bottom:40px;transform:translateX(-50%);z-index:70;background:var(--ink);color:var(--bg);padding:9px 14px;border-radius:8px;font-size:13px;opacity:0;transition:opacity .2s;pointer-events:none;max-width:90vw}
 #toast.on{opacity:1}
 </style>
 <div class="ov drop" id="dropOv"><div class="box"><b id="dropT">Drop your logs</b><p id="dropP">Security.evtx from any number of machines, exports, or Zeek logs. They stay in your browser.</p></div></div>
@@ -403,6 +396,9 @@ footer{display:grid;grid-template-columns:auto minmax(0,1fr);align-items:stretch
     <label for="setExpected">Accounts expected to sign in without pre-authentication</label>
     <p>Old printers and appliances, mostly. The AS-REP roasting rule leaves them alone. One per line. Kept until you close the page, and never stored.</p>
     <textarea id="setExpected" rows="3" spellcheck="false" placeholder="mfp-scan"></textarea>
+    <label for="setAlias">Services with two names</label>
+    <p>Zeek names a service the way it was asked for; Windows names the account that runs it. Pair them, one per line, and they count as one. Kept until you close the page, and never stored.</p>
+    <textarea id="setAlias" rows="2" spellcheck="false" placeholder="MSSQLSvc/sql01=svc_sql01"></textarea>
     <label for="setNames">Your field names</label>
     <p>For CSV and JSON exports whose columns have names of their own: <code>role=your_field</code>, one per line. Splunk's and Sentinel's usual names work without this.</p>
     <textarea id="setNames" rows="4" spellcheck="false" placeholder="user=acct_name&#10;address=client_ip&#10;encryption=tkt_enc"></textarea>
@@ -1936,7 +1932,8 @@ root.StraylogonWinevtx = { parseEvtxFileAsync };
     }
     const names1 = new Pool();
 
-    function finish() {
+    // opt.alias: { 'mssqlsvc/SQL01': 'svc_sql01' }, services Zeek and Windows call by different names
+    function finish(opt) {
       const { R, P, n, notes } = settle();
       // the join key: a GUID's or a ticket hash's 128 bits in two numbers
       for (let i = 0; i < n; i++) if (R.g3[i] || R.g4[i]) R.g2[i] = (R.g2[i] ^ Math.imul(R.g3[i], 31) ^ Math.imul(R.g4[i], 17)) >>> 0;
@@ -2049,6 +2046,54 @@ root.StraylogonWinevtx = { parseEvtxFileAsync };
         src[i] = s;
       }
 
+      // ---- Zeek beside Windows. Zeek sees a controller by its address and a service by the name it was asked for. Where a
+      // controller's own log is here too, both have the same requests: the same account, address and port, moments apart.
+      // That says which controller the address is, which account runs the service, and which of Zeek's rows to leave out.
+      const spnKey = (raw) => { const k = raw.indexOf('/'); return k > 0 ? raw.slice(0, k).toLowerCase() + '/' + short(raw.slice(k + 1).split(/[/:@]/)[0]) : ''; };
+      const zeekIP = hosts.list.map((h) => (h.startsWith('zeek:') ? h.slice(5) : '')), zeekPlace = hosts.list.map(() => -1), twin = new Int32Array(n).fill(-1), runs = new Map(Object.entries((opt && opt.alias) || {}));
+      const krb = (k) => (k === KIND.TGT || k === KIND.PREFAIL ? 1 : k === KIND.TICKET || k === KIND.TICKETFAIL ? 2 : 0);
+      if (zeekIP.some(Boolean)) {
+        const by = new Map(), votes = new Map(), seen = new Map(), spanOf = new Map();
+        const key = (i, port) => user[i] + '|' + R.ip[i] + '|' + krb(R.kind[i]) + '|' + (R.flags[i] & FLAG.FAIL ? 1 : 0) + '|' + port;
+        const put = (k, i) => { let l = by.get(k); if (!l) by.set(k, l = []); l.push(i); };
+        for (let i = 0; i < n; i++) if (krb(R.kind[i]) && !zeekIP[R.host[i]] && R.ip[i]) { put(key(i, R.port[i]), i); if (R.port[i]) put(key(i, 'any'), i); const s = spanOf.get(R.host[i]); if (s) s[1] = R.t[i]; else spanOf.set(R.host[i], [R.t[i], R.t[i]]); }
+        const used = new Uint8Array(n), near = (l, i, within) => {
+          if (!l) return -1;
+          let lo = 0, hi = l.length; while (lo < hi) { const m = (lo + hi) >> 1; if (R.t[l[m]] < R.t[i] - within) lo = m + 1; else hi = m; }
+          let best = -1; for (let q = lo; q < l.length && R.t[l[q]] <= R.t[i] + within; q++) if (!used[l[q]] && (best < 0 || Math.abs(R.t[l[q]] - R.t[i]) < Math.abs(R.t[best] - R.t[i]))) best = l[q];
+          return best;
+        };
+        if (by.size) for (let i = 0; i < n; i++) {
+          const z = R.host[i];
+          if (!zeekIP[z] || !krb(R.kind[i]) || !R.ip[i]) continue;
+          // the port makes it certain, so the clocks may differ by as much as Kerberos allows; without one, two seconds
+          let w = R.port[i] ? near(by.get(key(i, R.port[i])), i, 300) : -1;
+          if (w < 0) w = near(by.get(key(i, R.port[i] ? 0 : 'any')), i, 2);
+          for (const [h, s] of spanOf) if (R.t[i] >= s[0] - 2 && R.t[i] <= s[1] + 2) seen.set(z + '|' + h, (seen.get(z + '|' + h) || 0) + 1);
+          if (w < 0) continue;
+          used[w] = 1; twin[i] = w; const v = z + '|' + R.host[w]; votes.set(v, (votes.get(v) || 0) + 1);
+        }
+        const same = new Map();                             // Zeek's address -> the machine whose log agrees with it
+        for (const [v, c] of votes) { const [z, h] = v.split('|').map(Number); if (c >= Math.min(3, seen.get(v)) && c >= seen.get(v) * 0.5) same.set(z, h); }
+        const kinds = new Map();
+        let twice = 0;
+        for (let i = 0; i < n; i++) {
+          const w = twin[i];
+          if (w < 0) continue;
+          if (same.get(R.host[i]) !== R.host[w]) { twin[i] = -1; continue; }
+          twice++;
+          if (R.kind[i] === KIND.TICKET) { const s = spnKey(svcs.list[R.svc[i]]), a = svcs.list[R.svc[w]]; if (s && a && !a.includes('/')) { let m = kinds.get(s); if (!m) kinds.set(s, m = new Map()); m.set(a, (m.get(a) || 0) + 1); } }
+        }
+        for (const [s, m] of kinds) { const [a, c] = Array.from(m).sort((x, y) => y[1] - x[1])[0]; if (c * 2 > Array.from(m.values()).reduce((x, y) => x + y, 0)) runs.set(s, a); }
+        notes.zeekTwice = twice;
+        zeekIP.forEach((ip, z) => {                          // its name: from the log that agrees, or from its own requests
+          if (!ip) return;
+          let name = same.has(z) ? places.list[hostKey[same.get(z)]] : null;
+          if (!name) { const s = sight.get(ips.m.get(ip)), c = new Map(); if (s) for (const m of s.m) c.set(m, (c.get(m) || 0) + 1); const top = Array.from(c).sort((x, y) => y[1] - x[1])[0]; if (top) name = top[0]; }
+          zeekPlace[z] = places.id(name || ip);
+        });
+      }
+
       // ---- what each row asked for or reached. svcType: 1 a machine, 2 a service account, 3 krbtgt, 4 a check by a DC
       const svcType = [], svcAt = new Map();
       const place = (name, type) => { const p = places.id(name); if (!svcType[p] || type < svcType[p]) svcType[p] = type; return p; };
@@ -2057,12 +2102,14 @@ root.StraylogonWinevtx = { parseEvtxFileAsync };
         const k = si + '|' + (hostDom[hi] ? find(hostDom[hi]) : ''); let v = svcAt.get(k);
         if (v !== undefined) return v;
         const raw = svcs.list[si], r = hostDom[hi] ? find(hostDom[hi]) : null, [nm] = splitAccount(raw, '');
-        const sl = raw.indexOf('/');
-        if (!raw) v = place('(not named)', 2);
+        const sl = raw.indexOf('/'), acct = sl > 0 ? runs.get(spnKey(raw)) : undefined;
+        if (acct !== undefined && !acct.includes('/')) v = acct.endsWith('$') ? place(machineKey(acct.slice(0, -1), r), 1) : place(r == null || r === mainRoot ? acct.toLowerCase() : label.get(r).text + '\\' + acct.toLowerCase(), 2);
+        else if (!raw) v = place('(not named)', 2);
         else if (/^krbtgt(\/|$)/i.test(raw)) v = krbtgt;
         else if (sl > 0) {                                   // an SPN: on failed requests, and in Zeek's log
           const cls = raw.slice(0, sl).toLowerCase(), h = raw.slice(sl + 1).split(/[/:@]/)[0];
-          v = HOST_CLASS.has(cls) ? place(machineKey(h, r), 1) : place(cls + '/' + short(h), 2);
+          // a web service on a name that's no machine here runs under an account; on a machine's own name it's the machine's
+          v = HOST_CLASS.has(cls) && !((cls === 'http' || cls === 'www') && !known.has(short(h))) ? place(machineKey(h, r), 1) : place(cls + '/' + short(h), 2);
         } else if (nm.endsWith('$')) v = place(machineKey(nm.slice(0, -1), r), 1);
         else v = place(r == null || r === mainRoot ? nm.toLowerCase() : label.get(r).text + '\\' + nm.toLowerCase(), 2);
         svcAt.set(k, v);
@@ -2080,7 +2127,7 @@ root.StraylogonWinevtx = { parseEvtxFileAsync };
       // ---- domain controllers are the machines that logged Kerberos. Servers that most machines sign in to by themselves
       // are kept apart: that traffic is machinery too
       const dcs = new Set();
-      hosts.list.forEach((_, i) => { if (isDC[i] && hostKey[i] >= 0) dcs.add(hostKey[i]); });
+      hosts.list.forEach((_, i) => { if (isDC[i] && hostKey[i] >= 0) dcs.add(hostKey[i]); if (isDC[i] && zeekPlace[i] >= 0) dcs.add(zeekPlace[i]); });
       const askers = new Map(), allMachines = new Set();
       for (let i = 0; i < n; i++) if (R.kind[i] === KIND.TICKET && isMachine[user[i]]) { allMachines.add(user[i]); if (svcType[svc[i]] === 1) { if (!askers.has(svc[i])) askers.set(svc[i], new Set()); askers.get(svc[i]).add(user[i]); } }
       const common = new Set();                             // a controller whose log isn't here, software deployment and the like
@@ -2093,7 +2140,7 @@ root.StraylogonWinevtx = { parseEvtxFileAsync };
         const k = R.kind[i], h = R.host[i];
         if (!(k <= KIND.TICKETFAIL || (k === KIND.NTLM && isDC[h]))) continue;
         if (hostKey[h] >= 0) via[i] = hostKey[h];
-        else { const ip = cleanIP(hosts.list[h].slice(5)); via[i] = places.id((ip && machineAt(ip, R.t[i])) || ip || hosts.list[h].slice(5)); }   // Zeek saw the controller's address
+        else via[i] = zeekPlace[h];
       }
 
       // ---- one sign-in, one row. The server's own record of it (4624, 4625) is the one kept, because it says the ticket
@@ -2107,6 +2154,7 @@ root.StraylogonWinevtx = { parseEvtxFileAsync };
       const late = new Map();                               // a server's clock against the controllers', from sign-ins both logged
       const joins = { ticket: 0, ntlm: 0, fail: 0, explicit: 0 };
       const drop = new Uint8Array(n);
+      for (let i = 0; i < n; i++) if (twin[i] >= 0) drop[i] = 1;            // Zeek's copy of what the controller logged itself
       for (let i = 0; i < n; i++) {
         const k = R.kind[i];
         if ((k !== KIND.LOGON && k !== KIND.EXPLICIT) || !(R.g1[i] || R.g2[i])) continue;
@@ -2128,6 +2176,7 @@ root.StraylogonWinevtx = { parseEvtxFileAsync };
         R.flags[i] |= R.flags[j] & FLAG.EXPLICIT;
         R.flags[i] |= FLAG.USED;
       }
+      for (let i = 0; i < n; i++) if (twin[i] >= 0 && R.flags[i] & FLAG.USED) R.flags[twin[i]] |= FLAG.USED;   // Zeek saw the ticket used
       // NTLM: the DC's 4776 and the server's 4624 or 4625. Failures: the DC's 4771 or 4768 and the machine's 4625.
       // Explicit credentials: the 4648 beside the sign-in it caused. Matched on account and a few seconds.
       const near = (from, accept, span, count) => {
@@ -2192,8 +2241,30 @@ root.StraylogonWinevtx = { parseEvtxFileAsync };
       notes.clocks = Array.from(late).filter(([, l]) => l.length >= 5).map(([h, l]) => ({ host: hostKey[h], gap: l.sort((a, b) => a - b)[l.length >> 1], n: l.length })).filter((x) => Math.abs(x.gap) >= 2);
 
       // which servers' own logs are here, and for how long: without one, nobody can say whether a ticket was used
-      const logs = hosts.list.map((h, i) => ({ host: h, key: hostKey[i], dc: isDC[i], from: Infinity, to: -Infinity, logons: 0, n: 0 }));
+      const logs = hosts.list.map((h, i) => ({ host: h, zeek: !!zeekIP[i], key: hostKey[i] >= 0 ? hostKey[i] : zeekPlace[i], dc: isDC[i], from: Infinity, to: -Infinity, logons: 0, n: 0 }));
       for (let i = 0; i < n; i++) { const l = logs[R.host[i]]; l.n++; if (R.t[i] < l.from) l.from = R.t[i]; if (R.t[i] > l.to) l.to = R.t[i]; if (R.id[i] === 4624 && !(R.flags[i] & FLAG.ZEEK)) l.logons++; }
+
+      // services Zeek and Windows seem to call by different names: the names are alike and mostly the same people use them
+      if (zeekIP.some(Boolean)) {
+        const who = new Map(), from = new Map();
+        for (let i = 0; i < n; i++) if (R.kind[i] === KIND.TICKET && svcType[svc[i]] === 2 && !drop[i] && !isMachine[user[i]]) { const v = svc[i]; if (!who.has(v)) { who.set(v, new Set()); from.set(v, 0); } who.get(v).add(user[i]); from.set(v, from.get(v) | (R.flags[i] & FLAG.ZEEK ? 1 : 2)); }
+        const bare = (s) => s.toLowerCase().replace(/^.*\\/, '').replace(/^(svc|srv|sa|service)[-_.]?|[-_.]?(svc|service)$/g, ''), out = [];
+        for (const [z, a] of who) {
+          const zn = places.list[z];
+          if (from.get(z) !== 1 || !zn.includes('/')) continue;
+          const [cls, h] = zn.toLowerCase().split('/'), fit = [];
+          for (const [w, b] of who) {
+            if (from.get(w) !== 2) continue;
+            const x = bare(places.list[w]);
+            if (x.length < 2 || !(h === x || cls === x || (x.length > 2 && (h.startsWith(x) || (h.length > 2 && x.startsWith(h)) || cls.startsWith(x))))) continue;
+            let both = 0; for (const u of a) if (b.has(u)) both++;
+            if (both >= Math.min(a.size, b.size) * 0.35) fit.push([places.list[w], h === x ? 1 : 0]);
+          }
+          const best = fit.filter((f) => f[1]).length ? fit.filter((f) => f[1]) : fit;
+          if (best.length === 1) out.push([zn, best[0][0]]);
+        }
+        notes.alike = out.filter(([, w]) => out.filter((o) => o[1] === w).length === 1);
+      }
 
       return {
         n, t0: n ? R.t[0] : 0, t1: n ? R.t[n - 1] : 0,
@@ -2544,7 +2615,7 @@ root.StraylogonWinevtx = { parseEvtxFileAsync };
     await S.add(files, opt, onProgress);
     for (const f of S.files()) if (opt && opt.zones && opt.zones[f.name]) S.setZone(f.id, opt.zones[f.name]);
     if (onProgress) onProgress(1, 0, 'Joining events and scoring');
-    return S.merge();
+    return S.merge(opt);
   }
 
   const api = { open, read, sniff, csvRows, evtxRecords };
@@ -2622,8 +2693,9 @@ root.StraylogonWinevtx = { parseEvtxFileAsync };
       for (const x of l) c.take(x.f.part, x.f.id, x.shift);
       return c;
     }
-    function merge() {
-      const log = gather().finish();
+    // opt.alias: services that go by two names, see collect.js
+    function merge(opt) {
+      const log = gather().finish(opt);
       const all = { records: 0, other: 0, bad: 0, expected: 0, got: 0, badChunks: 0, ap: 0, noTime: 0, bytes: 0, errors: trouble, bareTime: false, files: [] };
       for (const f of open) {
         for (const k of ['records', 'other', 'bad', 'expected', 'got', 'badChunks', 'ap', 'noTime']) all[k] += f.stats[k];
@@ -3263,8 +3335,8 @@ root.StraylogonWinevtx = { parseEvtxFileAsync };
         if (!L) continue;
         const each = (f) => { const l = v.toLowerCase().split(',').filter(Boolean).map(f); return l.length && l.every((x) => x !== null && x !== undefined) ? l.flat() : null; };
         switch (field) {
-          case 'user': { const t = anyOf(v, (x) => userMatcher(x, ctx)); if (t) { const h = overNames(L.accounts, t); m = (c) => h[L.convUser[c]] === 1; on = 'path'; if (!neg && /\$|^(system|dwm|umfd|local|network)/i.test(v)) wants.machine = true; } break; }
-          case 'src': { const t = anyOf(v, FE.placeMatcher); if (t) { const h = overNames(L.places, t); m = (c) => h[L.convSrc[c]] === 1; on = 'path'; } break; }
+          case 'user': { const t = anyOf(v, (x) => userMatcher(x, ctx)); if (t) { const h = overNames(L.accounts, t); m = (c) => h[L.convUser[c]] === 1; on = 'path'; if (!neg) { wants.tgt = true; if (/\$|^(system|dwm|umfd|local|network)/i.test(v)) wants.machine = true; } } break; }
+          case 'src': { const t = anyOf(v, FE.placeMatcher); if (t) { const h = overNames(L.places, t); m = (c) => h[L.convSrc[c]] === 1; on = 'path'; if (!neg) wants.tgt = true; } break; }
           case 'svc': { const t = anyOf(v, FE.placeMatcher); if (t) { const h = overNames(L.places, t); m = (c) => h[L.convSvc[c]] === 1; on = 'path'; if (!neg && /krbtgt/i.test(v)) wants.tgt = true; } break; }
           case 'event': { const l = each(code); if (l) { m = (i) => l.includes(L.id[i]) && !(L.flags[i] & 16); if (!neg && l.some((x) => x === 4768)) wants.tgt = true; } break; }
           case 'enc': { const l = each((x) => ENC[x] || (code(x) === null ? null : [code(x)])); if (l) m = (i) => l.includes(L.enc[i]) && (L.kind[i] === 1 || L.kind[i] === 2); break; }
@@ -3537,169 +3609,6 @@ root.StraylogonWinevtx = { parseEvtxFileAsync };
   root.StraylogonPager = api;
 })(typeof self !== 'undefined' ? self : typeof globalThis !== 'undefined' ? globalThis : this);
 
-/* straylogon host graph — the data behind the one-host view: who one account or machine dealt with, worst first, and how to draw each
- * link, where everything goes, and which labels fit. No DOM, runs under Node too. The viewer does the drawing with d3.
- * Copyright (c) 2026 Alistair Lamb · MIT License */
-(function (root) {
-  'use strict';
-  const HIGH = 60, MEDIUM = 40;   // the same bands as rules.js
-  const LIMIT = 24;               // neighbours shown at once around a host; the rest fold into "N more"
-
-  function band(score) { return score >= HIGH ? 'high' : score >= MEDIUM ? 'medium' : score > 0 ? 'low' : 'none'; }
-
-  // The graph has two kinds of thing, accounts (a:lgrove) and machines or services (m:FILE01), and a link always joins
-  // one of each. Around an account: the machines it signed in from and what it signed in to. Around a machine: the
-  // accounts that signed in from it, or to it.
-  // convs need src, user, svc, n, first; scoreOf(conv) -> number.
-  function neighbours(convs, center, scoreOf) {
-    const by = new Map(), acct = center[0] === 'a', name = center.slice(2);
-    const add = (key, c, dir) => {
-      let n = by.get(key);
-      if (!n) by.set(key, n = { key, convs: [], score: 0, signins: 0, out: false, in: false, first: Infinity });
-      if (n.convs[n.convs.length - 1] !== c) { n.convs.push(c); n.signins += c.n; }
-      n.score = Math.max(n.score, scoreOf(c));
-      n[dir] = true;
-      n.first = Math.min(n.first, c.first);
-    };
-    for (const c of convs) {
-      if (acct) { if (c.user === name) { add('m:' + c.src, c, 'in'); add('m:' + c.svc, c, 'out'); } } else {
-        if (c.src === name) add('a:' + c.user, c, 'out');
-        if (c.svc === name) add('a:' + c.user, c, 'in');
-      }
-    }
-    return Array.from(by.values()).sort((a, b) => b.score - a.score || b.signins - a.signins || (a.key < b.key ? -1 : 1));
-  }
-
-  // How many to show, and how many fold into "N more".
-  function cut(list, limit) {
-    const n = limit == null ? LIMIT : limit;
-    return { shown: list.slice(0, n), more: Math.max(0, list.length - n) };
-  }
-
-  // Line width from sign-ins, on a log scale capped at 7 px, so one busy service doesn't drown out the rest.
-  function width(signins, most) {
-    if (!(signins > 0)) return 1;
-    const top = Math.log10(1 + Math.max(signins, most || signins));
-    return Math.min(7, 1 + 6 * Math.log10(1 + signins) / (top || 1));
-  }
-
-  // ---- one account or machine in the middle, its neighbours on a ring that fills the canvas
-
-  // Node radius from sign-ins: a log scale from 4 to 11 px, so the busiest doesn't dwarf everything else.
-  function radius(signins, most) {
-    if (!(signins > 0)) return 4;
-    const top = Math.log10(1 + Math.max(signins, most || signins));
-    return Math.min(11, 4 + 7 * Math.log10(1 + signins) / (top || 1));
-  }
-
-  // A label cut to fit, with an ellipsis: measure(text) -> pixels.
-  function fit(text, max, measure) {
-    if (measure(text) <= max) return text;
-    let lo = 0, hi = text.length;
-    while (lo < hi) { const mid = (lo + hi + 1) >> 1; if (measure(text.slice(0, mid) + '…') <= max) lo = mid; else hi = mid - 1; }
-    return text.slice(0, Math.max(1, lo)) + '…';
-  }
-
-  // Places for the neighbours, in the order given (worst first): alternately right and left of the middle, top to
-  // bottom, evenly spaced in height on an ellipse that fills the canvas, so labels stacked down each side never share
-  // a line. Labels sit level, outside their node: to the right on the right half, to the left on the left half.
-  // items: [{ id, w }] (w: label width in px). -> { cx, cy, rx, ry, at: [{ x, y, side }] } in canvas pixels.
-  function layout(W, H, items, opt) {
-    const o = Object.assign({ pad: 18, gap: 18, top: 16, bottom: 18 }, opt);
-    const cy = o.top + (H - o.top - o.bottom) / 2;
-    const ry = Math.max(40, (H - o.top - o.bottom) / 2 - 4);
-    const wR = Math.max(0, ...items.filter((_, i) => i % 2 === 0).map((x) => x.w));
-    const wL = Math.max(0, ...items.filter((_, i) => i % 2 === 1).map((x) => x.w));
-    // as wide as the labels on each side allow, the middle moved over if one side's labels are longer
-    const rx = Math.max(70, (W - 2 * o.pad - wR - wL - 2 * o.gap) / 2);
-    const cx = Math.max(o.pad + wL + o.gap + rx, Math.min(W / 2, W - o.pad - wR - o.gap - rx)) || W / 2;
-    const nR = Math.ceil(items.length / 2), nL = Math.floor(items.length / 2);
-    const at = items.map((_, i) => {
-      const right = i % 2 === 0, n = right ? nR : nL, k = i >> 1;
-      // a few neighbours spread out to fill the height too; many keep an even spacing that never reaches the poles
-      const m = n < 2 ? 0 : Math.max(1 - 1 / n, Math.min(0.9, 0.45 + 0.1 * n));
-      const y = cy + ry * (n < 2 ? 0 : -m + k * (2 * m / (n - 1)));
-      const dx = rx * Math.sqrt(Math.max(0, 1 - Math.pow((y - cy) / ry, 2)));
-      return { x: cx + (right ? dx : -dx), y, side: right ? 'r' : 'l' };
-    });
-    return { cx, cy, rx, ry, at };
-  }
-
-  // The collision pass. Each label has places it may go, best first; the most important label goes first and takes
-  // the first place that overlaps nothing already there (fixed: boxes nothing may cover, like nodes). A label with
-  // no free place is hidden, so the least important are the ones that go.
-  // labels: [{ id, prio, at: [{ x0, y0, x1, y1, ... }] }] -> Map id -> the chosen place, or null when hidden
-  const hits = (a, b, m) => a.x0 < b.x1 + m && b.x0 < a.x1 + m && a.y0 < b.y1 + m && b.y0 < a.y1 + m;
-  function place(labels, fixed, margin) {
-    const m = margin == null ? 1 : margin;
-    const taken = (fixed || []).slice();
-    const out = new Map();
-    labels.slice().sort((a, b) => b.prio - a.prio).forEach((l) => {
-      const ok = l.at.find((box) => !taken.some((t) => t.owner !== l.id && hits(box, t, m)));
-      out.set(l.id, ok || null);
-      if (ok) taken.push(ok);
-    });
-    return out;
-  }
-  function overlaps(boxes, margin) {
-    let n = 0;
-    for (let i = 0; i < boxes.length; i++) for (let j = i + 1; j < boxes.length; j++) if (hits(boxes[i], boxes[j], margin == null ? 0 : margin)) n++;
-    return n;
-  }
-
-  // The whole drawing for one host: where each neighbour goes, how big and what colour, and where each label goes.
-  // ns: neighbours() output (already cut), more: how many didn't fit, measure(text, kind) -> px for 'node' or 'edge'.
-  function draw(W, H, center, ns, more, measure) {
-    const maxB = Math.max(1, ...ns.map((n) => n.signins));
-    const cap = Math.max(90, Math.min(220, W * 0.2));
-    const items = ns.map((n) => ({ id: n.key, name: n.name || n.key, score: n.score, signins: n.signins, say: n.say || '' }));
-    if (more) items.push({ id: 'more:' + center.id, more, name: more + ' more', score: -1, signins: 0 });
-    for (const it of items) { it.text = fit(it.name, cap, (t) => measure(t, 'node')); it.w = measure(it.text, 'node'); }
-    const L = layout(W, H, items.map((it) => ({ id: it.id, w: it.w + 14 })));
-    const nodes = items.map((it, i) => Object.assign(it, L.at[i], { r: it.more ? 9 : radius(it.signins, maxB), band: it.more ? 'more' : band(it.score) }));
-    const c = { id: center.id, x: L.cx, y: L.cy, r: 13, text: fit(center.name || center.id, cap * 1.4, (t) => measure(t, 'center')) };
-    c.w = measure(c.text, 'center');
-    const LH = 14, EH = 13;
-    // nothing may cover a node, or the middle's label (it has its own background, under the middle node)
-    const fixed = nodes.map((n) => ({ x0: n.x - n.r, y0: n.y - n.r, x1: n.x + n.r, y1: n.y + n.r, owner: n.id }));
-    fixed.push({ x0: c.x - c.r, y0: c.y - c.r, x1: c.x + c.r, y1: c.y + c.r, owner: c.id });
-    c.box = { x0: c.x - c.w / 2 - 5, y0: c.y + c.r + 3, x1: c.x + c.w / 2 + 5, y1: c.y + c.r + 3 + LH + 4, owner: c.id };
-    fixed.push(c.box);
-    const labels = [];
-    for (const n of nodes) {
-      const at = [];
-      for (const dy of [0, -4, 4, -8, 8, -12, 12]) {
-        const y = n.y + dy, x0 = n.side === 'r' ? n.x + n.r + 5 : n.x - n.r - 5 - n.w;
-        at.push({ x0, y0: y - LH / 2, x1: x0 + n.w, y1: y + LH / 2, tx: n.side === 'r' ? x0 : x0 + n.w, ty: y, anchor: n.side === 'r' ? 'start' : 'end' });
-      }
-      labels.push({ id: n.id, prio: (n.more ? 1000 : n.score) * 10 + 5 + Math.min(4, Math.log10(1 + n.signins) / 3), at });
-      const t = n.more ? '' : n.say;       // what the worst rule said, for links that score
-      n.edgeText = t;
-      if (!t) continue;
-      const w = measure(t, 'edge') + 6;
-      labels.push({ id: 'e:' + n.id, prio: n.score * 10 + 2, at: [0.55, 0.45, 0.65, 0.38, 0.72, 0.3].map((f) => {
-        const x = c.x + (n.x - c.x) * f, y = c.y + (n.y - c.y) * f;
-        return { x0: x - w / 2, y0: y - EH / 2, x1: x + w / 2, y1: y + EH / 2, tx: x, ty: y, anchor: 'middle' };
-      }) });
-    }
-    const placed = place(labels, fixed, 1.5);
-    for (const n of nodes) { n.label = placed.get(n.id); n.edgeLabel = n.edgeText ? placed.get('e:' + n.id) : null; }
-    return { center: c, nodes, cx: L.cx, cy: L.cy };
-  }
-
-  // ---- play: the window slides through time at its own width, as it does for the Sankey
-  function playStep(a, w, t0, t1, elapsed, sweep) {
-    const next = a + (t1 - t0 - w) * (elapsed / sweep);
-    return next + w >= t1 ? { a: t1 - w, done: true } : { a: next, done: false };
-  }
-  // a connection shows while any of its conversations overlaps the window
-  const live = (convs, win) => convs.some((c) => c.first <= win[1] && c.last >= win[0]);
-
-  const api = { HIGH, MEDIUM, LIMIT, band, neighbours, cut, width, radius, fit, layout, place, overlaps, draw, playStep, live };
-  if (typeof module !== 'undefined' && module.exports) module.exports = api;
-  root.StraylogonHostGraph = api;
-})(typeof self !== 'undefined' ? self : typeof globalThis !== 'undefined' ? globalThis : this);
-
 /* straylogon interest — which sign-ins the page shows first: every path that scores 40 or more, and what the same account
  * or machine did in the ten minutes around whatever gave it its score, so a lead isn't one line floating in space.
  * No DOM, runs under Node too.
@@ -3730,87 +3639,225 @@ root.StraylogonWinevtx = { parseEvtxFileAsync };
   root.StraylogonInterest = api;
 })(typeof self !== 'undefined' ? self : typeof globalThis !== 'undefined' ? globalThis : this);
 
-/* straylogon map — the whole domain as machines and the accounts that move between them: what goes on it, worst first, and
- * where it sits. Every sign-in goes through a controller, so controllers are left off unless asked for; with them on, all
- * lines run to the middle and the rest is hard to see. No DOM; d3's forces are passed in, so it runs under Node too.
+/* straylogon map — who went where, as machines joined by the accounts that moved between them. What matters is laid out in
+ * the middle, what happened around it is small and at the edge, and a fan of alike things is one bubble until it's opened.
+ * Works out what is on the map and where it sits. No DOM; d3's forces are passed in, so it runs under Node too.
  * Copyright (c) 2026 Alistair Lamb · MIT License */
 (function (root) {
   'use strict';
-  const LIMIT = 150;
+  const LIMIT = 150, FOLD = 5, FOLD_PLAIN = 10, COLOURS = 6, OPEN = 40;
+  const NAMES = { workstation: ['workstation', 'workstations'], server: ['server', 'servers'], dc: ['controller', 'controllers'], service: ['service account', 'service accounts'], address: ['address', 'addresses'], domain: ['domain', 'domains'], ntlm: ['unnamed server', 'unnamed servers'], account: ['account', 'accounts'] };
 
-  // convs need i, src, user, svc, n, legs. opt: { scoreOf, limit, dcs: draw the controllers, most: links at most }
-  // -> { nodes: [{ id, score, n, dc }], links: [{ id, a, b, convs, users, score, n }], wires: [{ a, b, n }], more: machines left out }
-  function build(convs, opt) {
-    const { scoreOf } = opt, limit = opt.limit || LIMIT, by = new Map(), own = new Map();
-    for (const c of convs) {
-      if (c.src === c.svc) { own.set(c.src, (own.get(c.src) || 0) + c.n); continue; }   // signed in at the machine itself: nothing moved
-      const id = c.src + '\n' + c.svc;
-      let l = by.get(id);
-      if (!l) by.set(id, l = { id, a: c.src, b: c.svc, convs: [], users: new Set(), score: 0, n: 0 });
-      l.convs.push(c); l.users.add(c.user); l.n += c.n; l.score = Math.max(l.score, scoreOf(c));
+  // What each place in a log is. Nothing in a sign-in log says "workstation", so a machine that several different people
+  // sign in to over the network is taken for a server, and one that people only sign in from for a workstation. One with a
+  // single account that goes round many others from it, as backup and monitoring do, is a server too.
+  function kinds(L) {
+    const out = new Map(), dcs = new Set(L.dcs), into = new Map(), from = new Map(), round = new Map();
+    for (let c = 0; c < L.convSrc.length; c++) {
+      const u = L.convUser[c], s = L.convSrc[c], v = L.convSvc[c];
+      if (L.isMachine[u] || L.isSystem[u]) continue;
+      if (!from.has(s)) from.set(s, u); else if (from.get(s) !== u) from.set(s, -1);
+      if (s !== v && L.svcType[v] === 1) { round.set(s, (round.get(s) || 0) + 1); let x = into.get(v); if (!x) into.set(v, x = new Set()); if (x.size < 4) x.add(u); }
     }
-    const all = Array.from(by.values()).sort((x, y) => y.score - x.score || y.n - x.n || (x.id < y.id ? -1 : 1));
-    const nodes = new Map(), links = [], left = new Set();
-    const node = (id) => { let x = nodes.get(id); if (!x) nodes.set(id, x = { id, score: 0, n: 0, dc: false }); return x; };
-    for (const l of all) {
+    L.places.forEach((p, i) => {
+      const t = L.svcType[i], reached = into.has(i) ? into.get(i).size : 0;
+      out.set(p, dcs.has(i) ? 'dc' : t === 3 ? 'domain' : t === 4 ? 'ntlm' : t === 2 ? 'service' : /^[\d.]+$|:/.test(p) ? 'address' : reached >= 4 || !from.has(i) || (reached >= 2 && from.get(i) >= 0 && round.get(i) >= 10) ? 'server' : 'workstation');
+    });
+    return out;
+  }
+
+  // convs need i, src, user, svc, n, legs. opt: { scoreOf, kindOf(id), min: the score that matters, limit, dcs: draw the
+  // controllers, open: Map of bubble id -> how many to show, first: accounts that have a colour already, in order, center: 'm:WS1' or 'a:lgrove' for one machine or account }
+  // -> { nodes: [{ id, kind, score, n, core, members }], links: [{ id, a, b, who, users, convs, score, n, core }],
+  //      wires: [{ id, a, b }], heroes: [accounts, by which colour is theirs], more: how many were left out, plain }
+  function build(convs, opt) {
+    const { scoreOf, kindOf } = opt, min = opt.min === undefined ? 40 : opt.min, open = opt.open || new Map(), mid = opt.center || '', me = mid.slice(2);
+    if (mid) convs = convs.filter((c) => (mid[0] === 'a' ? c.user === me : c.src === me || c.svc === me));
+    // the accounts worth a colour: the ones that did something worth a look to a named target; around one machine, anyone
+    const rank = new Map();
+    for (const c of convs) {
+      const s = scoreOf(c), k = kindOf(c.svc);
+      if (!mid && (s < min || k === 'domain')) continue;
+      const r = rank.get(c.user) || [0, 0]; rank.set(c.user, [Math.max(r[0], k === 'domain' ? Math.min(s, min - 1) : s), r[1] + (mid ? c.n : 1)]);
+    }
+    const top = mid[0] === 'a' ? [me] : Array.from(rank).sort((x, y) => y[1][0] - x[1][0] || y[1][1] - x[1][1] || (x[0] < y[0] ? -1 : 1)).slice(0, COLOURS).map(([u]) => u), hero = new Set(top), heroes = Array(COLOURS).fill('');
+    // an account keeps its colour from one picture to the next
+    const first = (opt.first || []).slice(0, COLOURS); first.forEach((u, i) => { if (hero.has(u)) heroes[i] = u; });
+    for (const u of top) if (!heroes.includes(u)) { let i = heroes.findIndex((x, k) => !x && !first[k]); if (i < 0) i = heroes.indexOf(''); heroes[i] = u; }
+
+    const by = new Map(), add = (a, b, c, score) => {
+      const who = hero.has(c.user) ? c.user : '', id = a + '\n' + b + '\n' + who;
+      let l = by.get(id);
+      if (!l) by.set(id, l = { id, a, b, who, users: new Set(), convs: [], score: 0, n: 0, core: false });
+      l.convs.push(c); l.users.add(c.user); l.n += c.n; if (score > l.score) l.score = score;
+    };
+    for (const c of convs) {
+      const s = scoreOf(c);
+      if (mid[0] === 'a') { add(c.src, mid, c, s); if (c.src !== c.svc) add(mid, c.svc, c, s); } else if (c.src !== c.svc) add(c.src, c.svc, c, s);   // signed in at the machine itself: nothing moved
+    }
+    let links = Array.from(by.values()).sort((x, y) => y.score - x.score || y.n - x.n || (x.id < y.id ? -1 : 1));
+    const plain = !links.some((l) => l.score >= min) && !mid;
+    for (const l of links) l.core = plain || !!mid || l.score >= min;
+
+    // ---- fans: one end the same, the other ends alike, and nothing else that matters about them
+    const center = mid[0] === 'm' ? me : mid, ends = new Map(), end = (k, l) => { let x = ends.get(k); if (!x) ends.set(k, x = []); x.push(l); };
+    for (const l of links) if (l.core) { end(l.a, l); end(l.b, l); }
+    const groups = new Map(), kind = (id) => (id.startsWith('a:') ? 'account' : kindOf(id));
+    for (const [k, l] of ends) {
+      if (l.length !== 1 || k === center || kind(k) === 'domain') continue;
+      const out = l[0].b === k, hub = out ? l[0].a : l[0].b, level = l[0].score >= min ? 1 : 0, id = '+' + (out ? '>' : '<') + '|' + hub + '|' + l[0].who + '|' + kind(k) + '|' + level;
+      let g = groups.get(id); if (!g) groups.set(id, g = { id, hub, kind: kind(k), members: [], score: 0 }); g.members.push([k, l[0]]); if (l[0].score > g.score) g.score = l[0].score;
+    }
+    const inside = new Map(), bubbles = new Map(), opened = [];
+    for (const g of groups.values()) {
+      if (g.members.length < (plain || (mid && g.score < min) ? FOLD_PLAIN : FOLD)) continue;
+      g.members.sort((x, y) => y[1].score - x[1].score || y[1].n - x[1].n || (x[0] < y[0] ? -1 : 1));
+      const show = open.get(g.id) || 0; if (show) opened.push(g.id);
+      const rest = g.members.slice(show); if (rest.length < 2) continue;
+      for (const [k] of rest) inside.set(k, g.id);
+      bubbles.set(g.id, { id: g.id, kind: g.kind, members: rest.map(([k]) => k) });
+    }
+    if (inside.size) {
+      const merged = new Map();
+      for (const l of links) {
+        const a = inside.get(l.a) || l.a, b = inside.get(l.b) || l.b, id = a + '\n' + b + '\n' + l.who, m = merged.get(id);
+        if (a === b) continue;
+        if (!m) { merged.set(id, a === l.a && b === l.b ? l : { ...l, id, a, b, users: new Set(l.users), convs: l.convs.slice() }); continue; }
+        for (const u of l.users) m.users.add(u); for (const c of l.convs) m.convs.push(c); m.n += l.n; m.score = Math.max(m.score, l.score); m.core = m.core || l.core;
+      }
+      links = Array.from(merged.values()).sort((x, y) => y.score - x.score || y.n - x.n || (x.id < y.id ? -1 : 1));
+    }
+
+    const nodes = new Map(), kept = [], left = new Set(), limit = opt.limit || LIMIT;
+    const node = (id) => { let x = nodes.get(id); if (!x) { const b = bubbles.get(id); nodes.set(id, x = { id, kind: b ? b.kind : kind(id), score: 0, n: 0, core: false, members: b ? b.members : null }); } return x; };
+    if (mid && links.length) node(center).core = true;
+    for (const l of links) {
       const fresh = (nodes.has(l.a) ? 0 : 1) + (nodes.has(l.b) ? 0 : 1);
       if (nodes.size + fresh > limit) { for (const k of [l.a, l.b]) if (!nodes.has(k)) left.add(k); continue; }
-      const a = node(l.a), b = node(l.b); links.push(l);
-      for (const x of [a, b]) { x.score = Math.max(x.score, l.score); x.n += l.n; }
+      const a = node(l.a), b = node(l.b); kept.push(l);
+      for (const x of [a, b]) { x.score = Math.max(x.score, l.score); x.n += l.n; x.core = x.core || l.core; }
     }
     for (const k of nodes.keys()) left.delete(k);
-    // who asked which controller, as thin lines of their own
+    // who asked which controller, as faint lines of their own
     const wires = new Map();
-    if (opt.dcs) for (const l of links) for (const c of l.convs) for (const g of c.legs || []) if (g.dc) {
-      const d = node(g.dc); d.dc = true;
-      if (g.dc === l.a) continue;
-      const id = l.a + '\n' + g.dc; let w = wires.get(id); if (!w) wires.set(id, w = { id, a: l.a, b: g.dc, n: 0 }); w.n += g.n;
+    if (opt.dcs) for (const l of kept) if (!l.a.startsWith('a:')) for (const c of l.convs) for (const g of c.legs || []) if (g.dc) {
+      const d = node(g.dc); d.core = true;
+      const id = l.a + '\n' + g.dc; if (g.dc !== l.a && !wires.has(id)) wires.set(id, { id, a: l.a, b: g.dc });
     }
-    return { nodes: Array.from(nodes.values()), links, wires: Array.from(wires.values()), more: left.size };
+    return { nodes: Array.from(nodes.values()), links: kept, wires: Array.from(wires.values()), heroes, more: left.size, plain, opened, center };
   }
 
-  // Settles the forces before anything is drawn, then fits the result to the canvas. d3's forces start from fixed places
-  // and use their own fixed random numbers, so the same log always gives the same picture.
-  function layout(g, W, H, d3, width) {
-    const n = g.nodes.length, at = new Map(g.nodes.map((x) => [x.id, x])), degree = new Map();
-    for (const l of g.links) for (const k of [l.a, l.b]) degree.set(k, (degree.get(k) || 0) + 1);
-    const links = g.links.map((l) => ({ source: l.a, target: l.b })), dcs = g.nodes.filter((x) => x.dc);
-    dcs.forEach((x, i) => { const r = dcs.length > 1 ? Math.min(W, H) * 0.09 : 0, a = i / dcs.length * 2 * Math.PI; x.fx = Math.cos(a) * r; x.fy = Math.sin(a) * r; });
-    const ratio = Math.max(0.6, Math.min(2.6, W / H)), room = Math.sqrt(W * H / Math.max(6, n));
-    const sim = d3.forceSimulation(g.nodes)
-      .force('link', d3.forceLink(links).id((x) => x.id).distance(room * 0.8).strength((l) => 0.5 / Math.min(degree.get(l.source.id), degree.get(l.target.id))))
-      .force('charge', d3.forceManyBody().strength(-room * 3.2).distanceMax(room * 8))
-      .force('x', d3.forceX(0).strength(0.045 / ratio)).force('y', d3.forceY(0).strength(0.045 * ratio))
-      .force('collide', d3.forceCollide((x) => 11 + Math.min(28, (width ? width(x.id) : 0) / 4)).iterations(2)).stop();
-    sim.tick(n > 300 ? 200 : 320);
-    const pad = { l: 26, r: 26, t: 50, b: 26 }, xs = g.nodes.map((x) => x.x), ys = g.nodes.map((x) => x.y);
-    const x0 = Math.min(...xs), x1 = Math.max(...xs), y0 = Math.min(...ys), y1 = Math.max(...ys);
-    const wide = width ? Math.max(0, ...g.nodes.map((x) => width(x.id))) + 14 : 0, iw = Math.max(60, W - pad.l - pad.r - wide), ih = Math.max(60, H - pad.t - pad.b);
-    const kx = Math.min(iw / Math.max(1, x1 - x0), 2.2), ky = Math.min(ih / Math.max(1, y1 - y0), 2.2);
-    const ox = pad.l + (iw - (x1 - x0) * kx) / 2, oy = pad.t + (ih - (y1 - y0) * ky) / 2;
-    for (const x of g.nodes) { x.x = ox + (x.x - x0) * kx; x.y = oy + (x.y - y0) * ky; delete x.fx; delete x.fy; }
-    return at;
-  }
+  const size = (x) => (x.members ? 22 : x.core ? 15 : 7);    // half an icon's height
 
-  // Which labels fit, worst machines first: to the right of the dot, or left, above or below it. boxes: what's already taken.
-  // On a crowded map only the machines that matter are named; the rest say who they are when pointed at.
-  const CROWD = 80, NAMED = 45;
-  function labels(nodes, size, width) {
-    const taken = nodes.map((x) => ({ x0: x.x - size(x), x1: x.x + size(x), y0: x.y - size(x), y1: x.y + size(x), id: x.id })), out = new Map();
-    const clear = (b, id) => taken.every((t) => t.id === id || b.x1 < t.x0 || b.x0 > t.x1 || b.y1 < t.y0 || b.y0 > t.y1);
-    const order = nodes.slice().sort((a, b) => b.score - a.score || b.dc - a.dc || b.n - a.n);
-    for (const x of nodes.length > CROWD ? order.filter((y, i) => i < NAMED || y.score >= 40 || y.dc) : order) {
-      const w = width(x.id), r = size(x) + 4, h = 6;
-      for (const [dx, dy, anchor] of [[r, 0, 'start'], [-r, 0, 'end'], [0, -r - 5, 'middle'], [0, r + 6, 'middle']]) {
-        const px = x.x + dx, a = anchor === 'start' ? px : anchor === 'end' ? px - w : px - w / 2, b = { x0: a - 1, x1: a + w + 1, y0: x.y + dy - h, y1: x.y + dy + h };
-        if (b.x0 < 2 || !clear(b, x.id)) continue;
-        taken.push(b); out.set(x.id, { dx, dy, anchor }); break;
+  // Pushes boxes (icon and name together) apart until none touch. fixed ones stay; the rest stay in the window.
+  function separate(nodes, box, B, rounds) {
+    for (let r = 0; r < (rounds || 120); r++) {
+      let moved = false;
+      for (let i = 0; i < nodes.length; i++) for (let j = i + 1; j < nodes.length; j++) {
+        const a = nodes[i], b = nodes[j];
+        if (a.pin && b.pin) continue;
+        const p = box(a), q = box(b), ox = p.w + q.w - Math.abs(a.x - b.x), oy = p.h + q.h - Math.abs(a.y + p.dy - b.y - q.dy);
+        if (ox <= 0 || oy <= 0) continue;
+        moved = true;
+        const both = a.pin || b.pin ? 1 : 0.5;
+        if (ox < oy) { const d = (a.x < b.x || (a.x === b.x && i < j) ? -1 : 1) * (ox * both + 0.5); if (!a.pin) a.x += d; if (!b.pin) b.x -= d; } else { const d = (a.y < b.y || (a.y === b.y && i < j) ? -1 : 1) * (oy * both + 0.5); if (!a.pin) a.y += d; if (!b.pin) b.y -= d; }
       }
+      for (const a of nodes) if (!a.pin) { const p = box(a); a.x = Math.max(B.x0 + p.w, Math.min(B.x1 - p.w, a.x)); a.y = Math.max(B.y0 + p.h - p.dy, Math.min(B.y1 - p.h - p.dy, a.y)); }
+      if (!moved) return;
     }
-    return { at: out, taken };
   }
 
-  const api = { LIMIT, CROWD, build, layout, labels };
+  // Where everything sits, in a W x H window. width(node) -> the width of its name in pixels. moved: Map of id -> [x, y] for
+  // what the person dragged, as shares of the window. was: where things were before a bubble was opened, to stay close to it. The same log always gives the same picture: d3's forces start from
+  // fixed places and use their own fixed random numbers.
+  function layout(g, W, H, d3, width, moved, was) {
+    const B = { x0: 10, x1: W - 10, y0: 52, y1: H - 12 }, core = g.nodes.filter((x) => x.core), rest = g.nodes.filter((x) => !x.core), many = rest.length > 45;
+    const box = (x) => { const s = size(x), named = x.core || !many; return { w: Math.max(s, named ? Math.min(150, width(x)) / 2 : 0) + 5, h: s + (named ? 8 : 0) + 4, dy: named ? 7 : 0 }; };
+    const cx = W / 2, cy = (B.y0 + B.y1) / 2;
+    if (g.center) sides(g, B, box, cx, cy);
+    else {
+      const at = new Map(core.map((x) => [x.id, x])), links = g.links.concat(g.wires).filter((l) => at.has(l.a) && at.has(l.b)).map((l) => ({ source: l.a, target: l.b }));
+      const reach = Math.max(120, Math.min(210, Math.sqrt(W * H / Math.max(4, core.length)) * 0.75));
+      let near = 0;
+      if (was) for (const x of core) {
+        const old = was.get(x.id), hub = old || Array.from(was.values()).find((o) => o.members && o.members.includes(x.id)) || (x.members && was.get(x.members[0]));
+        if (!hub) continue;
+        const a = near++ * 2.4, r = old ? 0 : 18 + 4 * Math.sqrt(near); x.x = hub.x - cx + Math.cos(a) * r; x.y = hub.y - cy + Math.sin(a) * r;
+      }
+      d3.forceSimulation(core).alpha(near ? 0.5 : 1).force('link', d3.forceLink(links).id((x) => x.id).distance(reach).strength(0.35)).force('charge', d3.forceManyBody().strength(-reach * 7)).force('x', d3.forceX(0).strength(0.05 * Math.min(1, H / W))).force('y', d3.forceY(0).strength(0.05 * Math.max(1, W / H)))
+        .force('collide', d3.forceCollide((x) => box(x).w * 0.7 + 14)).stop().tick(320);
+      // what matters gets the middle; the edge is kept for the rest
+      const mx = rest.length ? W * 0.13 : 46, my = rest.length ? H * 0.12 : 26, I = { x0: B.x0 + mx, x1: B.x1 - mx, y0: B.y0 + my, y1: B.y1 - my };
+      if (core.length) {
+        const xs = core.map((x) => x.x), ys = core.map((x) => x.y), x0 = Math.min(...xs), x1 = Math.max(...xs), y0 = Math.min(...ys), y1 = Math.max(...ys);
+        const kx = Math.min(1.9, (I.x1 - I.x0 - 90) / Math.max(1, x1 - x0)), ky = Math.min(1.9, (I.y1 - I.y0 - 50) / Math.max(1, y1 - y0));
+        for (const x of core) { x.x = cx + (x.x - (x0 + x1) / 2) * kx; x.y = cy - 6 + (x.y - (y0 + y1) / 2) * ky; }
+        separate(core, box, I);
+      }
+      around(g, core, rest, B, box, cx, cy, many, d3);
+    }
+    if (moved) for (const x of g.nodes) { const m = moved.get(x.id); if (m) { x.x = m[0] * W; x.y = m[1] * H; } }
+    for (const x of g.nodes) { delete x.pin; delete x.vx; delete x.vy; delete x.index; }
+    return new Map(g.nodes.map((x) => [x.id, x]));
+  }
+  // what isn't part of it, round the edge on the side of whatever it touched
+  function around(g, core, rest, B, box, cx, cy, many, d3) {
+    if (!rest.length) return;
+    const at = new Map(core.map((x) => [x.id, x])), lean = new Map(), all = new Map(rest.map((x) => [x.id, x]));
+    for (const l of g.links) for (const [k, o] of [[l.a, l.b], [l.b, l.a]]) if (all.has(k) && at.has(o) && !lean.has(k)) lean.set(k, Math.atan2(at.get(o).y - cy, at.get(o).x - cx));
+    for (const l of g.links) for (const [k, o] of [[l.a, l.b], [l.b, l.a]]) if (all.has(k) && !lean.has(k) && lean.has(o)) lean.set(k, lean.get(o) + 0.12);
+    let stray = 0; for (const l of g.links) for (const k of [l.a, l.b]) if (all.has(k) && !lean.has(k)) { const o = k === l.a ? l.b : l.a; lean.set(k, lean.has(o) ? lean.get(o) + 0.16 : 2.4 + 1.9 * stray++); }
+    const rx = (B.x1 - B.x0) / 2 - 34, ry = (B.y1 - B.y0) / 2 - 16;
+    rest.sort((x, y) => lean.get(x.id) - lean.get(y.id) || (x.id < y.id ? -1 : 1));
+    rest.forEach((x, i) => { const a = lean.get(x.id) + (i % 5 - 2) * 0.05; const k = 1 / Math.max(Math.abs(Math.cos(a)), Math.abs(Math.sin(a))); x.x = cx + Math.cos(a) * rx * Math.min(k, 1.25); x.y = cy + Math.sin(a) * ry * Math.min(k, 1.25); });
+    for (const x of core) x.pin = true;
+    if (many) {
+      for (const x of core) { x.fx = x.x; x.fy = x.y; }
+      d3.forceSimulation(core.concat(rest)).force('charge', d3.forceManyBody().strength((x) => (x.pin ? -500 : -70)).distanceMax(260)).force('x', d3.forceX(cx).strength(0.02)).force('y', d3.forceY(cy).strength(0.05)).force('collide', d3.forceCollide((x) => (x.pin ? 44 : 13))).stop().tick(160);
+      for (const x of core) { delete x.fx; delete x.fy; }
+    }
+    separate(core.concat(rest), box, B, many ? 40 : 160);
+  }
+  // one machine or account in the middle: what it was signed in to from on the left, what it reached on the right
+  function sides(g, B, box, cx, cy) {
+    const mid = g.nodes.find((x) => x.id === g.center), left = [], right = [], to = new Set(g.links.filter((l) => l.a === g.center).map((l) => l.b));
+    for (const x of g.nodes) if (x !== mid) (to.has(x.id) ? right : left).push(x);
+    if (mid) { mid.x = left.length && right.length ? cx : left.length ? cx + (B.x1 - B.x0) * 0.2 : cx - (B.x1 - B.x0) * 0.2; mid.y = cy; }
+    const H = B.y1 - B.y0, put = (l, dir) => {
+      l.sort((a, b) => b.score - a.score || !!a.members - !!b.members || b.n - a.n || (a.id < b.id ? -1 : 1));
+      const rows = Math.max(3, Math.floor(H / 58)), cols = Math.ceil(l.length / rows), room = (dir > 0 ? B.x1 - mid.x : mid.x - B.x0) - 70, first = Math.min(room, cols > 1 ? room * 0.45 : Math.max(190, room * 0.8)), step = cols > 1 ? (room - first) / (cols - 1) : 0;
+      l.forEach((x, i) => {
+        const c = Math.floor(i / rows), n = Math.min(rows, l.length - c * rows), k = i % rows, f = n === 1 ? 0 : k / (n - 1) * 2 - 1, tall = Math.min(H - 60, (n - 1) * 116);
+        x.y = cy - 6 + f * tall / 2; x.x = mid.x + dir * (first + c * step - (cols === 1 ? 46 * f * f : 0));
+      });
+    };
+    put(left, -1); put(right, 1);
+    if (mid) mid.pin = true;
+    separate(g.nodes, box, B, 60);
+  }
+
+  // A line from one icon to another, stopping short of the name under it, bowed when several run side by side. -> { d, x, y, angle (at the far end), at(f) }
+  function line(a, b, bow) {
+    const dx = b.x - a.x, dy = b.y - a.y, d = Math.hypot(dx, dy) || 1, ux = dx / d, uy = dy / d, mx = (a.x + b.x) / 2 - uy * bow, my = (a.y + b.y) / 2 + ux * bow;
+    const trim = (p, r) => { const ex = mx - p.x, ey = my - p.y, e = Math.hypot(ex, ey) || 1, down = ey / e, k = Math.min(r + (down > 0.35 ? (p.core ? 19 : 14) * Math.min(1, (down - 0.35) * 3.4) : 0), e * 0.8); return [p.x + ex / e * k, p.y + ey / e * k]; };
+    const [x1, y1] = trim(a, size(a) + 5), [x2, y2] = trim(b, size(b) + (b.core ? 10 : 8)), at = (f) => [(1 - f) * (1 - f) * x1 + 2 * f * (1 - f) * mx + f * f * x2, (1 - f) * (1 - f) * y1 + 2 * f * (1 - f) * my + f * f * y2];
+    return { d: 'M' + x1.toFixed(1) + ',' + y1.toFixed(1) + 'Q' + mx.toFixed(1) + ',' + my.toFixed(1) + ' ' + x2.toFixed(1) + ',' + y2.toFixed(1), x: x2, y: y2, angle: Math.atan2(y2 - my, x2 - mx) * 180 / Math.PI, at };
+  }
+  // how far each line bows: lines between the same two sit side by side
+  function bows(links) {
+    const by = new Map(), out = new Map();
+    for (const l of links) { const k = l.a < l.b ? l.a + '\n' + l.b : l.b + '\n' + l.a; if (!by.has(k)) by.set(k, []); by.get(k).push(l); }
+    for (const l of by.values()) l.forEach((x, i) => out.set(x.id, (i - (l.length - 1) / 2) * 34 * (x.a < x.b ? 1 : -1)));
+    return out;
+  }
+
+  // ---- play: the window slides through time at its own width
+  function playStep(a, w, t0, t1, elapsed, sweep) {
+    const next = a + (t1 - t0 - w) * (elapsed / sweep);
+    return next + w >= t1 ? { a: t1 - w, done: true } : { a: next, done: false };
+  }
+
+  const api = { LIMIT, FOLD, OPEN, NAMES, kinds, build, layout, size, separate, line, bows, playStep };
   if (typeof module !== 'undefined' && module.exports) module.exports = api;
   root.StraylogonMap = api;
 })(typeof self !== 'undefined' ? self : typeof globalThis !== 'undefined' ? globalThis : this);
@@ -3882,7 +3929,7 @@ root.StraylogonWinevtx = { parseEvtxFileAsync };
   let D = null;
   const S = { tz: (() => { try { return localStorage.getItem('straylogon-tz') === 'local' ? 'local' : 'utc'; } catch (e) { return 'utc'; } })(), metric: 'signins', scale: 'sqrt', colorBy: 'score', query: '', win: null, page: 0, expanded: new Set(), lastClick: null, cap: 0, anchor: null, sel: null, hover: null, playing: false, machine: false, tgt: false, odd: true, view: 'sankey', mapDC: false, clicked: new Set() };
   const BASE = { state: null, name: '', from: 0, to: 0, span: 0 };        // what an older log says is usual
-  const SET = { names: {}, namesText: '', expectedText: '', expected: new Set() };
+  const SET = { names: {}, namesText: '', expectedText: '', expected: new Set(), aliasText: '', alias: {} };
   let VIEW = null;  // last computed view: { convs, convMap, graph, mask }
 
   /* straylogon viewer: Reading logs (in a worker when the browser allows) and preparing them for the viewer.
@@ -3917,12 +3964,12 @@ root.StraylogonWinevtx = { parseEvtxFileAsync };
     if (op === 'build') {
       onProg(1, 0, 'Joining events and scoring');
       await new Promise((r) => setTimeout(r, 0));
-      const { log, stats } = session.merge(), J = StraylogonRules.judge(log, { expected: new Set(x.expected), state: x.state || undefined });
+      const { log, stats } = session.merge({ alias: x.alias }), J = StraylogonRules.judge(log, { expected: new Set(x.expected), state: x.state || undefined });
       J.state = null;
       return { log, stats, J, files: session.files() };
     }
     if (op === 'base') {                                    // an older log: only what's usual in it comes back, not its events
-      const one = StraylogonSession.create(), errors = await one.add(x.files, { names: x.names }, onProg), { log } = one.merge();
+      const one = StraylogonSession.create(), errors = await one.add(x.files, { names: x.names }, onProg), { log } = one.merge({ alias: x.alias });
       if (!log.n) return { n: 0, errors };
       return { state: StraylogonRules.judge(log, { expected: new Set(x.expected), until: x.until }).state, errors, t0: log.t0, t1: log.t1, n: log.n };
     }
@@ -4019,7 +4066,7 @@ root.StraylogonWinevtx = { parseEvtxFileAsync };
   }
   // merge whatever is open, score it, and show it. change: what to say about it afterwards
   async function build(opt) {
-    const r = await run('build', { expected: Array.from(SET.expected), state: BASE.state }, progress(opt.name || 'the logs'));
+    const r = await run('build', { expected: Array.from(SET.expected), alias: SET.alias, state: BASE.state }, progress(opt.name || 'the logs'));
     if (!r.log.n) throw new Error('no sign-in events are left');
     if (BASE.state && BASE.to > r.log.t0 + 3600) {          // a baseline has to come before what it's compared with
       dropBaseline();
@@ -4092,6 +4139,7 @@ root.StraylogonWinevtx = { parseEvtxFileAsync };
     const old = keep && S.sel && S.sel.type === 'finding' && D ? (() => { const f = D.J.findings[+S.sel.key], L = D.log; return { rule: f.rule, src: L.places[f.src], user: L.accounts[f.user], t: f.t0 }; })() : null;
     const win = keep ? S.win : null;
     if (HG.on) closeHostGraph(true);
+    MP.key = '';
     S.hover = null; hideTip();
     const first = !D, L = r.log, J = r.J;
     const convs = [];
@@ -4107,7 +4155,7 @@ root.StraylogonWinevtx = { parseEvtxFileAsync };
     const ids = Object.keys(L.counts).filter((k) => k !== '4672');
     D = {
       name, log: L, J, stats: r.stats, files: r.files, convs, n: L.n, t0: L.t0, t1: Math.max(L.t1, L.t0 + 1),
-      colSrc: colour(bySrc, L.places), colUser: colour(byUser, L.accounts), dcs: new Set(L.dcs.map((x) => L.places[x])), type: new Map(L.places.map((p, i) => [p, L.svcType[i]])),
+      colSrc: colour(bySrc, L.places), colUser: colour(byUser, L.accounts), dcs: new Set(L.dcs.map((x) => L.places[x])), kinds: StraylogonMap.kinds(L), type: new Map(L.places.map((p, i) => [p, L.svcType[i]])),
       sorted: { accounts: L.accounts.slice().sort(), places: L.places.slice().sort() }, hidden: { tgt: 0, machine: 0 }, ready: BASE.state ? { ...BASE } : null,
       sugg: { user: sugg(byUser, L.accounts), src: sugg(bySrc, L.places), svc: sugg(bySvc, L.places), dc: sugg(byDC, L.places), event: ids.map((v) => ({ v, d: EVENT[v] })), enc: ['rc4', 'aes', 'aes256', 'aes128', 'des'].map((v) => ({ v, d: '' })),
         logon: ['network', 'interactive', 'rdp', 'batch', 'service', 'unlock', 'cleartext', 'new', 'cached'].map((v) => ({ v, d: '' })), status: [['ok', ''], ['fail', 'any failure'], ['password', 'wrong password'], ['nouser', 'no such account'], ['blocked', 'disabled, locked or expired']].map(([v, d]) => ({ v, d })),
@@ -4144,7 +4192,7 @@ root.StraylogonWinevtx = { parseEvtxFileAsync };
   function rejudge() {
     if (!D) return;
     D.J = StraylogonRules.judge(D.log, { expected: SET.expected, state: BASE.state || undefined });
-    D.J.state = null;
+    D.J.state = null; MP.key = '';
     D.ready = BASE.state ? { ...BASE } : null;
     D.mask = D.maskAll = null;
     renderSub(VIEW);
@@ -4156,7 +4204,7 @@ root.StraylogonWinevtx = { parseEvtxFileAsync };
     const what = files.length > 1 ? files.length + ' older files' : files[0].name;
     showBusy('Reading ' + what, 'Learning what is usual', 0);
     try {
-      const r = await run('base', { files, names: SET.names, expected: Array.from(SET.expected), until: D.t0 }, progress(what));
+      const r = await run('base', { files, names: SET.names, expected: Array.from(SET.expected), alias: SET.alias, until: D.t0 }, progress(what));
       if (!r.n) throw new Error(r.errors.length ? r.errors[0].message : 'it has no sign-in events');
       if (r.t0 >= D.t0) throw new Error('it isn\'t older than the log on screen');
       Object.assign(BASE, { state: r.state, name: what, from: r.t0, to: Math.min(r.t1, D.t0), span: r.state.span });
@@ -4361,6 +4409,13 @@ root.StraylogonWinevtx = { parseEvtxFileAsync };
     }
     D.convTotal = d3.sum(total);
     return (D[all ? 'maskAll' : 'mask'] = { key, bits, every, odd });
+  }
+
+  // when the filter leaves nothing: how much it matches once everything hidden is shown
+  function hiddenMatches() {
+    if (!nonTime(S.query).trim()) return 0;
+    const was = [S.machine, S.tgt]; S.machine = S.tgt = true;
+    const n = computeView({ all: true }).shown; [S.machine, S.tgt] = was; return n;
   }
 
   function computeView(opt) {
@@ -4580,7 +4635,7 @@ root.StraylogonWinevtx = { parseEvtxFileAsync };
       gutL = PAD_X + Math.ceil(needL) + 8; gutR = PAD_X + Math.ceil(needR) + 8;
       const maxNodes = Math.max(1, ...['s', 'u', 'd', 'v'].map((k) => g.nodes.filter((n) => n.col === k).length));
       const pad = paged ? StraylogonPager.GAP : Math.max(2, Math.min(14, (H * 0.35) / maxNodes));
-      Hs = Math.min(H, 110 + maxNodes * 64);   // a handful of nodes shouldn't become giant slabs
+      Hs = Math.min(H, 34 + maxNodes * 52);   // a handful of nodes shouldn't become giant slabs
       const sk = d3.sankey()
         .nodeId((d) => d.id)
         .nodeAlign(d3.sankeyJustify)
@@ -4637,7 +4692,9 @@ root.StraylogonWinevtx = { parseEvtxFileAsync };
     const anim = opt.anim == null ? 450 : opt.anim;
     const view = computeView();
     VIEW_ODD = view.odd;
-    $('#emptyMsg').innerHTML = view.odd ? '<b>Nothing stands out here</b>' + fmtInt(view.every) + ' ordinary sign-ins in this log are hidden. <button class="chip" data-show="all">Show everything</button>' : '<b>No sign-ins match</b>Loosen the filter, widen the time window, or show what is hidden.';
+    const under = view.convs.length ? 0 : hiddenMatches();
+    $('#emptyMsg').innerHTML = view.odd && !nonTime(S.query).trim() ? '<b>Nothing stands out here</b>' + fmtInt(view.every) + ' ordinary sign-ins in this log are hidden. <button class="chip" data-show="all">Show everything</button>'
+      : under ? '<b>' + plural(under, 'matching sign-in') + ' hidden</b>What matches is ordinary, or Windows talking to itself. <button class="chip" data-show="hidden">Show ' + (under === 1 ? 'it' : 'them') + '</button>' : '<b>No sign-ins match</b>Loosen the filter, widen the time window, or show what is hidden.';
     if (S.view === 'map') {
       VIEW = { ...view, graph: { nodes: [], links: [], counts: {}, paths: new Map() }, pages: null, paged: false };
       if (S.sel && !selectionAlive()) S.sel = null;
@@ -4881,7 +4938,8 @@ root.StraylogonWinevtx = { parseEvtxFileAsync };
     const s = S.sel;
     if (s.type === 'conv') return VIEW.convMap.has(s.key);
     if (s.type === 'path') return VIEW.graph.paths.has(s.key);
-    if (s.type === 'mnode' || s.type === 'mlink') return S.view === 'map' && VIEW.convs.some((c) => (s.type === 'mnode' ? c.src === s.key || c.svc === s.key || c.legs.some((l) => l.dc === s.key) : c.src + '\n' + c.svc === s.key));
+    if (s.type === 'hnode') return VIEW.convs.some((c) => (s.key[0] === 'a' ? c.user === s.key.slice(2) : c.src === s.key.slice(2) || c.svc === s.key.slice(2) || c.legs.some((l) => l.dc === s.key.slice(2))));
+    if (s.type === 'mlink') return mapped() && !!MP.g.links.find((l) => l.id === s.key);
     if (s.type === 'node') return VIEW.graph.nodes.some((n) => n.id === s.key);
     return true;
   }
@@ -4901,7 +4959,7 @@ root.StraylogonWinevtx = { parseEvtxFileAsync };
   }
 
   function applyFocus() {
-    if (S.view === 'map') { focusMap(); return; }
+    if (mapped()) { focusMap(); return; }
     const keys = focusKeys();
     svg.classed('focus', !!keys);
     if (!keys) return;
@@ -4987,7 +5045,7 @@ root.StraylogonWinevtx = { parseEvtxFileAsync };
     ];
     if (view) parts.push('<span>Showing <b>' + fmtInt(view.shown) + '</b> of ' + plural(view.every, 'sign-in') + '</span>');
     const none = !interest().paths, held = S.odd && !none && view && !view.odd;
-    parts.push('<button class="chip" id="odd" aria-pressed="' + (S.odd && !none && !held) + '" title="' + (none ? 'No path here scores 40 or more, so everything is shown' : held ? 'Your filter asks for something by name, so everything it matches is shown. Click to keep everything shown when you clear it' : 'Paths that score 40 or more, and what the same account or machine did in the ten minutes around them. Click to show ' + (S.odd ? 'everything' : 'only those')) + '"' + (none ? ' disabled' : '') + '>' + (none ? 'Nothing scores 40: showing everything' : held ? 'Interesting only: paused by your filter' : S.odd ? 'Interesting only' : 'Everything') + '</button>');
+    parts.push('<button class="chip" id="odd" aria-pressed="' + (S.odd && !none && !held) + '" title="' + (none ? 'No path here scores 40 or more, so everything is shown' : held ? 'Your filter asks for something by name, so everything it matches is shown. Click to keep everything shown when you clear it' : 'Paths that score 40 or more, and what the same account or machine did in the ten minutes around them. Click to show ' + (S.odd ? 'everything' : 'only those')) + '"' + (none ? ' disabled' : '') + '>' + (none ? 'Nothing scores 40: showing everything' : held ? 'Interesting only (paused)' : S.odd ? 'Interesting only' : 'Everything') + '</button>');
     const chip = (id, on, off, shown, n, title) => (n ? '<button class="chip" id="' + id + '" aria-pressed="' + !shown + '" title="' + title + '">' + (shown ? on : off) + ' (' + fmtInt(n) + ')</button>' : '');
     parts.push(chip('machine', 'Hide machinery', 'Machinery hidden', S.machine, D.hidden.machine, 'Computer accounts talking to domain controllers, SYSTEM, desktop window and font sessions, and service sign-ins. Anything that scores 40 or more stays visible.'));
     parts.push(chip('tgt', 'Hide ticket-granting', 'Ticket-granting hidden', S.tgt, D.hidden.tgt, 'Ticket-granting tickets (4768). Drawn, everything would flow to krbtgt. They still count for the rules, and failed ones and those that score 40 or more stay visible.'));
@@ -5037,7 +5095,7 @@ root.StraylogonWinevtx = { parseEvtxFileAsync };
   }
   const cap = (s) => s.charAt(0).toUpperCase() + s.slice(1);
   const pathLabel = (c) => c.src + ' → ' + c.user + ' → ' + c.svc;
-  function bandColour(c) { return S.colorBy === 'score' ? shadeOf(scoreOf(c))[0] : 'var(--c' + (S.colorBy === 'src' ? D.colSrc.get(c.src) || 0 : D.colUser.get(c.user) || 0) + ')'; }
+  function bandColour(c) { if (mapped() && tint(c.user)) return tint(c.user); return S.colorBy === 'score' ? shadeOf(scoreOf(c))[0] : 'var(--c' + (S.colorBy === 'src' ? D.colSrc.get(c.src) || 0 : D.colUser.get(c.user) || 0) + ')'; }
   function convRow(c, but) {   // but: a finding the panel already names
     return '<div class="row" data-conv="' + esc(c.key) + '" tabindex="0"><span class="sw" style="background:' + bandColour(c) + '"></span>' +
       '<div class="m"><div title="' + esc(pathLabel(c)) + '">' + esc(pathLabel(c)) + '</div><div>' + plural(c.n, 'sign-in') + (c.fail ? ' · ' + fmtInt(c.fail) + ' failed' : '') + ' · ' + (c.last - c.first < 60 ? fmtWhen(c.first) : fmtWhen(c.first) + ' to ' + fmtWhen(c.last)) + '</div>' +
@@ -5099,14 +5157,12 @@ root.StraylogonWinevtx = { parseEvtxFileAsync };
     else if (s.type === 'help') html = helpHTML();
     else if (s.type === 'rules') html = rulesHTML();
     else if (s.type === 'files') html = filesHTML();
-    else if (s.type === 'mnode') html = mapNodeHTML(s.key);
     else if (s.type === 'mlink') html = mapLinkHTML(s.key);
     else if (s.type === 'changes') html = changesHTML();
     else if (s.type === 'finding') html = findingHTML(+s.key);
     else if (s.type === 'pair') html = pairHTML(s.key);
     else if (s.type === 'conv') html = convHTML((HG.on ? HG.view : VIEW).convMap.get(s.key));
     else if (s.type === 'hnode') html = hostHTML(s.key);
-    else if (s.type === 'hedge') html = edgeHTML(HG.edges.get(s.key));
     else if (s.type === 'path') html = pathHTML(VIEW.graph.paths.get(s.key));
     else if (s.type === 'node') html = nodeHTML(VIEW.graph.nodes.find((n) => n.id === s.key));
     detail.innerHTML = html || overviewHTML();
@@ -5139,7 +5195,7 @@ root.StraylogonWinevtx = { parseEvtxFileAsync };
   function coverageHTML() {
     const L = D.log, J = D.J, logs = L.logs.filter((x) => x.n).sort((a, b) => b.dc - a.dc || b.n - a.n), dcs = logs.filter((x) => x.dc), rest = logs.filter((x) => !x.dc && x.logons);
     const line = (dt, dd) => '<dt>' + dt + '</dt><dd>' + dd + '</dd>';
-    const nm = (x) => esc((x.key >= 0 ? L.places[x.key] : x.host.replace(/^zeek:/, 'Zeek at ')));
+    const nm = (x) => esc((x.key >= 0 ? L.places[x.key] : x.host.replace(/^zeek:/, ''))) + (x.zeek ? ' (Zeek)' : '');
     const few = (l) => l.slice(0, 5).map(nm).join(', ') + (l.length > 5 ? ' and ' + (l.length - 5) + ' more' : '');
     let h = '<h3>What these logs cover</h3><dl class="kv">';
     h += line('Controllers', dcs.length ? few(dcs) : 'none, so no Kerberos tickets');
@@ -5150,6 +5206,10 @@ root.StraylogonWinevtx = { parseEvtxFileAsync };
     if (dcs.length) h += line('Missing logs', J.info.tgtLog === 'gaps' ? Math.round(J.info.tgtGaps * 100) + '% of sign-ins have no ticket-granting ticket here, so another controller\'s log is probably missing. The no-tgt rule is off.' : J.info.tgtLog === 'short' ? 'Can\'t tell: that takes over 10 hours of log and 10 accounts.' : 'No sign of any.');
     if (L.notes.duplicates) h += line('Duplicates', fmtInt(L.notes.duplicates) + ' records were in more than one file and counted once');
     for (const x of L.notes.clocks || []) h += line('Clock', esc(L.places[x.host]) + ' runs about ' + fmtDur(Math.abs(x.gap)) + ' ' + (x.gap > 0 ? 'ahead of' : 'behind') + ' the controllers, going by ' + plural(x.n, 'sign-in') + ' both logged. Times are shown as logged.');
+    if (L.notes.zeekTwice) h += line('Seen twice', plural(L.notes.zeekTwice, 'request') + ' that Zeek and the controller both recorded, counted once');
+    if (dcs.some((x) => x.zeek)) h += line('Zeek', 'Doesn\'t record pre-authentication, so AS-REP roasting can\'t be found in ' + (dcs.every((x) => x.zeek) ? 'these logs' : 'what only Zeek saw') + '. For that, add the Security log from ' + esc(Array.from(new Set(dcs.filter((x) => x.zeek && !dcs.some((y) => !y.zeek && y.key === x.key)).map((x) => L.places[x.key]))).slice(0, 4).join(', ') || 'every controller') + '.');
+    const alike = (L.notes.alike || []).filter(([z]) => !(z in SET.alias));
+    if (alike.length) h += line('Two names?', 'Zeek and Windows seem to call these by different names, so their history is split:<br><span class="mono">' + alike.slice(0, 6).map(([z, w]) => esc(z + ' = ' + w)).join('<br>') + '</span>' + (alike.length > 6 ? '<br>and ' + (alike.length - 6) + ' more' : '') + '<br><button class="lnkb" data-act="alias">Count each pair as one</button>');
     const j = L.joins.ticket + L.joins.ntlm + L.joins.fail + L.joins.explicit;
     if (j) h += line('Joined', plural(j, 'sign-in') + ' logged by both a controller and the machine, counted once');
     return h + '</dl>';
@@ -5354,7 +5414,7 @@ root.StraylogonWinevtx = { parseEvtxFileAsync };
       ['score>=40', 'tag:kerberoast', 'enc:rc4', 'status:fail', 'auth:ntlm', 'user:svc_* !src:MON01,SCAN01,BACKUP01'].map((q) => '<p><a href="#" data-act="try" data-q="' + esc(q) + '"><code>' + esc(q) + '</code></a></p>').join('') +
       '<h3>Clicks</h3><p>The filter bar holds the whole filter, and clicks edit it. Click a source, account, controller or target to put it in the filter, replacing only that part. Hold Shift and click several to have any of them; they apply when you let go of Shift. Click it again, or press Esc, to take it back out. ↶ undoes the last change; it\'s the same as the browser\'s Back. Clicking a band only opens its details.</p>' +
       '<h3>Interesting only</h3><p>On to begin with, in every view. It keeps the paths that score 40 or more, and what the same account or machine did in the ten minutes around whatever gave them their score, drawn faintly. The top line always says how many sign-ins that is out of how many. Naming something in the filter shows all of it, ordinary or not.</p>' +
-      '<h3>The map</h3><p><b>Map</b> at the top draws machines as squares, service accounts as diamonds, and a line for everyone who went from one to the other. It follows the same filter, timeline and switches. Click a machine or a line for details, double-click a machine for its own graph. Controllers are left off, because every sign-in goes through one; <b>Controllers</b> puts them in the middle.</p>' +
+      '<h3>The map</h3><p><b>Map</b> at the top draws machines and services, and a line for each account that went from one to another. The pictures say what each is: a screen for a workstation, a rack for a server, a shield for a domain controller, a cog for a service account, a globe for an address with no name, a triangle for the domain. The accounts that matter have a colour each. Thick, glowing lines score high. What only happened around it is small, at the edge.</p><p>A fan of alike things is one bubble with a number; click it to open it. Drag anything to move it. Double-click a machine to put it in the middle with everything it dealt with: where people came from on the left, what was reached on the right. Controllers are left off, because every sign-in goes through one; <b>Controllers</b> puts them on.</p>' +
       '<h3>What\'s hidden</h3><p>Windows signs in to itself all day. <b>Machinery</b> is computer accounts talking to domain controllers, SYSTEM, the desktop window and font sessions, and service sign-ins. <b>Ticket-granting</b> is event 4768, which would send every band to krbtgt. The buttons at the top show them. Anything that scores 40 or more is never hidden, and naming them in the filter (<code>event:4768</code>, <code>user:WS-104$</code>) shows them too.</p>' +
       '<h3>Time</h3><p>The time window is part of the filter: dragging on the timeline writes <code>time:…</code>, and typing one moves the timeline. Times are in UTC (the <code>Z</code>) unless you switch the button under ▶ to <b>Local</b>. A time can name its own zone: <code>time:19:04-19:09-08:00</code>. When the log runs past midnight the term has dates. Delete the term, or double-click the timeline, for the whole log.</p>' +
       '<h3>Links</h3><p><b>Copy link</b> (🔗 by the filter) gives an address that opens this view. It all sits after the <code>#</code>, which browsers never send to a server. Names you clicked are written as numbers that mean nothing without the same log. Names you typed go in as you typed them, and the page tells you so. Whoever opens it loads the same log to see the view.</p>' +
@@ -5372,9 +5432,10 @@ root.StraylogonWinevtx = { parseEvtxFileAsync };
     if (a.dataset.find) { select({ type: 'finding', key: a.dataset.find }); return; }
     const act = a.dataset.act, find = (k) => (HG.on ? HG.view : VIEW).convMap.get(k);
     const clicked = (f, v) => S.clicked.add(f + ':' + v);
-    if (act === 'overview') { S.sel = null; applyFocus(); refreshDetail(); drawHostGraph(); }
+    if (act === 'overview') { S.sel = null; applyFocus(); refreshDetail(); }
     else if (act === 'help' || act === 'rules' || act === 'files') select({ type: act });
     else if (act === 'all') $('#odd').click();
+    else if (act === 'alias') { for (const [z, w] of D.log.notes.alike || []) if (!(z in SET.alias)) { SET.alias[z] = w; SET.aliasText = (SET.aliasText ? SET.aliasText + '\n' : '') + z + '=' + w; } changeFiles('zones', { zones: [] }, { zone: 'Services with two names paired' }); }
     else if (act === 'add-files') $('#file').click();
     else if (act === 'start-over') startOver();
     else if (act === 'save') openSave();
@@ -5383,8 +5444,8 @@ root.StraylogonWinevtx = { parseEvtxFileAsync };
     else if (act === 'try') setQuery(a.dataset.q);
     else if (act === 'more') addToken('score>=15');
     else if (act === 'graph') openHostGraph(a.dataset.v);
-    else if (act === 'hg-center') recenter(a.dataset.v);
-    else if (act === 'hg-sankey') { const f = a.dataset.v[0] === 'a' ? 'user' : a.dataset.f || 'src', v = a.dataset.v.slice(2); closeHostGraph(true); S.lastClick = null; clicked(f, v); setQuery(FE.set(qEl.value.trim(), f, v)); }
+    else if (act === 'hg-center') { if (HG.on) recenter(a.dataset.v); else openHostGraph(a.dataset.v); }
+    else if (act === 'hg-sankey') { const f = a.dataset.v[0] === 'a' ? 'user' : a.dataset.f || 'src', v = a.dataset.v.slice(2); if (HG.on) closeHostGraph(true); S.view = 'sankey'; showStage(); S.sel = null; S.lastClick = null; clicked(f, v); const q = FE.set(qEl.value.trim(), f, v); if (q === S.query) render({ timeline: true }); else setQuery(q); }
     else if (act === 'hide') { S.lastClick = null; clicked(a.dataset.f, a.dataset.v); setQuery(FE.hide(qEl.value.trim(), a.dataset.f, a.dataset.v)); }
     else if (act === 'clear-part') { S.lastClick = null; setQuery(FE.clear(qEl.value.trim(), a.dataset.f, a.dataset.v)); }
     else if (act === 'only-find') {
@@ -5694,7 +5755,7 @@ root.StraylogonWinevtx = { parseEvtxFileAsync };
       if (!S.playing) return;
       if (!playLast) playLast = now;
       if (now - playLast >= 170) {
-        const next = HGX.playStep(a, w, D.t0, D.t1, now - playLast, sweep);
+        const next = MX.playStep(a, w, D.t0, D.t1, now - playLast, sweep);
         a = next.a;
         playLast = now;
         moveBrush(a, w);
@@ -5710,259 +5771,52 @@ root.StraylogonWinevtx = { parseEvtxFileAsync };
   }
   $('#play').addEventListener('click', () => (S.playing ? stopPlay() : startPlay()));
 
-  /* straylogon viewer: The graph: one account or machine in the middle and everything it dealt with.
-   * Part of one block: build.mjs joins src/app/*.js in name order, so names declared in one part are seen by all.
-   * Copyright (c) 2026 Alistair Lamb · MIT License */
-  // ------------------------------------------------------------ host graph
-  // One account or machine in the middle and everything it dealt with around it, worst first, on a ring that fills the canvas.
-  // Accounts are round and machines are square; a link always joins one of each. Keys are a:lgrove and m:FILE01.
-  // Clicking a neighbour opens its panel; "Put it in the middle", or a double-click, moves the graph to it, and the
-  // breadcrumb (or Backspace) steps back. Only one is ever in the middle. Filters and hide lists apply, and the
-  // timeline at the bottom drives it, as it does the Sankey; nothing moves while it plays.
-  const HGX = StraylogonHostGraph;
-  const HG = { on: false, center: null, trail: [], limit: HGX.LIMIT, g: null, nodes: new Map(), edges: new Map(), view: null, maxB: 1 };
-  const hgSvg = d3.select('#hg');
-  const hgRoot = hgSvg.append('g'), hgEdges = hgRoot.append('g'), hgLabels = hgRoot.append('g'), hgNodes = hgRoot.append('g'), hgMid = hgRoot.append('g');
-  const hgZoom = d3.zoom().scaleExtent([0.3, 4]).on('zoom', (e) => hgRoot.attr('transform', e.transform));
-  hgSvg.call(hgZoom).on('dblclick.zoom', null);
-  const hgName = (k) => k.slice(2);
-  const hgSquare = (k) => k[0] === 'm';
-  const hgCtx = document.createElement('canvas').getContext('2d');
-  let hgFonts = null;
-  function hgMeasure(t, kind) {
-    const f = hgFonts || (hgFonts = (() => { const cs = getComputedStyle(document.documentElement); return { sans: cs.getPropertyValue('--sans'), mono: cs.getPropertyValue('--mono') }; })());
-    hgCtx.font = kind === 'edge' ? '600 10.5px ' + f.mono : kind === 'center' ? '650 12.5px ' + f.sans : '11.5px ' + f.sans;
-    return Math.ceil(hgCtx.measureText(t).width) + 1;
-  }
-
-  // from the Sankey: a new trail starting at this host
-  function openHostGraph(ip, quiet) {
-    if (!D) return;
-    stopPlay();
-    HG.view = computeView({ allTime: true, all: true });
-    HG.on = true;
-    showStage();
-    HG.trail = [ip];
-    showHost(ip);
-    if (!quiet) syncURL(true);
-  }
-  function closeHostGraph(quiet) {
-    stopPlay();
-    HG.on = false; HG.trail = []; HG.g = null;
-    showStage();
-    if (S.sel && (S.sel.type === 'hnode' || S.sel.type === 'hedge')) S.sel = null;
-    hideTip();
-    if (!quiet) { render({ anim: 0, timeline: true }); syncURL(true); }
-  }
-  // put a neighbour in the middle; the breadcrumb remembers the way back
-  function recenter(ip, quiet) {
-    if (!HG.on || ip === HG.center) return;
-    HG.trail.push(ip);
-    showHost(ip);
-    if (!quiet) syncURL(true);
-  }
-  function hgStepBack(to) {
-    if (!HG.on || HG.trail.length < 2) return;
-    HG.trail = to == null ? HG.trail.slice(0, -1) : HG.trail.slice(0, to + 1);
-    showHost(HG.trail[HG.trail.length - 1]);
-    syncURL(true);
-  }
-  function showHost(ip) {
-    HG.center = ip; HG.limit = HGX.LIMIT;
-    S.sel = { type: 'hnode', key: ip };
-    hideTip();
-    hgLayout(true);
-    drawTimeline(hgTimelineView());
-    refreshDetail();
-    detail.classList.add('open');
-  }
-  // the filter changed while the graph is open: same host, new neighbours
-  function hgRefilter() {
-    renderSub(VIEW);
-    HG.view = computeView({ allTime: true, all: true });
-    hgLayout(false);
-    drawTimeline(hgTimelineView());
-    if (S.sel && S.sel.type !== 'hnode' && S.sel.type !== 'hedge') S.sel = null;
-    if (S.sel && S.sel.key !== HG.center && !HG.nodes.has(S.sel.type === 'hedge' ? S.sel.key.slice(2) : S.sel.key)) S.sel = { type: 'hnode', key: HG.center };
-    refreshDetail();
-  }
-  $('#hgback').addEventListener('click', () => closeHostGraph());
-  $('#hgprev').addEventListener('click', () => hgStepBack());
-  $('#hgtitle').addEventListener('click', (e) => { const b = e.target.closest('[data-i]'); if (b) hgStepBack(+b.dataset.i); });
-  $('#hgreset').addEventListener('click', () => { if (HG.on) { HG.limit = HGX.LIMIT; hgLayout(true); } });
-
-  // Lays the graph out to fill the canvas, every time it opens, re-centres, grows or the window changes size.
-  // Play and the time window only hide and show what's here: they never move it.
-  function hgLayout(anim) {
-    const box = $('#hg').getBoundingClientRect();
-    const W = Math.max(320, Math.round(box.width)), H = Math.max(260, Math.round(box.height));
-    hgSvg.attr('width', W).attr('height', H);
-    const all = HGX.neighbours(HG.view.convs, HG.center, hgScore);
-    const { shown, more } = HGX.cut(all, HG.limit);
-    for (const n of shown) {
-      n.name = hgName(n.key);
-      const tag = n.score >= 15 ? n.convs.flatMap((c) => D.J.tags[c.i]).sort((a, b) => b.points - a.points)[0] : null;
-      n.say = tag ? tag.id : '';
-    }
-    HG.g = HGX.draw(W, H, { id: HG.center, name: hgName(HG.center) }, shown, more, hgMeasure);
-    HG.nodes = new Map(HG.g.nodes.map((n) => [n.id, n]));
-    HG.edges = new Map(shown.map((n) => ['e:' + n.key, { id: 'e:' + n.key, to: n.key, convs: n.convs, score: n.score, signins: n.signins, out: n.out, in: n.in }]));
-    HG.maxB = d3.max(shown, (n) => n.signins) || 1;
-    hgSvg.call(hgZoom.transform, d3.zoomIdentity);
-    hgCrumbs();
-    hgEdges.selectAll('*').remove(); hgLabels.selectAll('*').remove(); hgNodes.selectAll('*').remove(); hgMid.selectAll('*').remove();
-    drawHostGraph();
-    if (anim) hgRoot.attr('opacity', 0).transition('in').duration(260).attr('opacity', 1);
-  }
-  function hgCrumbs() {
-    const T = HG.trail;
-    $('#hgtitle').innerHTML = T.map((ip, i) => i === T.length - 1 ? '<b title="' + esc(ip) + '">' + esc(hgName(ip)) + '</b>'
-      : '<button class="crumb" data-i="' + i + '" title="Put ' + esc(ip) + ' back in the middle">' + esc(hgName(ip)) + '</button>').join('<span class="sep"> › </span>');
-    $('#hgprev').hidden = T.length < 2;
-    $('#hgnote').textContent = [S.query ? 'filtered: ' + S.query : '', S.machine ? '' : 'machinery hidden', S.tgt ? '' : 'ticket-granting hidden'].filter(Boolean).join(' · ');
-  }
-
-  // the timeline's histogram shows its own sign-ins while the graph is open
-  function hgTimelineView() {
-    const L = D.log, mask = new Uint8Array(D.n), m = HG.view.mask, name = hgName(HG.center), mine = new Uint8Array(D.convs.length);
-    for (const c of HG.view.convs) if (hgSquare(HG.center) ? c.src === name || c.svc === name : c.user === name) mine[c.i] = 1;
-    for (let i = 0; i < D.n; i++) if (m[i] && mine[L.conv[i]]) mask[i] = 1;
-    return { mask };
-  }
-  // a hidden label shows while its node or edge is hovered
-  function hgPeek(id, on) {
-    hgNodes.selectAll('g.hgn').filter((d) => d.id === id).select('text').classed('peek', on);
-    hgLabels.selectAll('text').filter((d) => d.id === id).classed('peek', on);
-  }
-  // round for an account, square for a machine or service, the same area either way
-  function hgDot(sel, id, r) {
-    sel.each(function (d) { const q = hgSquare(id(d)), k = q ? r(d) * 0.9 : r(d); d3.select(this).attr('x', -k).attr('y', -k).attr('width', 2 * k).attr('height', 2 * k).attr('rx', q ? Math.min(3, k * 0.35) : k); });
-  }
-  // The timeline's window, or the whole log: a connection shows while it overlaps the window. Play slides the
-  // window at its own width, so connections arrive and leave; one that leaves fades out (see the .off style).
-  function drawHostGraph() {
-    if (!HG.on || !HG.g) return;
-    const g = HG.g, c = g.center, sel = S.sel || {};
-    const win = S.win || [D.t0, D.t1];
-    const live = (d) => d.more || HGX.live(HG.edges.get('e:' + d.id).convs, win);
-    const at = (d, f) => ({ tx: c.x + (d.x - c.x) * f, ty: c.y + (d.y - c.y) * f });
-    hgEdges.selectAll('line').data(g.nodes, (d) => d.id).join((en) => en.append('line').call(hgEdgeEvents))
-      .attr('class', (d) => 'hge ' + d.band + (sel.type === 'hedge' && sel.key === 'e:' + d.id ? ' on' : ''))
-      .classed('off', (d) => !live(d))
-      .attr('x1', c.x).attr('y1', c.y).attr('x2', (d) => d.x).attr('y2', (d) => d.y)
-      .attr('stroke-width', (d) => d.more ? 1 : HGX.width(d.signins, HG.maxB) + (d.score >= HGX.HIGH ? 1.5 : 0))
-      .sort((a, b) => a.score - b.score);   // the worst on top
-    hgLabels.selectAll('text').data(g.nodes.filter((d) => d.edgeText), (d) => d.id).join('text')
-      .attr('class', (d) => 'hgl ' + d.band + (d.edgeLabel ? '' : ' hide'))
-      .classed('off', (d) => !live(d))
-      .attr('x', (d) => (d.edgeLabel || at(d, 0.55)).tx).attr('y', (d) => (d.edgeLabel || at(d, 0.55)).ty).attr('dy', '0.35em')
-      .text((d) => d.edgeText);
-    const ns = hgNodes.selectAll('g.hgn').data(g.nodes, (d) => d.id).join((en) => { const x = en.append('g').call(hgNodeEvents); x.append('rect').attr('class', 'dot'); x.append('text'); return x; })
-      .attr('class', (d) => 'hgn ' + d.band + (sel.type === 'hnode' && sel.key === d.id ? ' on' : ''))
-      .classed('off', (d) => !live(d))
-      .attr('transform', (d) => 'translate(' + d.x + ',' + d.y + ')');
-    ns.select('rect.dot').call(hgDot, (d) => d.id, (d) => d.r);
-    ns.select('text').attr('class', (d) => d.label ? null : 'hide').each(function (d) {
-      const L = d.label || { tx: d.side === 'r' ? d.r + 5 + d.x : d.x - d.r - 5, ty: d.y, anchor: d.side === 'r' ? 'start' : 'end' };
-      d3.select(this).attr('x', L.tx - d.x).attr('y', L.ty - d.y).attr('dy', '0.35em').attr('text-anchor', L.anchor).text(d.text);
-    });
-    // the middle, on top of everything, its label on a solid background so nothing runs through it
-    const m = hgMid.selectAll('g.hgn').data([c], (d) => d.id).join((en) => { const x = en.append('g').call(hgMidEvents); x.append('rect').attr('class', 'dot'); x.append('rect').attr('class', 'bg'); x.append('text'); return x; })
-      .attr('class', 'hgn center' + (sel.type === 'hnode' && sel.key === c.id ? ' on' : ''))
-      .attr('transform', 'translate(' + c.x + ',' + c.y + ')');
-    m.select('rect.dot').call(hgDot, (d) => d.id, () => c.r);
-    m.select('rect.bg').attr('x', c.box.x0 - c.x).attr('y', c.box.y0 - c.y).attr('width', c.box.x1 - c.box.x0).attr('height', c.box.y1 - c.box.y0).attr('rx', 4);
-    m.select('text').attr('x', 0).attr('y', (c.box.y0 + c.box.y1) / 2 - c.y).attr('dy', '0.35em').attr('text-anchor', 'middle').text(c.text);
-    const n = g.nodes.filter((d) => !d.more && live(d)).length;
-    $('#hgcount').textContent = hgSquare(HG.center) ? plural(n, 'account') : plural(n, 'machine or service', 'machines and services');
-  }
-  const hgEdgeEvents = (sel) => sel
-    .on('mouseenter', (e, d) => { if (d.more) return; hgPeek(d.id, true); tip.innerHTML = hgEdgeTip(HG.edges.get('e:' + d.id)); tip.classList.add('on'); placeTip(e); })
-    .on('mousemove', moveTip)
-    .on('mouseleave', (e, d) => { hgPeek(d.id, false); hideTip(); })
-    .on('click', (e, d) => { e.stopPropagation(); if (d.more) return; select({ type: 'hedge', key: 'e:' + d.id }); drawHostGraph(); });
-  const hgNodeEvents = (sel) => sel
-    .on('mouseenter', (e, d) => { hgPeek(d.id, true); tip.innerHTML = hgNodeTip(d); tip.classList.add('on'); placeTip(e); })
-    .on('mousemove', moveTip)
-    .on('mouseleave', (e, d) => { hgPeek(d.id, false); hideTip(); })
-    .on('click', (e, d) => {
-      e.stopPropagation(); hideTip();
-      if (d.more) { HG.limit += HGX.LIMIT; hgLayout(false); return; }
-      select({ type: 'hnode', key: d.id });
-      drawHostGraph();
-    })
-    .on('dblclick', (e, d) => { e.stopPropagation(); if (!d.more) recenter(d.id); });
-  const hgMidEvents = (sel) => sel
-    .on('mouseenter', (e, d) => { tip.innerHTML = '<div class="t">' + esc(hgName(d.id)) + '</div><div class="r"><span>In the middle</span></div>'; tip.classList.add('on'); placeTip(e); })
-    .on('mousemove', moveTip).on('mouseleave', hideTip)
-    .on('click', (e, d) => { e.stopPropagation(); select({ type: 'hnode', key: d.id }); drawHostGraph(); });
-  function hgEdgeTip(d) {
-    const mid = HG.center, says = topTags(d.convs), acct = hgSquare(mid) ? d.to : mid, mach = hgSquare(mid) ? mid : d.to;
-    // out: the account reached it, seen from the account; the account used it, seen from the machine
-    const from = hgSquare(mid) ? d.out : d.in, to = hgSquare(mid) ? d.in : d.out;
-    return '<div class="t">' + esc(hgName(acct)) + (from && to ? ' signed in from and to ' : from ? ' signed in from ' : ' signed in to ') + esc(hgName(mach)) + '</div>' +
-      '<div class="r"><span>Sign-ins</span><b>' + fmtInt(d.signins) + '</b></div>' +
-      (d.score ? '<div class="r"><span>Score</span><b>' + d.score + '</b></div>' : '') +
-      '<div class="r"><span>Paths</span><b>' + fmtInt(d.convs.length) + '</b></div>' + says.map((x) => '<div class="why">' + esc(x) + '</div>').join('');
-  }
-  function hgNodeTip(d) {
-    if (d.more) return '<div class="t">' + fmtInt(d.more) + ' more</div><div class="r"><span>Click for the next ' + HGX.LIMIT + '</span></div>';
-    return '<div class="t">' + esc(hgName(d.id)) + '</div>' +
-      '<div class="r"><span>Worst score</span><b>' + d.score + '</b></div>' +
-      '<div class="r"><span>Sign-ins</span><b>' + fmtInt(d.signins) + '</b></div>' +
-      '<div class="r"><span>Click for details, double-click to put it in the middle</span></div>';
-  }
-
-  // the panel for an account or machine: its worst score, its tags across everything it did, and its paths, worst first
-  function hostHTML(key) {
-    const name = hgName(key), sq = hgSquare(key);
-    const convs = byScore(HG.view.convs.filter((c) => (sq ? c.src === name || c.svc === name : c.user === name)));
-    const tags = new Map();
-    for (const c of convs) for (const g of D.J.tags[c.i]) if (!RULES[g.id].context) tags.set(g.id, (tags.get(g.id) || 0) + 1);
-    const top = convs.length ? hgScore(convs[0]) : 0, serves = sq && !convs.some((c) => c.src === name);
-    let h = '<h2 class="mono">' + esc(name) + '</h2><div class="kicker">' + (sq ? cap(kindOf(name)) : 'Account') + ' · ' + plural(convs.length, 'path') + '</div>';
-    if (top) h += '<div>' + pill(top) + Array.from(tags).sort((a, b) => b[1] - a[1]).map(([id, n]) => '<span class="tag w">' + esc(id) + (n > 1 ? ' ×' + n : '') + '</span>').join('') + '</div>';
-    else h += '<p class="note">Nothing here scores.</p>';
-    h += entityHTML(key);
-    h += '<div class="acts">' + (key !== HG.center ? '<button data-act="hg-center" data-v="' + esc(key) + '" title="Or double-click it in the graph">Put it in the middle</button>' : '') +
-      '<button data-act="hg-sankey" data-v="' + esc(key) + '"' + (serves ? ' data-f="svc"' : '') + '>Show it in the Sankey</button></div>';
-    h += '<h3>Paths</h3>' + convs.slice(0, 200).map((c) => convRow(c)).join('');
-    return h;
-  }
-  function edgeHTML(e) {
-    if (!e) return null;
-    if (e.convs.length === 1) return convHTML(e.convs[0]);
-    return '<h2 class="mono" style="font-size:14px">' + esc(hgName(HG.center)) + ' ⇄ ' + esc(hgName(e.to)) + '</h2>' +
-      '<div class="kicker">' + e.convs.length + ' paths between these two</div>' + sums(e.convs) +
-      '<h3>Paths</h3>' + byScore(e.convs).slice(0, 200).map((c) => convRow(c)).join('');
-  }
-  const hgScore = scoreOf;
-
-  hgSvg.on('click', () => { if (S.sel && S.sel.key !== HG.center) { S.sel = { type: 'hnode', key: HG.center }; refreshDetail(); drawHostGraph(); } });
-  let hgRoT = 0;
-  new ResizeObserver(() => { if (HG.on) { clearTimeout(hgRoT); hgRoT = setTimeout(() => { if (HG.on) { hgLayout(false); drawTimeline(hgTimelineView()); } }, 80); } }).observe($('#hgv'));
-
-  /* straylogon viewer: The map: machines, and who went from one to another, for the whole view at once.
+  /* straylogon viewer: The map: machines, and the accounts that went from one to another. Double-clicking one, or a Graph
+   * button, puts it in the middle of the same map with everything it dealt with.
    * Part of one block: build.mjs joins src/app/*.js in name order, so names declared in one part are seen by all.
    * Copyright (c) 2026 Alistair Lamb · MIT License */
   // ------------------------------------------------------------ map
-  // It's laid out over the whole log for the filter and switches in force, before it's drawn, and then stands still: the
-  // time window and play only hide and show what's on it.
-  const MP = { key: '', g: null, at: null, limit: StraylogonMap.LIMIT, live: null };
-  const mpSvg = d3.select('#mp'), mpRoot = mpSvg.append('g'), mpWires = mpRoot.append('g'), mpHits = mpRoot.append('g'), mpLinks = mpRoot.append('g'), mpNodes = mpRoot.append('g'), mpTexts = mpRoot.append('g');
-  const mpZoom = d3.zoom().scaleExtent([0.4, 6]).on('zoom', (e) => mpRoot.attr('transform', e.transform));
-  mpSvg.call(mpZoom).on('dblclick.zoom', null).on('click', () => { if (S.sel) { S.sel = null; applyFocus(); refreshDetail(); } });
-  const mpBand = (score) => StraylogonRules.level(score);
-  const mpSize = (n) => (n.dc ? 9 : 3 + Math.min(6, 1.4 * Math.log10(1 + n.n)) + (n.score >= StraylogonRules.HIGH ? 1.5 : 0));
-  const mpW = (t) => textW(t, 'mono');
-  const mpName = (id) => (id === 'krbtgt' ? 'the domain (krbtgt)' : id === 'NTLM' ? 'NTLM, server not named' : id);
-  const mpDiamond = (n) => !n.dc && D.type.get(n.id) >= 2;
+  // It's laid out over the whole log for the filter and switches in force, and then stands still: the time window and play
+  // only hide and show what's on it. Dragging moves one thing, and it stays where it was put.
+  const MX = StraylogonMap;
+  const MP = { key: '', g: null, at: new Map(), limit: MX.LIMIT, open: new Map(), moved: new Map(), W: 0, H: 0, bows: new Map(), said: [], raf: 0 };
+  // one machine or account in the middle. Keys are a:lgrove and m:FILE01; trail is how you got there
+  const HG = { on: false, center: null, trail: [], view: null };
+  const hgName = (k) => k.slice(2), hgSquare = (k) => k[0] === 'm';
+  const mpSvg = d3.select('#mp'), mpRoot = mpSvg.append('g');
+  const [mpWires, mpGlow, mpHits, mpLines, mpHeads, mpNodes, mpSay] = Array.from({ length: 7 }, () => mpRoot.append('g'));
+  const mpZoom = d3.zoom().scaleExtent([0.4, 5]).on('zoom', (e) => mpRoot.attr('transform', e.transform));
+  mpSvg.call(mpZoom).on('dblclick.zoom', null).on('click', () => { if (S.sel) { S.sel = HG.on ? { type: 'hnode', key: HG.center } : null; applyFocus(); refreshDetail(); } });
 
-  // which of the three pictures is on screen
+  // ---- what things look like. A tile's shape and picture say what it is, its colour how much it matters.
+  const TINT = ['--c1', '--c7', '--c3', '--c5', '--c6', '--c4'];
+  const heroOf = (u) => (MP.g && u ? MP.g.heroes.indexOf(u) : -1), tint = (u) => { const i = heroOf(u); return i < 0 ? null : 'var(' + TINT[i % TINT.length] + ')'; };
+  const mapped = () => !!D && !!MP.g && (HG.on || S.view === 'map');
+  const GLYPH = {
+    workstation: 'M-7,-6.5h14v9h-14zM0,2.5v4M-3.5,6.5h7', server: 'M-7,-7h14v6h-14zM-7,1h14v6h-14zM-4,-4h.01M-4,4h.01M0,-4h4M0,4h4', dc: 'M0,-8L7,-5.2V0C7,4.4 4,7 0,8.4C-4,7 -7,4.4 -7,0V-5.2ZM-2.8,0L-.6,2.2L3,-1.8',
+    service: 'M3.4,0A3.4,3.4 0 1 1 -3.4,0A3.4,3.4 0 1 1 3.4,0M0,-7.4V-4.8M0,4.8V7.4M-7.4,0H-4.8M4.8,0H7.4M-5.2,-5.2L-3.5,-3.5M3.5,3.5L5.2,5.2M5.2,-5.2L3.5,-3.5M-3.5,3.5L-5.2,5.2',
+    address: 'M7,0A7,7 0 1 1 -7,0A7,7 0 1 1 7,0M-7,0H7M0,-7C3.8,-3.4 3.8,3.4 0,7C-3.8,3.4 -3.8,-3.4 0,-7', domain: 'M0,-7.5L8.2,6.5H-8.2Z', ntlm: 'M-3,-3.4A3,3 0 1 1 1.2,-.8C.3,-.3 0,.4 0,1.6M0,5.4h.01', account: 'M3.3,-3.6A3.3,3.3 0 1 1 -3.3,-3.6A3.3,3.3 0 1 1 3.3,-3.6M-6.4,7.4C-6.4,3.6 -3.4,2 0,2S6.4,3.6 6.4,7.4',
+  };
+  const ROUND = new Set(['service', 'account', 'address']);
+  const circle = (r) => 'M' + r + ',0A' + r + ',' + r + ' 0 1 1 ' + -r + ',0A' + r + ',' + r + ' 0 1 1 ' + r + ',0Z';
+  const tile = (kind, r) => { if (ROUND.has(kind)) return circle(r); const c = r * 0.36, s = r - c; return 'M' + -s + ',' + -r + 'H' + s + 'A' + c + ',' + c + ' 0 0 1 ' + r + ',' + -s + 'V' + s + 'A' + c + ',' + c + ' 0 0 1 ' + s + ',' + r + 'H' + -s + 'A' + c + ',' + c + ' 0 0 1 ' + -r + ',' + s + 'V' + -s + 'A' + c + ',' + c + ' 0 0 1 ' + -s + ',' + -r + 'Z'; };
+  const kindAt = (id) => (id.startsWith('a:') ? 'account' : D.kinds.get(id) || 'address');
+  const countOf = (n, kind) => fmtInt(n) + ' ' + MX.NAMES[kind][n === 1 ? 0 : 1];
+  const mpName = (n) => (n.members ? countOf(n.members.length, n.kind) : n.id === 'krbtgt' ? 'the domain' : n.id === 'NTLM' ? 'server not named' : n.id.startsWith('a:') ? n.id.slice(2) : n.id);
+  const mpText = (n) => { const s = mpName(n); return s.length > 22 ? s.slice(0, 21) + '…' : s; };
+  let mpFont = null;
+  function mpW(text, small) { measureCtx.font = mpFont && !small ? mpFont : (small ? '11px ' : (mpFont = '600 12px ' + getComputedStyle(document.documentElement).getPropertyValue('--sans'))) + (small ? getComputedStyle(document.documentElement).getPropertyValue('--sans') : ''); return measureCtx.measureText(text).width; }
+  const mpBand = (x) => StraylogonRules.level(x.score);
+  const mapWho = (l) => (l.users.size === 1 ? Array.from(l.users)[0] : fmtInt(l.users.size) + ' accounts');
+  const mpColour = (l) => (l.who ? tint(l.who) : l.score >= StraylogonRules.HIGH ? 'var(--s3)' : l.score >= StraylogonRules.MEDIUM ? 'var(--s2)' : 'var(--s0)');
+  const mpWide = (l) => (l.score >= StraylogonRules.HIGH ? 3.6 : l.score >= StraylogonRules.MEDIUM ? 2.4 : l.core ? 1.7 : 1.1);
+  const mpAlpha = (l) => (l.score >= StraylogonRules.MEDIUM ? 0.95 : l.core ? 0.6 : MP.g.links.length > 150 ? 0.16 : 0.38);
+
+  // ---- which picture is on screen
   function showStage() {
-    $('#hgv').hidden = !HG.on;
     $('#chart').hidden = HG.on || S.view === 'map';
-    $('#mapv').hidden = HG.on || S.view !== 'map';
+    $('#mapv').hidden = !HG.on && S.view !== 'map';
+    $('#mapv').classList.toggle('one', HG.on);
     $('#view').querySelectorAll('button').forEach((x) => x.setAttribute('aria-pressed', String(!HG.on && x.dataset.v === S.view)));
     if (HG.on || S.view === 'map') $('#empty').classList.remove('on');
   }
@@ -5970,122 +5824,244 @@ root.StraylogonWinevtx = { parseEvtxFileAsync };
     const b = e.target.closest('button');
     if (!b || !D || (b.dataset.v === S.view && !HG.on)) return;
     S.view = b.dataset.v;
-    if (S.sel && ['path', 'node', 'mnode', 'mlink'].includes(S.sel.type)) S.sel = null;
+    if (S.sel && ['path', 'node', 'hnode', 'mlink'].includes(S.sel.type)) S.sel = null;
     S.hover = null; hideTip();
     if (HG.on) closeHostGraph(true); else showStage();
     render({ anim: 0, timeline: true });
     syncURL(true);
   });
-
-  function drawMap(view, opt) {
-    const box = $('#mapv').getBoundingClientRect(), W = Math.max(280, Math.round(box.width)), H = Math.max(220, Math.round(box.height));
-    const key = [D.fp, nonTime(S.query), S.machine, S.tgt, view.odd, S.mapDC, MP.limit, W, H, D.J.info.history].join('|');
-    if (key !== MP.key) {
-      if (MP.key && MP.key.split('|').slice(0, 5).join() !== key.split('|').slice(0, 5).join()) MP.limit = StraylogonMap.LIMIT;
-      const whole = S.win ? computeView({ allTime: true }) : view;
-      MP.g = StraylogonMap.build(whole.convs, { scoreOf, limit: MP.limit, dcs: S.mapDC });
-      MP.at = MP.g.nodes.length ? StraylogonMap.layout(MP.g, W, H, d3, (id) => mpW(mpName(id))) : new Map();
-      MP.key = [D.fp, nonTime(S.query), S.machine, S.tgt, view.odd, S.mapDC, MP.limit, W, H, D.J.info.history].join('|');
-      mpSvg.attr('width', W).attr('height', H).call(mpZoom.transform, d3.zoomIdentity);
-      paintMap();
-    }
-    MP.live = new Set(view.convs.map((c) => c.i));
-    const on = (l) => l.convs.some((c) => MP.live.has(c.i)), seen = new Set();
-    for (const l of MP.g.links) if (on(l)) { seen.add(l.a); seen.add(l.b); }
-    for (const w of MP.g.wires) if (seen.has(w.a)) seen.add(w.b);
-    mpLinks.selectAll('path.ml').classed('off', (l) => !on(l)); mpHits.selectAll('path.mh').classed('off', (l) => !on(l)); mpTexts.selectAll('text.mt').classed('off', (l) => !on(l));
-    mpNodes.selectAll('g.mn').classed('off', (n) => !seen.has(n.id)); mpWires.selectAll('line').classed('off', (w) => !seen.has(w.a));
-    const who = new Set(); for (const l of MP.g.links) if (on(l)) for (const c of l.convs) if (MP.live.has(c.i)) who.add(c.user);
-    $('#mpcount').textContent = plural(seen.size, 'machine or service', 'machines and services') + ', ' + plural(who.size, 'account');
-    $('#mpdc').setAttribute('aria-pressed', String(S.mapDC));
-    $('#mpmore').hidden = !MP.g.more; $('#mpmore').textContent = 'Show more: ' + fmtInt(MP.g.more) + ' not on the map';
-    $('#empty').classList.toggle('on', seen.size === 0);
-    applyFocus();
-    if (opt.anim) mpRoot.attr('opacity', 1);
+  function openHostGraph(key, quiet) {
+    if (!D) return;
+    stopPlay();
+    HG.on = true; HG.trail = [];
+    showStage();
+    if (key !== undefined) recenter(key, true);
+    if (!quiet) syncURL(true);
   }
+  function closeHostGraph(quiet) {
+    stopPlay();
+    HG.on = false; HG.trail = []; HG.center = null; HG.view = null; S.hover = null;
+    showStage();
+    if (S.sel && (S.sel.type === 'hnode' || S.sel.type === 'mlink')) S.sel = null;
+    if (!quiet) { render({ anim: 0, timeline: true }); syncURL(true); }
+  }
+  function recenter(key, quiet) {
+    if (!HG.on || key === HG.center) return;
+    HG.trail.push(key); showHost(key);
+    if (!quiet) syncURL(true);
+  }
+  function hgStepBack(to) {
+    if (!HG.on || HG.trail.length < 2) return;
+    HG.trail = to == null ? HG.trail.slice(0, -1) : HG.trail.slice(0, to + 1);
+    showHost(HG.trail[HG.trail.length - 1]); syncURL(true);
+  }
+  function showHost(key) {
+    HG.center = key; S.sel = { type: 'hnode', key }; S.hover = null;
+    hgRefilter();
+    detail.classList.add('open');
+  }
+  // the filter or a switch changed while one thing is in the middle: the same thing, looked at again. It shows everything
+  // that thing did, ordinary or not, since it was asked for by name
+  function hgRefilter() {
+    HG.view = computeView({ allTime: true, all: true });
+    renderSub(VIEW);
+    drawMap(HG.view, {});
+    drawTimeline(hgTimelineView());
+    refreshDetail();
+  }
+  function hgTimelineView() {
+    const L = D.log, mask = new Uint8Array(D.n), m = HG.view.mask, name = hgName(HG.center), mine = new Uint8Array(D.convs.length);
+    for (const c of HG.view.convs) if (hgSquare(HG.center) ? c.src === name || c.svc === name : c.user === name) mine[c.i] = 1;
+    for (let i = 0; i < D.n; i++) if (m[i] && mine[L.conv[i]]) mask[i] = 1;
+    return { mask };
+  }
+  const drawHostGraph = () => { if (HG.on) drawMap(HG.view, {}); };
+
+  // ---- laying it out
+  // the accounts that matter over the whole log have the same colour in every picture
+  function hues() {
+    if (!D.hues || D.hues.J !== D.J) { const g = MX.build(D.convs, { scoreOf, kindOf: (id) => D.kinds.get(id), min: StraylogonRules.MEDIUM }); D.hues = { J: D.J, list: g.heroes.filter(Boolean) }; }
+    return D.hues.list;
+  }
+  function drawMap(view, opt) {
+    const box = $('#mapv').getBoundingClientRect(), W = Math.max(280, Math.round(box.width)), H = Math.max(220, Math.round(box.height)), mid = HG.on ? HG.center : '';
+    const what = [D.fp, mid, nonTime(S.query), S.machine, S.tgt, view.odd].join('|'), key = [what, S.mapDC, MP.limit, W, H, D.J.info.history, Array.from(MP.open).join()].join('|');
+    if (key !== MP.key) {
+      if (MP.what !== what) { MP.limit = MX.LIMIT; MP.open = new Map(); MP.moved = new Map(); }
+      const whole = HG.on ? view : S.win ? computeView({ allTime: true }) : view, old = MP.at, same = MP.file === D.fp && MP.W === W && MP.H === H;
+      const ask = { scoreOf, kindOf: (id) => D.kinds.get(id), limit: MP.limit, center: mid, min: StraylogonRules.MEDIUM, first: hues() }, wide = (n) => mpW(mpText(n));
+      const g = MX.build(whole.convs, { ...ask, dcs: S.mapDC && !mid, open: MP.open }), more = !mid && (S.mapDC || MP.open.size);
+      // opened bubbles and controllers go into the picture there was, not a new one
+      let was = null; if (more) { const plain = MX.build(whole.convs, ask); was = plain.nodes.length ? MX.layout(plain, W, H, d3, wide, null) : null; }
+      const at = g.nodes.length ? MX.layout(g, W, H, d3, wide, MP.moved, was) : new Map();
+      Object.assign(MP, { g, at, W, H, bows: MX.bows(g.links), what, file: D.fp, key: [what, S.mapDC, MP.limit, W, H, D.J.info.history, Array.from(MP.open).join()].join('|') });
+      mpSvg.attr('width', W).attr('height', H);
+      if (!same || opt.anim === 0) mpSvg.call(mpZoom.transform, d3.zoomIdentity); else mpSvg.transition().duration(300).call(mpZoom.transform, d3.zoomIdentity);
+      paintMap();
+      settle(same ? old : new Map());
+    }
+    // the time window: what's outside it fades out where it stands
+    const win = S.win, live = HG.on ? (l) => !win || l.convs.some((c) => c.first <= win[1] && c.last >= win[0]) : ((s) => (l) => l.convs.some((c) => s.has(c.i)))(new Set(view.convs.map((c) => c.i)));
+    const on = new Set(MP.g.links.filter(live).map((l) => l.id)), seen = new Set(MP.g.center ? [MP.g.center] : []), who = new Set();
+    for (const l of MP.g.links) if (on.has(l.id)) { seen.add(l.a); seen.add(l.b); for (const u of l.users) who.add(u); }
+    for (const w of MP.g.wires) if (seen.has(w.a)) seen.add(w.b);
+    for (const g of [mpGlow, mpHits, mpLines, mpHeads]) g.selectAll('path').classed('off', (l) => !on.has(l.id));
+    mpSay.selectAll('g').classed('off', (l) => !on.has(l.id)); mpNodes.selectAll('g.mn').classed('off', (n) => !seen.has(n.id)); mpWires.selectAll('line').classed('off', (w) => !seen.has(w.a));
+    const places = d3.sum(MP.g.nodes, (n) => (seen.has(n.id) && n.kind !== 'account' ? (n.members ? n.members.length : 1) : 0));
+    $('#mpcount').textContent = plural(places, 'machine or service', 'machines and services') + (HG.on && !hgSquare(HG.center) ? '' : ', ' + plural(who.size, 'account'));
+    $('#mpdc').hidden = HG.on; $('#mpdc').setAttribute('aria-pressed', String(S.mapDC));
+    $('#mpmore').hidden = !MP.g.more; $('#mpmore').textContent = 'Show more: ' + fmtInt(MP.g.more) + ' not on the map';
+    $('#mpfold').hidden = !MP.g.opened.length;
+    $('#hgback').hidden = !HG.on; $('#hgprev').hidden = !HG.on || HG.trail.length < 2;
+    $('#hgtitle').innerHTML = HG.on ? HG.trail.map((k, i) => (i === HG.trail.length - 1 ? '<b>' + esc(hgName(k)) + '</b>' : '<button class="crumb" data-i="' + i + '">' + esc(hgName(k)) + '</button>')).join('<span class="sep"> › </span>') : '';
+    // whose colour is whose
+    $('#mpkey').innerHTML = MP.g.heroes.filter((u) => u && who.has(u)).map((u) => '<button data-u="' + esc(u) + '"><i style="background:' + tint(u) + '"></i>' + esc(u) + '</button>').join('');
+    $('#empty').classList.toggle('on', on.size === 0 && !HG.on);
+    applyFocus();
+  }
+
   // everything that only changes when the map is laid out again
   function paintMap() {
-    const g = MP.g, at = MP.at, most = d3.max(g.links, (l) => l.n) || 1, wide = (l) => StraylogonHostGraph.width(l.n, most) * 0.8 + (l.score >= StraylogonRules.HIGH ? 1.2 : 0);
-    // two machines that sign in to each other get two lines, bowed apart; an arrow says which way
-    const both = new Set(g.links.map((l) => l.id)), line = (l) => {
-      const a = at.get(l.a), b = at.get(l.b), dx = b.x - a.x, dy = b.y - a.y, d = Math.hypot(dx, dy) || 1, ra = mpSize(a) + 1, rb = mpSize(b) + 5, bow = both.has(l.b + '\n' + l.a) ? 14 : 0;
-      const x1 = a.x + dx / d * ra, y1 = a.y + dy / d * ra, x2 = b.x - dx / d * rb, y2 = b.y - dy / d * rb;
-      return bow ? 'M' + x1 + ',' + y1 + 'Q' + ((x1 + x2) / 2 - dy / d * bow) + ',' + ((y1 + y2) / 2 + dx / d * bow) + ' ' + x2 + ',' + y2 : 'M' + x1 + ',' + y1 + 'L' + x2 + ',' + y2;
-    };
-    let defs = mpSvg.select('defs'); if (defs.empty()) defs = mpSvg.insert('defs', 'g');
-    defs.selectAll('marker').data(Object.keys(SHADE)).join('marker').attr('id', (k) => 'mk-' + k).attr('viewBox', '0 0 8 8').attr('refX', 2).attr('refY', 4).attr('markerWidth', 7).attr('markerHeight', 7).attr('markerUnits', 'userSpaceOnUse').attr('orient', 'auto').selectAll('path').data((k) => [k]).join('path').attr('d', 'M0,0L8,4L0,8Z').style('fill', (k) => SHADE[k][0]);
-    const links = g.links.slice().reverse();                // the worst last, on top
-    mpWires.selectAll('line').data(g.wires, (w) => w.id).join('line').attr('class', 'mw').attr('x1', (w) => at.get(w.a).x).attr('y1', (w) => at.get(w.a).y).attr('x2', (w) => at.get(w.b).x).attr('y2', (w) => at.get(w.b).y);
-    const ev = (sel) => sel.on('mouseenter', (e, l) => { S.hover = { type: 'mlink', key: l.id }; applyFocus(); tip.innerHTML = mapLinkTip(l); tip.classList.add('on'); placeTip(e); }).on('mousemove', moveTip).on('mouseleave', () => { S.hover = null; applyFocus(); hideTip(); }).on('click', (e, l) => { e.stopPropagation(); select({ type: 'mlink', key: l.id }); });
-    mpHits.selectAll('path.mh').data(links, (l) => l.id).join('path').attr('class', 'mh').attr('fill', 'none').attr('d', line).call(ev);
-    mpLinks.selectAll('path.ml').data(links, (l) => l.id).join('path').attr('class', 'ml').attr('d', line).attr('stroke-width', wide).attr('marker-end', (l) => (l.score < StraylogonRules.MEDIUM && g.links.length > 150 ? null : 'url(#mk-' + mpBand(l.score) + ')'))
-      .style('stroke', (l) => shadeOf(l.score)[0]).style('stroke-opacity', (l) => (l.score >= StraylogonRules.MEDIUM ? shadeOf(l.score)[1] : g.links.length > 150 ? 0.13 : VIEW_ODD ? 0.4 : 0.35)).call(ev).order();
-    const placed = StraylogonMap.labels(g.nodes, mpSize, (id) => mpW(mpName(id)));
-    const ns = mpNodes.selectAll('g.mn').data(g.nodes, (n) => n.id).join((en) => { const x = en.append('g'); x.append('rect').attr('class', 'dot'); x.append('text').attr('dy', '0.35em'); return x; })
-      .attr('class', (n) => 'mn' + (n.dc ? ' dc' : '')).attr('transform', (n) => 'translate(' + n.x + ',' + n.y + ')');
-    ns.select('rect').each(function (n) { const r = mpSize(n) * (mpDiamond(n) ? 0.88 : 0.92); d3.select(this).attr('x', -r).attr('y', -r).attr('width', 2 * r).attr('height', 2 * r).attr('rx', Math.min(3, r * 0.35)).attr('transform', mpDiamond(n) ? 'rotate(45)' : null).style('fill', n.dc ? null : shadeOf(n.score)[0]); });
-    ns.select('text').each(function (n) { const p = placed.at.get(n.id) || { dx: mpSize(n) + 4, dy: 0, anchor: 'start' }; d3.select(this).attr('class', placed.at.has(n.id) ? null : 'hide').attr('x', p.dx).attr('y', p.dy).attr('text-anchor', p.anchor).text(mpName(n.id)); });
-    ns.on('mouseenter', (e, n) => { S.hover = { type: 'mnode', key: n.id }; applyFocus(); tip.innerHTML = mapNodeTip(n); tip.classList.add('on'); placeTip(e); }).on('mousemove', moveTip).on('mouseleave', () => { S.hover = null; applyFocus(); hideTip(); })
-      .on('click', (e, n) => { e.stopPropagation(); hideTip(); select({ type: 'mnode', key: n.id }); }).on('dblclick', (e, n) => { e.stopPropagation(); hideTip(); openHostGraph('m:' + n.id); });
-    // who, on the lines that stand out, where there's room
-    const said = [], told = new Set();                    // once for each account from each machine
-    for (const l of g.links) {
-      if (l.score < StraylogonRules.MEDIUM) break;
-      const a = at.get(l.a), b = at.get(l.b), text = mapWho(l), w = mpW(text) + 4;
-      if (told.has(l.a + '\n' + text)) continue;
-      for (const f of [0.5, 0.4, 0.6, 0.3, 0.7]) { const x = a.x + (b.x - a.x) * f, y = a.y + (b.y - a.y) * f, q = { x0: x - w / 2, x1: x + w / 2, y0: y - 7, y1: y + 7 }; if (placed.taken.every((t) => q.x1 < t.x0 || q.x0 > t.x1 || q.y1 < t.y0 || q.y0 > t.y1)) { told.add(l.a + '\n' + text); placed.taken.push(q); said.push({ ...l, x, y, text }); break; } }
+    const g = MP.g, links = g.links.slice().reverse(), hot = links.filter((l) => l.score >= StraylogonRules.HIGH);   // the worst last, on top
+    const ev = (sel) => sel.on('mouseenter', (e, l) => { S.hover = { type: 'mlink', key: l.id }; applyFocus(); }).on('mouseleave', () => { S.hover = null; applyFocus(); }).on('click', (e, l) => { e.stopPropagation(); select({ type: 'mlink', key: l.id }); });
+    mpWires.selectAll('line').data(g.wires, (w) => w.id).join('line').attr('class', 'mw');
+    mpGlow.selectAll('path').data(hot, (l) => l.id).join('path').attr('class', 'mg').attr('fill', 'none').style('stroke', mpColour).attr('stroke-width', 13);
+    mpHits.selectAll('path').data(links, (l) => l.id).join('path').attr('class', 'mh').attr('fill', 'none').call(ev);
+    mpLines.selectAll('path').data(links, (l) => l.id).join('path').attr('class', 'ml').attr('fill', 'none').attr('stroke-width', mpWide).style('stroke', mpColour).style('--o', mpAlpha).call(ev).order();
+    mpHeads.selectAll('path').data(links.filter((l) => l.core || links.length < 80), (l) => l.id).join('path').attr('class', 'mv').attr('d', (l) => { const k = l.score >= StraylogonRules.MEDIUM ? 1.25 : l.core ? 1 : 0.75; return 'M' + -3 * k + ',' + -4.5 * k + 'L' + 6 * k + ',0L' + -3 * k + ',' + 4.5 * k + 'Z'; }).style('fill', mpColour).style('--o', mpAlpha);
+    const ns = mpNodes.selectAll('g.mn').data(g.nodes, (n) => n.id).join((en) => {
+      const x = en.append('g'); x.append('circle').attr('class', 'halo'); x.append('path').attr('class', 'stack'); x.append('path').attr('class', 'tile'); x.append('path').attr('class', 'pic'); x.append('text').attr('class', 'cnt'); x.append('text').attr('class', 'nm'); x.append('circle').attr('class', 'grab'); return x;
+    }).attr('class', (n) => 'mn ' + mpBand(n) + (n.core ? '' : ' side') + (n.kind === 'dc' ? ' dc' : '') + (n.members ? ' many' : '') + (n.id === g.center ? ' mid' : ''));
+    ns.select('.halo').attr('r', (n) => MX.size(n) + 9).style('display', (n) => (n.core && n.score >= StraylogonRules.HIGH ? null : 'none'));
+    ns.select('.stack').attr('d', (n) => tile(n.kind, MX.size(n))).attr('transform', 'translate(4,-4)').style('display', (n) => (n.members ? null : 'none'));
+    ns.select('.tile').attr('d', (n) => tile(n.kind, MX.size(n)));
+    ns.select('.pic').attr('d', (n) => GLYPH[n.kind]).attr('transform', (n) => (n.members ? 'translate(0,-7) scale(.95)' : n.core ? 'scale(1.12)' : 'scale(.52)'));
+    ns.select('.cnt').attr('y', 13).attr('text-anchor', 'middle').text((n) => (n.members ? fmtInt(n.members.length) : ''));
+    ns.select('.nm').attr('y', (n) => MX.size(n) + (n.core ? 14 : 11)).attr('text-anchor', 'middle').text((n) => (n.members ? MX.NAMES[n.kind][1] : mpText(n)));
+    ns.select('.grab').attr('r', (n) => Math.max(17, MX.size(n) + 5));
+    const crowd = g.nodes.length > 60; ns.select('.nm').classed('hide', (n) => crowd && !n.core);
+    ns.on('mouseenter', (e, n) => { if (MP.dragging) return; S.hover = { type: 'mnode', key: n.id }; applyFocus(); }).on('mouseleave', () => { if (MP.dragging) return; S.hover = null; applyFocus(); })
+      .on('click', (e, n) => { e.stopPropagation(); if (n.members) { MP.open.set(n.id, (MP.open.get(n.id) || 0) + MX.OPEN); redrawMap(); return; } select({ type: 'hnode', key: n.id.startsWith('a:') ? n.id : 'm:' + n.id }); })
+      .on('dblclick', (e, n) => { e.stopPropagation(); if (n.members) return; const k = n.id.startsWith('a:') ? n.id : 'm:' + n.id; if (HG.on) recenter(k); else openHostGraph(k); })
+      .call(d3.drag().clickDistance(4).on('start', (e, n) => { MP.dragging = n.id; cancelAnimationFrame(MP.raf); }).on('drag', (e, n) => { n.x += e.dx; n.y += e.dy; MP.moved.set(n.id, [n.x / MP.W, n.y / MP.H]); placeMap(n); }).on('end', () => { MP.dragging = null; sayMap(); placeMap(); }));
+    mpGlow.selectAll('path').order(); ns.order();
+    sayMap();
+  }
+  // names on the lines that matter, once for each account from each place, where there's room
+  function sayMap() {
+    const g = MP.g, taken = g.nodes.filter((n) => n.core || g.nodes.length < 60).map((n) => { const s = MX.size(n), w = Math.max(s, mpW(mpText(n)) / 2); return { x0: n.x - w, x1: n.x + w, y0: n.y - s - 4, y1: n.y + s + 18 }; }), told = new Set(), said = [];
+    if (!(HG.on && !hgSquare(HG.center))) for (const l of g.links) {
+      if (l.score < StraylogonRules.MEDIUM && !(HG.on && l.who)) continue;
+      const text = mapWho(l), k = l.a + '\n' + text, w = mpW(text) / 2 + 7;
+      if (told.has(k)) continue;
+      const p = MX.line(MP.at.get(l.a), MP.at.get(l.b), MP.bows.get(l.id));
+      for (const f of [0.5, 0.42, 0.58, 0.34, 0.66, 0.26]) { const [x, y] = p.at(f), q = { x0: x - w, x1: x + w, y0: y - 10, y1: y + 10 }; if (taken.every((t) => q.x1 < t.x0 || q.x0 > t.x1 || q.y1 < t.y0 || q.y0 > t.y1)) { taken.push(q); told.add(k); said.push({ ...l, f, text, w }); break; } }
     }
-    mpTexts.selectAll('text.mt').data(said, (l) => l.id).join('text').attr('class', 'mt').attr('x', (l) => l.x).attr('y', (l) => l.y).attr('dy', '0.35em').text((l) => l.text);
+    const s = mpSay.selectAll('g').data(said, (l) => l.id).join((en) => { const x = en.append('g').attr('class', 'mt'); x.append('rect').attr('y', -9).attr('height', 18).attr('rx', 9); x.append('text').attr('dy', '0.35em').attr('text-anchor', 'middle'); return x; });
+    s.select('rect').attr('x', (l) => -l.w).attr('width', (l) => 2 * l.w).style('stroke', mpColour); s.select('text').text((l) => l.text).style('fill', mpColour);
   }
-  const mapWho = (l) => (l.users.size === 1 ? Array.from(l.users)[0] : fmtInt(l.users.size) + ' accounts');
-  const mapNow = (convs) => convs.map((c) => VIEW.convMap.get(c.key)).filter(Boolean);
-  function mapLinkTip(l) {
-    const convs = mapNow(l.convs), bad = d3.sum(convs, (c) => c.fail);
-    return '<div class="t">' + esc(l.a + '  →  ' + mpName(l.b)) + '</div><div class="r"><span>' + esc(mapWho(l)) + '</span><b>' + plural(d3.sum(convs, (c) => c.n), 'sign-in') + '</b></div>' + (bad ? '<div class="r"><span>Failed</span><b>' + fmtInt(bad) + '</b></div>' : '') + (l.score ? '<div class="r"><span>Score</span><b>' + l.score + '</b></div>' : '') + topTags(convs).map((x) => '<div class="why">' + esc(x) + '</div>').join('');
+  // puts everything where its machines are now; only: just what hangs on one of them, while it's dragged
+  function placeMap(only) {
+    const at = MP.at, near = only ? (l) => l.a === only.id || l.b === only.id : () => true, where = new Map(), path = (l) => { let p = where.get(l.id); if (!p) where.set(l.id, p = MX.line(at.get(l.a), at.get(l.b), MP.bows.get(l.id))); return p; };
+    for (const g of [mpGlow, mpHits, mpLines]) g.selectAll('path').filter(near).attr('d', (l) => path(l).d);
+    mpHeads.selectAll('path').filter(near).attr('transform', (l) => { const p = path(l); return 'translate(' + p.x.toFixed(1) + ',' + p.y.toFixed(1) + ') rotate(' + p.angle.toFixed(1) + ')'; });
+    mpSay.selectAll('g').filter(near).attr('transform', (l) => 'translate(' + path(l).at(l.f).map((v) => v.toFixed(1)).join() + ')');
+    mpWires.selectAll('line').filter(near).attr('x1', (w) => at.get(w.a).x).attr('y1', (w) => at.get(w.a).y).attr('x2', (w) => at.get(w.b).x).attr('y2', (w) => at.get(w.b).y);
+    mpNodes.selectAll('g.mn').filter((n) => !only || n === only).attr('transform', (n) => 'translate(' + n.x.toFixed(1) + ',' + n.y.toFixed(1) + ')');
   }
-  const mapAt = (id) => VIEW.convs.filter((c) => c.src === id || c.svc === id);
-  function mapNodeTip(n) {
-    const convs = n.dc ? VIEW.convs.filter((c) => c.legs.some((l) => l.dc === n.id)) : mapAt(n.id);
-    return '<div class="t">' + esc(mpName(n.id)) + '</div><div class="r"><span>' + (n.dc ? 'Domain controller: it answered' : 'From here, or to here') + '</span><b>' + plural(d3.sum(convs, (c) => c.n), 'sign-in') + '</b></div>' + (n.score ? '<div class="r"><span>Worst score</span><b>' + n.score + '</b></div>' : '') + '<div class="r"><span>Click for details, double-click for its graph</span></div>';
+  // from where things were to where they are now, so opening a bubble or a machine can be followed by eye
+  const calm = window.matchMedia('(prefers-reduced-motion: reduce)');
+  function settle(old) {
+    cancelAnimationFrame(MP.raf);
+    const ends = MP.g.nodes.map((n) => { const from = old.get(n.id) || Array.from(old.values()).find((o) => o.members && o.members.includes(n.id)) || (n.members && old.get(n.members[0])); return { n, x: n.x, y: n.y, fx: from ? from.x : n.x, fy: from ? from.y : n.y }; });
+    if (calm.matches || !ends.some((e) => e.fx !== e.x || e.fy !== e.y)) { placeMap(); return; }
+    const t0 = performance.now(), step = (now) => {
+      const t = Math.min(1, (now - t0) / 420), k = d3.easeCubicInOut(t);
+      for (const e of ends) { e.n.x = e.fx + (e.x - e.fx) * k; e.n.y = e.fy + (e.y - e.fy) * k; }
+      placeMap();
+      if (t < 1) MP.raf = requestAnimationFrame(step);
+    };
+    MP.finish = () => { cancelAnimationFrame(MP.raf); for (const e of ends) { e.n.x = e.x; e.n.y = e.y; } placeMap(); };
+    step(t0);
   }
-  function mapNodeHTML(id) {
-    const dc = S.mapDC && D.dcs.has(id), from = byScore(VIEW.convs.filter((c) => c.src === id)), to = byScore(VIEW.convs.filter((c) => c.svc === id)), via = dc ? byScore(VIEW.convs.filter((c) => c.legs.some((l) => l.dc === id) && c.src !== id && c.svc !== id)) : [];
-    if (!from.length && !to.length && !via.length) return null;
-    const list = (title, l) => (l.length ? '<h3>' + title + ' (' + fmtInt(l.length) + ')</h3>' + l.slice(0, 100).map((c) => convRow(c)).join('') + (l.length > 100 ? '<p class="note">First 100, worst first.</p>' : '') : '');
-    return '<button class="back" data-act="overview">← Overview</button><h2 class="mono">' + esc(mpName(id)) + '</h2><div class="kicker">' + cap(kindOf(id)) + '</div>' + entityHTML('m:' + id) + sums(from.concat(to.filter((c) => c.src !== id), via)) +
-      '<div class="acts">' + graphButton('m:' + id, 'Graph') + partButtons(from.length ? 'src' : to.length ? 'svc' : 'dc', id) + '</div>' + list('Signed in from here', from) + list('Signed in to here', to) + list('Answered by it', via);
+  function redrawMap() { if (HG.on) drawMap(HG.view, {}); else render({}); }
+
+  // ---- what's lit: the thing under the pointer, or else the thing the panel is about. The rest fades.
+  function focusMap() {
+    const f = S.hover || S.sel, g = MP.g, has = (l, t) => l.convs.some(t);
+    if (!g) return;
+    let hot = null, own = null;
+    const id = f && (f.type === 'mnode' ? f.key : f.type === 'hnode' ? (f.key[0] === 'a' ? f.key : f.key.slice(2)) : null);
+    if (id !== null && id !== undefined && id !== false && !(f.type === 'hnode' && f.key === HG.center)) { own = MP.at.has(id) ? id : (g.nodes.find((n) => n.members && n.members.includes(id)) || {}).id; hot = g.links.filter((l) => l.a === own || l.b === own || (f.type === 'hnode' && f.key[0] === 'a' && l.users.has(f.key.slice(2)))); if (S.mapDC && D.dcs.has(id)) hot = hot.concat(g.links.filter((l) => has(l, (c) => c.legs.some((x) => x.dc === id)))); } else if (f && f.type === 'mlink') hot = g.links.filter((l) => l.id === f.key);
+    else if (f && f.type === 'who') hot = g.links.filter((l) => l.users.has(f.key) && (l.who === f.key || heroOf(f.key) < 0));
+    else if (f && f.type === 'conv') hot = g.links.filter((l) => has(l, (c) => c.key === f.key));
+    else if (f && f.type === 'pair') hot = g.links.filter((l) => has(l, (c) => c.src + '\n' + c.user === f.key));
+    else if (f && f.type === 'finding') { const mine = new Set(D.J.findings[+f.key].convs); hot = g.links.filter((l) => has(l, (c) => mine.has(c.i))); }
+    if (hot && !hot.length && !own) hot = null;
+    const L = new Set(hot && hot.map((l) => l.id)), N = new Set(hot && hot.flatMap((l) => [l.a, l.b])); if (own) N.add(own);
+    mpSvg.classed('focus', !!hot);
+    for (const x of [mpGlow, mpLines, mpHeads]) x.selectAll('path').classed('hot', (l) => L.has(l.id));
+    mpSay.selectAll('g').classed('hot', (l) => L.has(l.id));
+    mpNodes.selectAll('g.mn').classed('hot', (n) => N.has(n.id)).classed('on', (n) => !!S.sel && S.sel.type === 'hnode' && (S.sel.key === 'm:' + n.id || S.sel.key === n.id));
+    // what it is, in the corner and never over the map
+    const say = S.hover && (S.hover.type === 'mnode' ? mapNodeSay(MP.at.get(S.hover.key)) : S.hover.type === 'mlink' ? mapLinkSay(g.links.find((l) => l.id === S.hover.key)) : null);
+    if (!say) { $('#mpinfo').classList.remove('on'); return; }
+    $('#mpinfo').innerHTML = say;
+    // in the corner that hides least of what it's about
+    const T = d3.zoomTransform(mpSvg.node()), box = $('#mpinfo'), w = box.offsetWidth + 40, h = box.offsetHeight + 40, inLeft = g.nodes.filter((n) => N.has(n.id) && T.applyX(n.x) < w && T.applyY(n.y) > MP.H - h).length, inRight = g.nodes.filter((n) => N.has(n.id) && T.applyX(n.x) > MP.W - w && T.applyY(n.y) > MP.H - h).length;
+    box.classList.toggle('right', inLeft > inRight); box.classList.add('on');
+  }
+  const mapNow = (convs) => { const v = HG.on ? HG.view : VIEW; return convs.map((c) => v.convMap.get(c.key)).filter(Boolean); };
+  const sayRow = (a, b) => '<div class="r"><span>' + a + '</span><b>' + b + '</b></div>';
+  function mapLinkSay(l) {
+    if (!l) return '';
+    const convs = Array.from(new Set(mapNow(l.convs))), bad = d3.sum(convs, (c) => c.fail), nm = (id) => mpName(MP.at.get(id));
+    return '<div class="t">' + esc(nm(l.a) + ' → ' + nm(l.b)) + '</div>' + sayRow(esc(mapWho(l)), plural(d3.sum(convs, (c) => c.n), 'sign-in')) + (bad ? sayRow('Failed', fmtInt(bad)) : '') + (l.score ? sayRow('Score', l.score) : '') + topTags(convs).map((x) => '<div class="why">' + esc(x) + '</div>').join('');
+  }
+  function mapNodeSay(n) {
+    if (!n) return '';
+    const convs = Array.from(new Set(mapNow(MP.g.links.filter((l) => l.a === n.id || l.b === n.id).flatMap((l) => l.convs))));
+    return '<div class="t">' + esc(mpName(n)) + '</div>' + (n.members ? '<div class="who">' + esc(n.members.slice(0, 12).join(', ') + (n.members.length > 12 ? ' and ' + (n.members.length - 12) + ' more' : '')) + '</div>' : '<div class="who">' + esc(cap(kindWord(n.id))) + '</div>') +
+      sayRow('Sign-ins', fmtInt(d3.sum(convs, (c) => c.n))) + (n.score ? sayRow('Worst score', n.score) : '') + topTags(convs).map((x) => '<div class="why">' + esc(x) + '</div>').join('') + '<div class="hint">' + (n.members ? 'Click to open it' : n.id === MP.g.center ? 'In the middle' : 'Click for details, double-click to put it in the middle') + '</div>';
+  }
+  const kindWord = (id) => ({ workstation: 'workstation, going by who signs in to it', server: 'server, going by who signs in to it', dc: 'domain controller', service: 'service account', address: 'address with no known name', domain: 'signing in to the domain itself', ntlm: 'an NTLM check that doesn\'t name the server', account: 'account' }[kindAt(id)]);
+
+  // ---- the panel for a machine or account: its worst score, its tags across everything it did, and its paths
+  function hostHTML(key) {
+    const name = hgName(key), sq = hgSquare(key), v = HG.on ? HG.view : VIEW, mine = byScore(v.convs.filter((c) => (sq ? c.src === name || c.svc === name : c.user === name)));
+    const via = sq && S.mapDC && !HG.on && D.dcs.has(name) ? byScore(v.convs.filter((c) => c.legs.some((l) => l.dc === name) && c.src !== name && c.svc !== name)) : [], convs = mine.concat(via);
+    if (!convs.length && !HG.on) return null;
+    const tags = new Map(), from = mine.filter((c) => c.src === name), to = mine.filter((c) => c.svc === name && c.src !== name), top = mine.length ? scoreOf(mine[0]) : 0;
+    for (const c of mine) for (const g of D.J.tags[c.i]) if (!RULES[g.id].context) tags.set(g.id, (tags.get(g.id) || 0) + 1);
+    const list = (title, l) => (l.length ? '<h3>' + title + ' (' + fmtInt(l.length) + ')</h3>' + l.slice(0, 150).map((c) => convRow(c)).join('') + (l.length > 150 ? '<p class="note">First 150, worst first.</p>' : '') : '');
+    return (HG.on ? '' : '<button class="back" data-act="overview">← Overview</button>') + '<h2 class="mono">' + esc(name) + '</h2><div class="kicker">' + (sq ? esc(cap(kindWord(name))) : 'Account') + ' · ' + plural(convs.length, 'path') + '</div>' +
+      (top ? '<div>' + pill(top) + Array.from(tags).sort((a, b) => b[1] - a[1]).map(([id, n]) => '<span class="tag w">' + esc(id) + (n > 1 ? ' ×' + n : '') + '</span>').join('') + '</div>' : '<p class="note">Nothing here scores.</p>') + entityHTML(key) +
+      '<div class="acts">' + (key !== HG.center ? '<button data-act="hg-center" data-v="' + esc(key) + '" title="Or double-click it on the map">Put it in the middle</button>' : '') + '<button data-act="hg-sankey" data-v="' + esc(key) + '"' + (sq && !from.length ? ' data-f="svc"' : '') + '>Show it in the Sankey</button>' + (HG.on ? '' : partButtons(sq ? (from.length ? 'src' : 'svc') : 'user', name)) + '</div>' +
+      (sq ? list('Signed in from here', from) + list('Signed in to here', to) + list('Answered by it', via) : list('Paths', mine));
   }
   function mapLinkHTML(key) {
-    const [a, b] = key.split('\n'), convs = byScore(VIEW.convs.filter((c) => c.src === a && c.svc === b));
+    const l = MP.g && MP.g.links.find((x) => x.id === key), convs = l ? byScore(Array.from(new Set(mapNow(l.convs)))) : [];
     if (!convs.length) return null;
     if (convs.length === 1) return convHTML(convs[0]);
-    return '<button class="back" data-act="overview">← Overview</button><h2 class="mono" style="font-size:14px">' + esc(a + ' → ' + mpName(b)) + '</h2><div class="kicker">' + plural(convs.length, 'account') + '</div>' + sums(convs) + '<div class="acts">' + graphButton('m:' + a, 'Graph: source') + graphButton('m:' + b, 'Graph: target') + '</div><h3>Paths</h3>' + convs.slice(0, 200).map((c) => convRow(c)).join('');
-  }
-  // what's lit: the thing under the pointer, or else the thing the panel is about
-  function focusMap() {
-    const f = S.hover || S.sel, g = MP.g;
-    if (!g) return;
-    let hot = null;
-    if (f && f.type === 'mnode') hot = g.links.filter((l) => l.a === f.key || l.b === f.key || (D.dcs.has(f.key) && S.mapDC && l.convs.some((c) => c.legs.some((x) => x.dc === f.key))));
-    else if (f && f.type === 'mlink') hot = g.links.filter((l) => l.id === f.key);
-    else if (f && f.type === 'conv') hot = g.links.filter((l) => l.convs.some((c) => c.key === f.key));
-    else if (f && f.type === 'pair') hot = g.links.filter((l) => l.convs.some((c) => c.src + '\n' + c.user === f.key));
-    else if (f && f.type === 'finding') { const mine = new Set(D.J.findings[+f.key].convs); hot = g.links.filter((l) => l.convs.some((c) => mine.has(c.i))); }
-    if (hot && !hot.length && f.type !== 'mnode') hot = null;
-    const L = new Set(hot && hot.map((l) => l.id)), N = new Set(hot && hot.flatMap((l) => [l.a, l.b])); if (hot && f.type === 'mnode') N.add(f.key);
-    mpSvg.classed('focus', !!hot);
-    mpLinks.selectAll('path.ml').classed('hot', (l) => L.has(l.id)); mpTexts.selectAll('text.mt').classed('hot', (l) => L.has(l.id));
-    mpNodes.selectAll('g.mn').classed('hot', (n) => N.has(n.id)).classed('on', (n) => !!S.sel && S.sel.type === 'mnode' && S.sel.key === n.id);
+    const a = MP.at.get(l.a), b = MP.at.get(l.b);
+    return '<button class="back" data-act="overview">← Overview</button><h2 style="font-size:15px">' + esc(mpName(a) + ' → ' + mpName(b)) + '</h2><div class="kicker">' + esc(mapWho(l)) + '</div>' + sums(convs) + '<div class="acts">' + (a.members || l.a.startsWith('a:') ? '' : graphButton('m:' + l.a, 'Graph: source')) + (b.members || l.b.startsWith('a:') ? '' : graphButton('m:' + l.b, 'Graph: target')) + (l.who ? graphButton('a:' + l.who, 'Graph: account') : '') + '</div><h3>Paths</h3>' + convs.slice(0, 200).map((c) => convRow(c)).join('');
   }
   function mapJSON() {
-    return { machines: MP.g.nodes.map((n) => ({ name: n.id, score: n.score, controller: n.dc || undefined })), lines: MP.g.links.map((l) => ({ from: l.a, to: l.b, accounts: Array.from(l.users), sign_ins: l.n, score: l.score })), left_out: MP.g.more };
+    return { nodes: MP.g.nodes.map((n) => ({ name: mpName(n), kind: n.kind, score: n.score, holds: n.members || undefined })), lines: MP.g.links.map((l) => ({ from: mpName(MP.at.get(l.a)), to: mpName(MP.at.get(l.b)), accounts: Array.from(l.users), sign_ins: l.n, score: l.score })), left_out: MP.g.more };
   }
-  const mapAgain = () => { render({ anim: 0 }); syncURL(true); };
-  $('#mpdc').addEventListener('click', () => { S.mapDC = !S.mapDC; mapAgain(); });
-  $('#mpmore').addEventListener('click', () => { MP.limit += StraylogonMap.LIMIT; mapAgain(); });
-  $('#mpfit').addEventListener('click', () => mpSvg.transition().duration(300).call(mpZoom.transform, d3.zoomIdentity));
+
+  $('#hgback').addEventListener('click', () => closeHostGraph());
+  $('#hgprev').addEventListener('click', () => hgStepBack());
+  $('#hgtitle').addEventListener('click', (e) => { const b = e.target.closest('[data-i]'); if (b) hgStepBack(+b.dataset.i); });
+  $('#mpdc').addEventListener('click', () => { S.mapDC = !S.mapDC; redrawMap(); syncURL(true); });
+  $('#mpmore').addEventListener('click', () => { MP.limit += MX.LIMIT; redrawMap(); });
+  $('#mpfold').addEventListener('click', () => { MP.open = new Map(); redrawMap(); });
+  $('#mpfit').addEventListener('click', () => { if (MP.moved.size) { MP.moved = new Map(); MP.key = ''; redrawMap(); } mpSvg.transition().duration(300).call(mpZoom.transform, d3.zoomIdentity); });
+  $('#mpkey').addEventListener('mouseover', (e) => { const b = e.target.closest('[data-u]'); if (b) { S.hover = { type: 'who', key: b.dataset.u }; applyFocus(); } });
+  $('#mpkey').addEventListener('mouseout', () => { S.hover = null; applyFocus(); });
+  $('#mpkey').addEventListener('click', (e) => { const b = e.target.closest('[data-u]'); if (b) select({ type: 'hnode', key: 'a:' + b.dataset.u }); });
   let mpRoT = 0;
-  new ResizeObserver(() => { if (S.view === 'map' && !HG.on && D) { clearTimeout(mpRoT); mpRoT = setTimeout(() => { if (S.view === 'map' && !HG.on) render({ anim: 0, timeline: true, keepDetail: true }); }, 80); } }).observe($('#mapv'));
+  new ResizeObserver(() => { if (D && mapped()) { clearTimeout(mpRoT); mpRoT = setTimeout(() => { if (!mapped()) return; if (HG.on) { drawMap(HG.view, {}); drawTimeline(hgTimelineView()); } else render({ anim: 0, timeline: true, keepDetail: true }); }, 80); } }).observe($('#mapv'));
 
   /* straylogon viewer: What leaves the page, only when asked: the picture, the view as JSON, and links.
    * Part of one block: build.mjs joins src/app/*.js in name order, so names declared in one part are seen by all.
@@ -6127,13 +6103,14 @@ root.StraylogonWinevtx = { parseEvtxFileAsync };
   }
   function svgString() {
     if (!HG.on) render({ anim: 0, keepDetail: true });   // settle first: halfway through an animation the picture is a jumble
-    else drawHostGraph(false);
-    const src = HG.on ? $('#hg') : S.view === 'map' ? $('#mp') : $('#sk');
+    else drawHostGraph();
+    if (mapped() && MP.finish) MP.finish();
+    const src = mapped() ? $('#mp') : $('#sk');
     const clone = src.cloneNode(true);
     const a = src.querySelectorAll('*'), b = clone.querySelectorAll('*');
     for (let i = 0; i < a.length; i++) {
       const cs = getComputedStyle(a[i]);
-      const st = ['fill', 'stroke', 'stroke-width', 'stroke-opacity', 'fill-opacity', 'opacity', 'font-family', 'font-size', 'font-weight', 'text-anchor', 'paint-order', 'stroke-linejoin', 'stroke-dasharray', 'display', 'visibility'];
+      const st = ['fill', 'stroke', 'stroke-width', 'stroke-opacity', 'fill-opacity', 'opacity', 'font-family', 'font-size', 'font-weight', 'text-anchor', 'paint-order', 'stroke-linejoin', 'stroke-linecap', 'stroke-dasharray', 'display', 'visibility'];
       b[i].setAttribute('style', st.map((p) => p + ':' + cs.getPropertyValue(p)).join(';'));
     }
     clone.setAttribute('xmlns', 'http://www.w3.org/2000/svg');
@@ -6156,7 +6133,7 @@ root.StraylogonWinevtx = { parseEvtxFileAsync };
     return bits.join(' · ');
   }
   async function pngBlob() {   // twice the size on screen, so it stays sharp in a report
-    const box = (HG.on ? $('#hg') : S.view === 'map' ? $('#mp') : $('#sk')).getBoundingClientRect();
+    const box = (mapped() ? $('#mp') : $('#sk')).getBoundingClientRect();
     const img = new Image();
     img.src = 'data:image/svg+xml;charset=utf-8,' + encodeURIComponent(svgString());
     await img.decode();
@@ -6228,19 +6205,22 @@ root.StraylogonWinevtx = { parseEvtxFileAsync };
   function readSettings() {
     const { names, unknown } = StraylogonFields.parseNames($('#setNames').value);
     $('#setRoles').textContent = unknown.length ? 'Not a role: ' + unknown.join(', ') : '';
-    return { names, namesText: $('#setNames').value, expectedText: $('#setExpected').value, expected: new Set($('#setExpected').value.split(/[\s,]+/).filter(Boolean).map((x) => x.toLowerCase().replace(/@.*$/, ''))) };
+    const alias = {};
+    for (const l of $('#setAlias').value.split('\n')) { const m = /^\s*([^\s=]+\/[^\s=]+)\s*=\s*(\S+)\s*$/.exec(l); if (m) { const k = m[1].indexOf('/'); alias[m[1].slice(0, k).toLowerCase() + '/' + m[1].slice(k + 1).split(/[.:/@]/)[0].toUpperCase()] = m[2]; } }
+    return { alias, aliasText: $('#setAlias').value, names, namesText: $('#setNames').value, expectedText: $('#setExpected').value, expected: new Set($('#setExpected').value.split(/[\s,]+/).filter(Boolean).map((x) => x.toLowerCase().replace(/@.*$/, ''))) };
   }
   function openSettings() {
-    $('#setNames').value = SET.namesText; $('#setExpected').value = SET.expectedText; $('#setRoles').textContent = '';
+    $('#setNames').value = SET.namesText; $('#setExpected').value = SET.expectedText; $('#setAlias').value = SET.aliasText; $('#setRoles').textContent = '';
     setOv.classList.add('on'); $('#setNames').focus();
   }
   function closeSettings(save) {
     setOv.classList.remove('on');
     if (!save) return;
-    const was = Array.from(SET.expected).sort().join(), wasNames = SET.namesText;
+    const was = Array.from(SET.expected).sort().join(), wasNames = SET.namesText, wasAlias = JSON.stringify(SET.alias);
     Object.assign(SET, readSettings());
     try { localStorage.setItem('straylogon-names', SET.namesText); } catch (e) { /* storage unavailable */ }   // field names only: account names aren't kept
-    if (D && was !== Array.from(SET.expected).sort().join()) rejudge();
+    if (D && wasAlias !== JSON.stringify(SET.alias)) changeFiles('zones', { zones: [] }, { zone: 'Services with two names paired' });
+    else if (D && was !== Array.from(SET.expected).sort().join()) rejudge();
     if (wasNames !== SET.namesText) toast('Your field names apply to the next file you open');
   }
   try { SET.namesText = localStorage.getItem('straylogon-names') || ''; SET.names = StraylogonFields.parseNames(SET.namesText).names; } catch (e) { /* storage unavailable */ }
@@ -6262,7 +6242,7 @@ root.StraylogonWinevtx = { parseEvtxFileAsync };
     if (e.key === '/') { e.preventDefault(); qEl.focus(); }
     if (e.key === 'Escape' && picking != null) { picking = null; qEl.value = S.query; gNodes.selectAll('g.nd').classed('picked', false); return; }
     if (e.key === 'Backspace' && HG.on && HG.trail.length > 1 && !/^(INPUT|TEXTAREA|SELECT)$/.test(e.target.tagName)) { e.preventDefault(); hgStepBack(); return; }
-    if (e.key === 'Escape' && HG.on) { if (S.sel && S.sel.key !== HG.center) { S.sel = { type: 'hnode', key: HG.center }; refreshDetail(); drawHostGraph(); } else closeHostGraph(); return; }
+    if (e.key === 'Escape' && HG.on) { if (S.sel && S.sel.key !== HG.center) { S.sel = { type: 'hnode', key: HG.center }; refreshDetail(); applyFocus(); } else closeHostGraph(); return; }
     if (e.key === 'Escape') {
       const band = S.sel && ['path', 'conv', 'finding', 'pair', 'help', 'rules'].includes(S.sel.type);   // Esc clears a selected band first
       S.sel = null; applyFocus(); detail.classList.remove('open');
@@ -6281,7 +6261,7 @@ root.StraylogonWinevtx = { parseEvtxFileAsync };
   document.addEventListener('click', (e) => { const b = e.target.closest && e.target.closest('button'); if (b && e.detail > 0 && b === document.activeElement && !b.closest('.ov, .pop')) b.blur(); });
   chartEl.addEventListener('click', () => { if (S.sel) { S.sel = null; applyFocus(); refreshDetail(); } });
   // working the diagram takes the keyboard back from the filter box, so Esc and the arrow keys reach it
-  document.addEventListener('click', (e) => { if (e.target.closest && e.target.closest('[data-show=all]')) $('#odd').click(); });
+  document.addEventListener('click', (e) => { if (e.target.closest && e.target.closest('[data-show=all]')) $('#odd').click(); else if (e.target.closest && e.target.closest('[data-show=hidden]')) { S.machine = S.tgt = true; S.odd = false; resetPages(); render({ timeline: true }); syncURL(true); } });
   chartEl.addEventListener('pointerdown', () => { if (document.activeElement === qEl) qEl.blur(); });
   detail.addEventListener('click', (e) => { if (window.innerWidth <= 860 && e.target === detail) detail.classList.toggle('open'); });
 

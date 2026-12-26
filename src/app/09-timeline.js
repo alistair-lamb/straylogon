@@ -142,7 +142,7 @@
       if (!S.playing) return;
       if (!playLast) playLast = now;
       if (now - playLast >= 170) {
-        const next = HGX.playStep(a, w, D.t0, D.t1, now - playLast, sweep);
+        const next = MX.playStep(a, w, D.t0, D.t1, now - playLast, sweep);
         a = next.a;
         playLast = now;
         moveBrush(a, w);

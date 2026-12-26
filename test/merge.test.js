@@ -82,3 +82,24 @@ test('each sign-in knows which controller answered, the ones the server logged t
   assert.deepStrictEqual(Object.keys(by(all)).sort(), ['DC01', 'DC02']); assert.deepStrictEqual(Object.keys(by(alone)), ['none']);
   let n = 0; for (let l = 0; l < all.legConv.length; l++) n++; assert.ok(n > all.convSrc.length); assert.ok(all.places.includes('NTLM') && !all.places.some((p) => p.startsWith('NTLM@')));
 });
+
+// what a sensor beside a controller writes for the same requests: the service that was asked for, never the account behind it
+const SPN = { svc_sql01: 'MSSQLSvc/sql01.tallow.example:1433', svc_web: 'HTTP/intranet.tallow.example' };
+const zeek = (events, dc) => events.filter((e) => [4768, 4769, 4771].includes(e.id)).map((e) => {
+  const tgs = e.id === 4769, st = parseInt(e.f.Status || '0'), s = e.f.ServiceName || '';
+  return JSON.stringify({ ts: e.t, uid: 'C', 'id.orig_h': String(e.f.IpAddress || '').replace('::ffff:', ''), 'id.orig_p': +e.f.IpPort || 50000, 'id.resp_h': dc, 'id.resp_p': 88, request_type: tgs ? 'TGS' : 'AS', client: (e.f.TargetUserName || '').split('@')[0] + '/TALLOW.EXAMPLE', service: tgs ? SPN[s] || (s.endsWith('$') ? 'cifs/' + s.slice(0, -1).toLowerCase() + '.tallow.example' : s) : 'krbtgt/TALLOW.EXAMPLE', success: !st, error_msg: st === 24 ? 'KDC_ERR_PREAUTH_FAILED' : st ? 'KRB_ERR_GENERIC' : undefined, cipher: st ? undefined : { '0x12': 'aes256-cts-hmac-sha1-96', '0x17': 'rc4-hmac' }[e.f.TicketEncryptionType] });
+}).join('\n');
+test('Zeek beside a controller\'s own log: every request counts once, by the controller\'s name and the account\'s', async () => {
+  const { S, dc1, dc2, xml, sum, open } = await setup(), windows = F('dc1.xml', xml(dc1)), alone = sum((await open(windows)).merge()), dc1ip = '10.99.0.10';
+  const both = sum((await open(windows, F('kerberos.log', zeek(dc1, dc1ip)))).merge());
+  assert.ok(Math.abs(both.drawn - alone.drawn) <= alone.drawn * 0.01, both.drawn + ' and ' + alone.drawn); assert.ok(both.L.notes.zeekTwice > 1000);
+  assert.ok(!both.L.places.includes('mssqlsvc/SQL01'), 'what Zeek calls MSSQLSvc/sql01 is known to be svc_sql01');
+  // the other controller seen only by the sensor: its requests are added, under its name if it ever asks for a ticket itself
+  const mixed = sum((await open(windows, F('kerberos.log', zeek(dc1, dc1ip) + '\n' + zeek(dc2, '10.99.0.11')))).merge()), other = sum((await open(F('k.log', zeek(dc2, '10.99.0.11')))).merge());
+  assert.ok(Math.abs(mixed.drawn - alone.drawn - other.drawn) <= mixed.drawn * 0.01, [mixed.drawn, alone.drawn, other.drawn].join()); assert.ok(!mixed.L.dcs.some((x) => mixed.L.places[x] === dc1ip));
+});
+test('two names for one service can be said to be one', async () => {
+  const { dc1, dc2, xml, open } = await setup(), s = await open(F('dc1.xml', xml(dc1)), F('kerberos.log', zeek(dc2, '10.99.0.11'))), L = s.merge().log, spn = L.places.find((p) => /sql01/i.test(p) && p.includes('/'));
+  assert.ok(spn, 'on its own, Zeek\'s name is all there is'); assert.ok(L.notes.alike.some(([a, b]) => a === spn && b === 'svc_sql01'), JSON.stringify(L.notes.alike));
+  const M = s.merge({ alias: { [spn]: 'svc_sql01' } }).log; assert.ok(!M.places.includes(spn) && M.places.includes('svc_sql01'));
+});

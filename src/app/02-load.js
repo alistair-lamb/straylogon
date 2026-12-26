@@ -30,12 +30,12 @@
     if (op === 'build') {
       onProg(1, 0, 'Joining events and scoring');
       await new Promise((r) => setTimeout(r, 0));
-      const { log, stats } = session.merge(), J = StraylogonRules.judge(log, { expected: new Set(x.expected), state: x.state || undefined });
+      const { log, stats } = session.merge({ alias: x.alias }), J = StraylogonRules.judge(log, { expected: new Set(x.expected), state: x.state || undefined });
       J.state = null;
       return { log, stats, J, files: session.files() };
     }
     if (op === 'base') {                                    // an older log: only what's usual in it comes back, not its events
-      const one = StraylogonSession.create(), errors = await one.add(x.files, { names: x.names }, onProg), { log } = one.merge();
+      const one = StraylogonSession.create(), errors = await one.add(x.files, { names: x.names }, onProg), { log } = one.merge({ alias: x.alias });
       if (!log.n) return { n: 0, errors };
       return { state: StraylogonRules.judge(log, { expected: new Set(x.expected), until: x.until }).state, errors, t0: log.t0, t1: log.t1, n: log.n };
     }
@@ -132,7 +132,7 @@
   }
   // merge whatever is open, score it, and show it. change: what to say about it afterwards
   async function build(opt) {
-    const r = await run('build', { expected: Array.from(SET.expected), state: BASE.state }, progress(opt.name || 'the logs'));
+    const r = await run('build', { expected: Array.from(SET.expected), alias: SET.alias, state: BASE.state }, progress(opt.name || 'the logs'));
     if (!r.log.n) throw new Error('no sign-in events are left');
     if (BASE.state && BASE.to > r.log.t0 + 3600) {          // a baseline has to come before what it's compared with
       dropBaseline();
@@ -205,6 +205,7 @@
     const old = keep && S.sel && S.sel.type === 'finding' && D ? (() => { const f = D.J.findings[+S.sel.key], L = D.log; return { rule: f.rule, src: L.places[f.src], user: L.accounts[f.user], t: f.t0 }; })() : null;
     const win = keep ? S.win : null;
     if (HG.on) closeHostGraph(true);
+    MP.key = '';
     S.hover = null; hideTip();
     const first = !D, L = r.log, J = r.J;
     const convs = [];
@@ -220,7 +221,7 @@
     const ids = Object.keys(L.counts).filter((k) => k !== '4672');
     D = {
       name, log: L, J, stats: r.stats, files: r.files, convs, n: L.n, t0: L.t0, t1: Math.max(L.t1, L.t0 + 1),
-      colSrc: colour(bySrc, L.places), colUser: colour(byUser, L.accounts), dcs: new Set(L.dcs.map((x) => L.places[x])), type: new Map(L.places.map((p, i) => [p, L.svcType[i]])),
+      colSrc: colour(bySrc, L.places), colUser: colour(byUser, L.accounts), dcs: new Set(L.dcs.map((x) => L.places[x])), kinds: StraylogonMap.kinds(L), type: new Map(L.places.map((p, i) => [p, L.svcType[i]])),
       sorted: { accounts: L.accounts.slice().sort(), places: L.places.slice().sort() }, hidden: { tgt: 0, machine: 0 }, ready: BASE.state ? { ...BASE } : null,
       sugg: { user: sugg(byUser, L.accounts), src: sugg(bySrc, L.places), svc: sugg(bySvc, L.places), dc: sugg(byDC, L.places), event: ids.map((v) => ({ v, d: EVENT[v] })), enc: ['rc4', 'aes', 'aes256', 'aes128', 'des'].map((v) => ({ v, d: '' })),
         logon: ['network', 'interactive', 'rdp', 'batch', 'service', 'unlock', 'cleartext', 'new', 'cached'].map((v) => ({ v, d: '' })), status: [['ok', ''], ['fail', 'any failure'], ['password', 'wrong password'], ['nouser', 'no such account'], ['blocked', 'disabled, locked or expired']].map(([v, d]) => ({ v, d })),
@@ -257,7 +258,7 @@
   function rejudge() {
     if (!D) return;
     D.J = StraylogonRules.judge(D.log, { expected: SET.expected, state: BASE.state || undefined });
-    D.J.state = null;
+    D.J.state = null; MP.key = '';
     D.ready = BASE.state ? { ...BASE } : null;
     D.mask = D.maskAll = null;
     renderSub(VIEW);
@@ -269,7 +270,7 @@
     const what = files.length > 1 ? files.length + ' older files' : files[0].name;
     showBusy('Reading ' + what, 'Learning what is usual', 0);
     try {
-      const r = await run('base', { files, names: SET.names, expected: Array.from(SET.expected), until: D.t0 }, progress(what));
+      const r = await run('base', { files, names: SET.names, expected: Array.from(SET.expected), alias: SET.alias, until: D.t0 }, progress(what));
       if (!r.n) throw new Error(r.errors.length ? r.errors[0].message : 'it has no sign-in events');
       if (r.t0 >= D.t0) throw new Error('it isn\'t older than the log on screen');
       Object.assign(BASE, { state: r.state, name: what, from: r.t0, to: Math.min(r.t1, D.t0), span: r.state.span });

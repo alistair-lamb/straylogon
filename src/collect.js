@@ -285,7 +285,8 @@
     }
     const names1 = new Pool();
 
-    function finish() {
+    // opt.alias: { 'mssqlsvc/SQL01': 'svc_sql01' }, services Zeek and Windows call by different names
+    function finish(opt) {
       const { R, P, n, notes } = settle();
       // the join key: a GUID's or a ticket hash's 128 bits in two numbers
       for (let i = 0; i < n; i++) if (R.g3[i] || R.g4[i]) R.g2[i] = (R.g2[i] ^ Math.imul(R.g3[i], 31) ^ Math.imul(R.g4[i], 17)) >>> 0;
@@ -398,6 +399,54 @@
         src[i] = s;
       }
 
+      // ---- Zeek beside Windows. Zeek sees a controller by its address and a service by the name it was asked for. Where a
+      // controller's own log is here too, both have the same requests: the same account, address and port, moments apart.
+      // That says which controller the address is, which account runs the service, and which of Zeek's rows to leave out.
+      const spnKey = (raw) => { const k = raw.indexOf('/'); return k > 0 ? raw.slice(0, k).toLowerCase() + '/' + short(raw.slice(k + 1).split(/[/:@]/)[0]) : ''; };
+      const zeekIP = hosts.list.map((h) => (h.startsWith('zeek:') ? h.slice(5) : '')), zeekPlace = hosts.list.map(() => -1), twin = new Int32Array(n).fill(-1), runs = new Map(Object.entries((opt && opt.alias) || {}));
+      const krb = (k) => (k === KIND.TGT || k === KIND.PREFAIL ? 1 : k === KIND.TICKET || k === KIND.TICKETFAIL ? 2 : 0);
+      if (zeekIP.some(Boolean)) {
+        const by = new Map(), votes = new Map(), seen = new Map(), spanOf = new Map();
+        const key = (i, port) => user[i] + '|' + R.ip[i] + '|' + krb(R.kind[i]) + '|' + (R.flags[i] & FLAG.FAIL ? 1 : 0) + '|' + port;
+        const put = (k, i) => { let l = by.get(k); if (!l) by.set(k, l = []); l.push(i); };
+        for (let i = 0; i < n; i++) if (krb(R.kind[i]) && !zeekIP[R.host[i]] && R.ip[i]) { put(key(i, R.port[i]), i); if (R.port[i]) put(key(i, 'any'), i); const s = spanOf.get(R.host[i]); if (s) s[1] = R.t[i]; else spanOf.set(R.host[i], [R.t[i], R.t[i]]); }
+        const used = new Uint8Array(n), near = (l, i, within) => {
+          if (!l) return -1;
+          let lo = 0, hi = l.length; while (lo < hi) { const m = (lo + hi) >> 1; if (R.t[l[m]] < R.t[i] - within) lo = m + 1; else hi = m; }
+          let best = -1; for (let q = lo; q < l.length && R.t[l[q]] <= R.t[i] + within; q++) if (!used[l[q]] && (best < 0 || Math.abs(R.t[l[q]] - R.t[i]) < Math.abs(R.t[best] - R.t[i]))) best = l[q];
+          return best;
+        };
+        if (by.size) for (let i = 0; i < n; i++) {
+          const z = R.host[i];
+          if (!zeekIP[z] || !krb(R.kind[i]) || !R.ip[i]) continue;
+          // the port makes it certain, so the clocks may differ by as much as Kerberos allows; without one, two seconds
+          let w = R.port[i] ? near(by.get(key(i, R.port[i])), i, 300) : -1;
+          if (w < 0) w = near(by.get(key(i, R.port[i] ? 0 : 'any')), i, 2);
+          for (const [h, s] of spanOf) if (R.t[i] >= s[0] - 2 && R.t[i] <= s[1] + 2) seen.set(z + '|' + h, (seen.get(z + '|' + h) || 0) + 1);
+          if (w < 0) continue;
+          used[w] = 1; twin[i] = w; const v = z + '|' + R.host[w]; votes.set(v, (votes.get(v) || 0) + 1);
+        }
+        const same = new Map();                             // Zeek's address -> the machine whose log agrees with it
+        for (const [v, c] of votes) { const [z, h] = v.split('|').map(Number); if (c >= Math.min(3, seen.get(v)) && c >= seen.get(v) * 0.5) same.set(z, h); }
+        const kinds = new Map();
+        let twice = 0;
+        for (let i = 0; i < n; i++) {
+          const w = twin[i];
+          if (w < 0) continue;
+          if (same.get(R.host[i]) !== R.host[w]) { twin[i] = -1; continue; }
+          twice++;
+          if (R.kind[i] === KIND.TICKET) { const s = spnKey(svcs.list[R.svc[i]]), a = svcs.list[R.svc[w]]; if (s && a && !a.includes('/')) { let m = kinds.get(s); if (!m) kinds.set(s, m = new Map()); m.set(a, (m.get(a) || 0) + 1); } }
+        }
+        for (const [s, m] of kinds) { const [a, c] = Array.from(m).sort((x, y) => y[1] - x[1])[0]; if (c * 2 > Array.from(m.values()).reduce((x, y) => x + y, 0)) runs.set(s, a); }
+        notes.zeekTwice = twice;
+        zeekIP.forEach((ip, z) => {                          // its name: from the log that agrees, or from its own requests
+          if (!ip) return;
+          let name = same.has(z) ? places.list[hostKey[same.get(z)]] : null;
+          if (!name) { const s = sight.get(ips.m.get(ip)), c = new Map(); if (s) for (const m of s.m) c.set(m, (c.get(m) || 0) + 1); const top = Array.from(c).sort((x, y) => y[1] - x[1])[0]; if (top) name = top[0]; }
+          zeekPlace[z] = places.id(name || ip);
+        });
+      }
+
       // ---- what each row asked for or reached. svcType: 1 a machine, 2 a service account, 3 krbtgt, 4 a check by a DC
       const svcType = [], svcAt = new Map();
       const place = (name, type) => { const p = places.id(name); if (!svcType[p] || type < svcType[p]) svcType[p] = type; return p; };
@@ -406,12 +455,14 @@
         const k = si + '|' + (hostDom[hi] ? find(hostDom[hi]) : ''); let v = svcAt.get(k);
         if (v !== undefined) return v;
         const raw = svcs.list[si], r = hostDom[hi] ? find(hostDom[hi]) : null, [nm] = splitAccount(raw, '');
-        const sl = raw.indexOf('/');
-        if (!raw) v = place('(not named)', 2);
+        const sl = raw.indexOf('/'), acct = sl > 0 ? runs.get(spnKey(raw)) : undefined;
+        if (acct !== undefined && !acct.includes('/')) v = acct.endsWith('$') ? place(machineKey(acct.slice(0, -1), r), 1) : place(r == null || r === mainRoot ? acct.toLowerCase() : label.get(r).text + '\\' + acct.toLowerCase(), 2);
+        else if (!raw) v = place('(not named)', 2);
         else if (/^krbtgt(\/|$)/i.test(raw)) v = krbtgt;
         else if (sl > 0) {                                   // an SPN: on failed requests, and in Zeek's log
           const cls = raw.slice(0, sl).toLowerCase(), h = raw.slice(sl + 1).split(/[/:@]/)[0];
-          v = HOST_CLASS.has(cls) ? place(machineKey(h, r), 1) : place(cls + '/' + short(h), 2);
+          // a web service on a name that's no machine here runs under an account; on a machine's own name it's the machine's
+          v = HOST_CLASS.has(cls) && !((cls === 'http' || cls === 'www') && !known.has(short(h))) ? place(machineKey(h, r), 1) : place(cls + '/' + short(h), 2);
         } else if (nm.endsWith('$')) v = place(machineKey(nm.slice(0, -1), r), 1);
         else v = place(r == null || r === mainRoot ? nm.toLowerCase() : label.get(r).text + '\\' + nm.toLowerCase(), 2);
         svcAt.set(k, v);
@@ -429,7 +480,7 @@
       // ---- domain controllers are the machines that logged Kerberos. Servers that most machines sign in to by themselves
       // are kept apart: that traffic is machinery too
       const dcs = new Set();
-      hosts.list.forEach((_, i) => { if (isDC[i] && hostKey[i] >= 0) dcs.add(hostKey[i]); });
+      hosts.list.forEach((_, i) => { if (isDC[i] && hostKey[i] >= 0) dcs.add(hostKey[i]); if (isDC[i] && zeekPlace[i] >= 0) dcs.add(zeekPlace[i]); });
       const askers = new Map(), allMachines = new Set();
       for (let i = 0; i < n; i++) if (R.kind[i] === KIND.TICKET && isMachine[user[i]]) { allMachines.add(user[i]); if (svcType[svc[i]] === 1) { if (!askers.has(svc[i])) askers.set(svc[i], new Set()); askers.get(svc[i]).add(user[i]); } }
       const common = new Set();                             // a controller whose log isn't here, software deployment and the like
@@ -442,7 +493,7 @@
         const k = R.kind[i], h = R.host[i];
         if (!(k <= KIND.TICKETFAIL || (k === KIND.NTLM && isDC[h]))) continue;
         if (hostKey[h] >= 0) via[i] = hostKey[h];
-        else { const ip = cleanIP(hosts.list[h].slice(5)); via[i] = places.id((ip && machineAt(ip, R.t[i])) || ip || hosts.list[h].slice(5)); }   // Zeek saw the controller's address
+        else via[i] = zeekPlace[h];
       }
 
       // ---- one sign-in, one row. The server's own record of it (4624, 4625) is the one kept, because it says the ticket
@@ -456,6 +507,7 @@
       const late = new Map();                               // a server's clock against the controllers', from sign-ins both logged
       const joins = { ticket: 0, ntlm: 0, fail: 0, explicit: 0 };
       const drop = new Uint8Array(n);
+      for (let i = 0; i < n; i++) if (twin[i] >= 0) drop[i] = 1;            // Zeek's copy of what the controller logged itself
       for (let i = 0; i < n; i++) {
         const k = R.kind[i];
         if ((k !== KIND.LOGON && k !== KIND.EXPLICIT) || !(R.g1[i] || R.g2[i])) continue;
@@ -477,6 +529,7 @@
         R.flags[i] |= R.flags[j] & FLAG.EXPLICIT;
         R.flags[i] |= FLAG.USED;
       }
+      for (let i = 0; i < n; i++) if (twin[i] >= 0 && R.flags[i] & FLAG.USED) R.flags[twin[i]] |= FLAG.USED;   // Zeek saw the ticket used
       // NTLM: the DC's 4776 and the server's 4624 or 4625. Failures: the DC's 4771 or 4768 and the machine's 4625.
       // Explicit credentials: the 4648 beside the sign-in it caused. Matched on account and a few seconds.
       const near = (from, accept, span, count) => {
@@ -541,8 +594,30 @@
       notes.clocks = Array.from(late).filter(([, l]) => l.length >= 5).map(([h, l]) => ({ host: hostKey[h], gap: l.sort((a, b) => a - b)[l.length >> 1], n: l.length })).filter((x) => Math.abs(x.gap) >= 2);
 
       // which servers' own logs are here, and for how long: without one, nobody can say whether a ticket was used
-      const logs = hosts.list.map((h, i) => ({ host: h, key: hostKey[i], dc: isDC[i], from: Infinity, to: -Infinity, logons: 0, n: 0 }));
+      const logs = hosts.list.map((h, i) => ({ host: h, zeek: !!zeekIP[i], key: hostKey[i] >= 0 ? hostKey[i] : zeekPlace[i], dc: isDC[i], from: Infinity, to: -Infinity, logons: 0, n: 0 }));
       for (let i = 0; i < n; i++) { const l = logs[R.host[i]]; l.n++; if (R.t[i] < l.from) l.from = R.t[i]; if (R.t[i] > l.to) l.to = R.t[i]; if (R.id[i] === 4624 && !(R.flags[i] & FLAG.ZEEK)) l.logons++; }
+
+      // services Zeek and Windows seem to call by different names: the names are alike and mostly the same people use them
+      if (zeekIP.some(Boolean)) {
+        const who = new Map(), from = new Map();
+        for (let i = 0; i < n; i++) if (R.kind[i] === KIND.TICKET && svcType[svc[i]] === 2 && !drop[i] && !isMachine[user[i]]) { const v = svc[i]; if (!who.has(v)) { who.set(v, new Set()); from.set(v, 0); } who.get(v).add(user[i]); from.set(v, from.get(v) | (R.flags[i] & FLAG.ZEEK ? 1 : 2)); }
+        const bare = (s) => s.toLowerCase().replace(/^.*\\/, '').replace(/^(svc|srv|sa|service)[-_.]?|[-_.]?(svc|service)$/g, ''), out = [];
+        for (const [z, a] of who) {
+          const zn = places.list[z];
+          if (from.get(z) !== 1 || !zn.includes('/')) continue;
+          const [cls, h] = zn.toLowerCase().split('/'), fit = [];
+          for (const [w, b] of who) {
+            if (from.get(w) !== 2) continue;
+            const x = bare(places.list[w]);
+            if (x.length < 2 || !(h === x || cls === x || (x.length > 2 && (h.startsWith(x) || (h.length > 2 && x.startsWith(h)) || cls.startsWith(x))))) continue;
+            let both = 0; for (const u of a) if (b.has(u)) both++;
+            if (both >= Math.min(a.size, b.size) * 0.35) fit.push([places.list[w], h === x ? 1 : 0]);
+          }
+          const best = fit.filter((f) => f[1]).length ? fit.filter((f) => f[1]) : fit;
+          if (best.length === 1) out.push([zn, best[0][0]]);
+        }
+        notes.alike = out.filter(([, w]) => out.filter((o) => o[1] === w).length === 1);
+      }
 
       return {
         n, t0: n ? R.t[0] : 0, t1: n ? R.t[n - 1] : 0,

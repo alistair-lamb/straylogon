@@ -69,10 +69,7 @@ test('pages: both ends of every band, worst first, and one page for what stands 
   assert.ok(['S7', 'S40'].includes(pages[0].dests[0]));
   const odd = P.standOut(convs, 40, score); assert.deepStrictEqual(odd.dests.sort(), ['S40', 'S7']); assert.strictEqual(odd.convs.length, 10); assert.strictEqual(P.standOut(convs, 90, score), null);
 });
-test('the graph joins accounts to machines, both ways', () => {
-  const H = M.HostGraph, convs = [{ src: 'WS1', user: 'ana', svc: 'FILE01', n: 5, first: 0, s: 0 }, { src: 'WS1', user: 'bob', svc: 'WS1', n: 2, first: 1, s: 50 }, { src: 'WS2', user: 'ana', svc: 'WS1', n: 1, first: 2, s: 0 }], score = (c) => c.s;
-  const a = H.neighbours(convs, 'a:ana', score); assert.deepStrictEqual(a.map((x) => x.key).sort(), ['m:FILE01', 'm:WS1', 'm:WS2']); assert.deepStrictEqual([a.find((x) => x.key === 'm:WS1').in, a.find((x) => x.key === 'm:WS1').out], [true, true]);
-  const m = H.neighbours(convs, 'm:WS1', score); assert.deepStrictEqual(m.map((x) => x.key), ['a:bob', 'a:ana']); assert.strictEqual(m[0].signins, 2, 'a sign-in from and to the same machine counts once');
-  const ns = Array.from({ length: 24 }, (_, i) => ({ key: 'm:SERVER' + i, name: 'SERVER' + i, score: i % 5 ? 0 : 50, signins: i + 1, say: i % 5 ? '' : 'fan-out' })), g = H.draw(1000, 640, { id: 'a:ana', name: 'ana' }, ns, 3, (t) => t.length * 7);
-  const boxes = g.nodes.flatMap((n) => [n.label, n.edgeLabel]).filter(Boolean); assert.strictEqual(H.overlaps(boxes), 0); for (const b of boxes) assert.ok(b.x0 >= 0 && b.x1 <= 1000 && b.y0 >= 0 && b.y1 <= 640);
+test('naming an account or a machine shows its ticket-granting requests too', async () => {
+  const { Collect, Query } = await load(), L = build(Collect, [tgt('a', '10.0.0.1', 0), ticket('a', '10.0.0.1', 'FILE01$', 5)]), wants = (q) => !!Query.compile(q, { log: L, tags: () => [], score: () => 0, t0: L.t0, t1: L.t1 }).wants.tgt;
+  for (const q of ['user:a', 'src:10.0.0.1']) assert.ok(wants(q), q); for (const q of ['', '!user:a', 'svc:FILE01']) assert.ok(!wants(q), q);
 });

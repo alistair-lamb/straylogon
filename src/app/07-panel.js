@@ -37,7 +37,7 @@
   }
   const cap = (s) => s.charAt(0).toUpperCase() + s.slice(1);
   const pathLabel = (c) => c.src + ' → ' + c.user + ' → ' + c.svc;
-  function bandColour(c) { return S.colorBy === 'score' ? shadeOf(scoreOf(c))[0] : 'var(--c' + (S.colorBy === 'src' ? D.colSrc.get(c.src) || 0 : D.colUser.get(c.user) || 0) + ')'; }
+  function bandColour(c) { if (mapped() && tint(c.user)) return tint(c.user); return S.colorBy === 'score' ? shadeOf(scoreOf(c))[0] : 'var(--c' + (S.colorBy === 'src' ? D.colSrc.get(c.src) || 0 : D.colUser.get(c.user) || 0) + ')'; }
   function convRow(c, but) {   // but: a finding the panel already names
     return '<div class="row" data-conv="' + esc(c.key) + '" tabindex="0"><span class="sw" style="background:' + bandColour(c) + '"></span>' +
       '<div class="m"><div title="' + esc(pathLabel(c)) + '">' + esc(pathLabel(c)) + '</div><div>' + plural(c.n, 'sign-in') + (c.fail ? ' · ' + fmtInt(c.fail) + ' failed' : '') + ' · ' + (c.last - c.first < 60 ? fmtWhen(c.first) : fmtWhen(c.first) + ' to ' + fmtWhen(c.last)) + '</div>' +
@@ -99,14 +99,12 @@
     else if (s.type === 'help') html = helpHTML();
     else if (s.type === 'rules') html = rulesHTML();
     else if (s.type === 'files') html = filesHTML();
-    else if (s.type === 'mnode') html = mapNodeHTML(s.key);
     else if (s.type === 'mlink') html = mapLinkHTML(s.key);
     else if (s.type === 'changes') html = changesHTML();
     else if (s.type === 'finding') html = findingHTML(+s.key);
     else if (s.type === 'pair') html = pairHTML(s.key);
     else if (s.type === 'conv') html = convHTML((HG.on ? HG.view : VIEW).convMap.get(s.key));
     else if (s.type === 'hnode') html = hostHTML(s.key);
-    else if (s.type === 'hedge') html = edgeHTML(HG.edges.get(s.key));
     else if (s.type === 'path') html = pathHTML(VIEW.graph.paths.get(s.key));
     else if (s.type === 'node') html = nodeHTML(VIEW.graph.nodes.find((n) => n.id === s.key));
     detail.innerHTML = html || overviewHTML();
@@ -139,7 +137,7 @@
   function coverageHTML() {
     const L = D.log, J = D.J, logs = L.logs.filter((x) => x.n).sort((a, b) => b.dc - a.dc || b.n - a.n), dcs = logs.filter((x) => x.dc), rest = logs.filter((x) => !x.dc && x.logons);
     const line = (dt, dd) => '<dt>' + dt + '</dt><dd>' + dd + '</dd>';
-    const nm = (x) => esc((x.key >= 0 ? L.places[x.key] : x.host.replace(/^zeek:/, 'Zeek at ')));
+    const nm = (x) => esc((x.key >= 0 ? L.places[x.key] : x.host.replace(/^zeek:/, ''))) + (x.zeek ? ' (Zeek)' : '');
     const few = (l) => l.slice(0, 5).map(nm).join(', ') + (l.length > 5 ? ' and ' + (l.length - 5) + ' more' : '');
     let h = '<h3>What these logs cover</h3><dl class="kv">';
     h += line('Controllers', dcs.length ? few(dcs) : 'none, so no Kerberos tickets');
@@ -150,6 +148,10 @@
     if (dcs.length) h += line('Missing logs', J.info.tgtLog === 'gaps' ? Math.round(J.info.tgtGaps * 100) + '% of sign-ins have no ticket-granting ticket here, so another controller\'s log is probably missing. The no-tgt rule is off.' : J.info.tgtLog === 'short' ? 'Can\'t tell: that takes over 10 hours of log and 10 accounts.' : 'No sign of any.');
     if (L.notes.duplicates) h += line('Duplicates', fmtInt(L.notes.duplicates) + ' records were in more than one file and counted once');
     for (const x of L.notes.clocks || []) h += line('Clock', esc(L.places[x.host]) + ' runs about ' + fmtDur(Math.abs(x.gap)) + ' ' + (x.gap > 0 ? 'ahead of' : 'behind') + ' the controllers, going by ' + plural(x.n, 'sign-in') + ' both logged. Times are shown as logged.');
+    if (L.notes.zeekTwice) h += line('Seen twice', plural(L.notes.zeekTwice, 'request') + ' that Zeek and the controller both recorded, counted once');
+    if (dcs.some((x) => x.zeek)) h += line('Zeek', 'Doesn\'t record pre-authentication, so AS-REP roasting can\'t be found in ' + (dcs.every((x) => x.zeek) ? 'these logs' : 'what only Zeek saw') + '. For that, add the Security log from ' + esc(Array.from(new Set(dcs.filter((x) => x.zeek && !dcs.some((y) => !y.zeek && y.key === x.key)).map((x) => L.places[x.key]))).slice(0, 4).join(', ') || 'every controller') + '.');
+    const alike = (L.notes.alike || []).filter(([z]) => !(z in SET.alias));
+    if (alike.length) h += line('Two names?', 'Zeek and Windows seem to call these by different names, so their history is split:<br><span class="mono">' + alike.slice(0, 6).map(([z, w]) => esc(z + ' = ' + w)).join('<br>') + '</span>' + (alike.length > 6 ? '<br>and ' + (alike.length - 6) + ' more' : '') + '<br><button class="lnkb" data-act="alias">Count each pair as one</button>');
     const j = L.joins.ticket + L.joins.ntlm + L.joins.fail + L.joins.explicit;
     if (j) h += line('Joined', plural(j, 'sign-in') + ' logged by both a controller and the machine, counted once');
     return h + '</dl>';
@@ -354,7 +356,7 @@
       ['score>=40', 'tag:kerberoast', 'enc:rc4', 'status:fail', 'auth:ntlm', 'user:svc_* !src:MON01,SCAN01,BACKUP01'].map((q) => '<p><a href="#" data-act="try" data-q="' + esc(q) + '"><code>' + esc(q) + '</code></a></p>').join('') +
       '<h3>Clicks</h3><p>The filter bar holds the whole filter, and clicks edit it. Click a source, account, controller or target to put it in the filter, replacing only that part. Hold Shift and click several to have any of them; they apply when you let go of Shift. Click it again, or press Esc, to take it back out. ↶ undoes the last change; it\'s the same as the browser\'s Back. Clicking a band only opens its details.</p>' +
       '<h3>Interesting only</h3><p>On to begin with, in every view. It keeps the paths that score 40 or more, and what the same account or machine did in the ten minutes around whatever gave them their score, drawn faintly. The top line always says how many sign-ins that is out of how many. Naming something in the filter shows all of it, ordinary or not.</p>' +
-      '<h3>The map</h3><p><b>Map</b> at the top draws machines as squares, service accounts as diamonds, and a line for everyone who went from one to the other. It follows the same filter, timeline and switches. Click a machine or a line for details, double-click a machine for its own graph. Controllers are left off, because every sign-in goes through one; <b>Controllers</b> puts them in the middle.</p>' +
+      '<h3>The map</h3><p><b>Map</b> at the top draws machines and services, and a line for each account that went from one to another. The pictures say what each is: a screen for a workstation, a rack for a server, a shield for a domain controller, a cog for a service account, a globe for an address with no name, a triangle for the domain. The accounts that matter have a colour each. Thick, glowing lines score high. What only happened around it is small, at the edge.</p><p>A fan of alike things is one bubble with a number; click it to open it. Drag anything to move it. Double-click a machine to put it in the middle with everything it dealt with: where people came from on the left, what was reached on the right. Controllers are left off, because every sign-in goes through one; <b>Controllers</b> puts them on.</p>' +
       '<h3>What\'s hidden</h3><p>Windows signs in to itself all day. <b>Machinery</b> is computer accounts talking to domain controllers, SYSTEM, the desktop window and font sessions, and service sign-ins. <b>Ticket-granting</b> is event 4768, which would send every band to krbtgt. The buttons at the top show them. Anything that scores 40 or more is never hidden, and naming them in the filter (<code>event:4768</code>, <code>user:WS-104$</code>) shows them too.</p>' +
       '<h3>Time</h3><p>The time window is part of the filter: dragging on the timeline writes <code>time:…</code>, and typing one moves the timeline. Times are in UTC (the <code>Z</code>) unless you switch the button under ▶ to <b>Local</b>. A time can name its own zone: <code>time:19:04-19:09-08:00</code>. When the log runs past midnight the term has dates. Delete the term, or double-click the timeline, for the whole log.</p>' +
       '<h3>Links</h3><p><b>Copy link</b> (🔗 by the filter) gives an address that opens this view. It all sits after the <code>#</code>, which browsers never send to a server. Names you clicked are written as numbers that mean nothing without the same log. Names you typed go in as you typed them, and the page tells you so. Whoever opens it loads the same log to see the view.</p>' +
@@ -372,9 +374,10 @@
     if (a.dataset.find) { select({ type: 'finding', key: a.dataset.find }); return; }
     const act = a.dataset.act, find = (k) => (HG.on ? HG.view : VIEW).convMap.get(k);
     const clicked = (f, v) => S.clicked.add(f + ':' + v);
-    if (act === 'overview') { S.sel = null; applyFocus(); refreshDetail(); drawHostGraph(); }
+    if (act === 'overview') { S.sel = null; applyFocus(); refreshDetail(); }
     else if (act === 'help' || act === 'rules' || act === 'files') select({ type: act });
     else if (act === 'all') $('#odd').click();
+    else if (act === 'alias') { for (const [z, w] of D.log.notes.alike || []) if (!(z in SET.alias)) { SET.alias[z] = w; SET.aliasText = (SET.aliasText ? SET.aliasText + '\n' : '') + z + '=' + w; } changeFiles('zones', { zones: [] }, { zone: 'Services with two names paired' }); }
     else if (act === 'add-files') $('#file').click();
     else if (act === 'start-over') startOver();
     else if (act === 'save') openSave();
@@ -383,8 +386,8 @@
     else if (act === 'try') setQuery(a.dataset.q);
     else if (act === 'more') addToken('score>=15');
     else if (act === 'graph') openHostGraph(a.dataset.v);
-    else if (act === 'hg-center') recenter(a.dataset.v);
-    else if (act === 'hg-sankey') { const f = a.dataset.v[0] === 'a' ? 'user' : a.dataset.f || 'src', v = a.dataset.v.slice(2); closeHostGraph(true); S.lastClick = null; clicked(f, v); setQuery(FE.set(qEl.value.trim(), f, v)); }
+    else if (act === 'hg-center') { if (HG.on) recenter(a.dataset.v); else openHostGraph(a.dataset.v); }
+    else if (act === 'hg-sankey') { const f = a.dataset.v[0] === 'a' ? 'user' : a.dataset.f || 'src', v = a.dataset.v.slice(2); if (HG.on) closeHostGraph(true); S.view = 'sankey'; showStage(); S.sel = null; S.lastClick = null; clicked(f, v); const q = FE.set(qEl.value.trim(), f, v); if (q === S.query) render({ timeline: true }); else setQuery(q); }
     else if (act === 'hide') { S.lastClick = null; clicked(a.dataset.f, a.dataset.v); setQuery(FE.hide(qEl.value.trim(), a.dataset.f, a.dataset.v)); }
     else if (act === 'clear-part') { S.lastClick = null; setQuery(FE.clear(qEl.value.trim(), a.dataset.f, a.dataset.v)); }
     else if (act === 'only-find') {

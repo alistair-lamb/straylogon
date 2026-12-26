@@ -130,46 +130,6 @@ header{display:flex;flex-wrap:wrap;align-items:center;gap:10px 14px;padding:10px
 main{position:relative;display:grid;grid-template-columns:minmax(0,1fr) auto;min-height:0}
 #chart{position:relative;min-height:0;overflow:auto;grid-column:1;grid-row:1}
 #chart[hidden]{display:none}
-#hgv{grid-column:1;grid-row:1;display:grid;grid-template-rows:auto minmax(0,1fr);min-height:0;min-width:0}
-#hgv[hidden]{display:none}
-#hgbar{display:flex;align-items:center;gap:10px;padding:8px 14px;border-bottom:1px solid var(--line);font-size:12.5px;color:var(--muted);min-width:0}
-#hgbar .btn{height:30px}
-.hgt{flex:1;min-width:0;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
-.hgt nav{display:inline}
-.hgt nav b{color:var(--ink);font-family:var(--mono);font-size:13px;margin-right:6px}
-.hgt .crumb{border:0;background:none;padding:2px 3px;border-radius:5px;font:13px var(--mono);color:var(--accent);cursor:pointer}
-.hgt .crumb:hover{background:var(--line)}
-.hgt .sep{margin:0 2px;color:var(--faint);white-space:pre}
-#hgprev[hidden]{display:none}
-#hgnote:not(:empty)::before{content:" · "}
-#hg{display:block;width:100%;height:100%;min-height:0;cursor:grab}
-#hg .hge{stroke-linecap:round;cursor:pointer}
-#hg .hge.none{stroke:var(--s0);stroke-opacity:.6}
-#hg .hge.low{stroke:var(--faint);stroke-opacity:.8}
-#hg .hge.medium{stroke:var(--warn);stroke-opacity:.6}
-#hg .hge.high{stroke:var(--warn);stroke-opacity:1}
-#hg .hge.more{stroke:var(--faint);stroke-dasharray:3 3}
-#hg .hge.on{stroke:var(--accent);stroke-opacity:1}
-#hg .hgl{font-size:10.5px;font-family:var(--mono);fill:var(--muted);text-anchor:middle;paint-order:stroke;stroke:var(--halo);stroke-width:3px;pointer-events:none}
-#hg .hgl.medium,#hg .hgl.high{fill:var(--warn);font-weight:600}
-#hg .hgn{cursor:pointer}
-#hg .hgn .dot{stroke-width:1.5}
-#hg .hgn.none .dot{fill:var(--s0);stroke:var(--panel)}
-#hg .hgn.low .dot{fill:var(--faint);stroke:var(--panel)}
-#hg .hgn.medium .dot{fill:var(--warn);fill-opacity:.55;stroke:var(--warn)}
-#hg .hgn.high .dot{fill:var(--warn);stroke:var(--panel)}
-#hg .hgn.more .dot{fill:var(--panel);stroke:var(--faint);stroke-dasharray:3 2}
-#hg .hgn.center .dot{fill:var(--accent);stroke:var(--panel);stroke-width:2}
-#hg .hgn.on .dot{stroke:var(--accent);stroke-width:3.5}
-#hg .hgn.center.on .dot{stroke:var(--ink)}
-#hg .hgn text{font-size:11.5px;fill:var(--ink);paint-order:stroke;stroke:var(--halo);stroke-width:3px;stroke-linejoin:round;pointer-events:none}
-#hg .hgn.center text{font-size:12.5px;font-weight:650;stroke:none}
-#hg .hgn.center rect.bg{fill:var(--panel);stroke:var(--line)}
-/* a label the collision pass had no room for shows only while its node or edge is hovered */
-#hg .hide{opacity:0}
-#hg .hide.peek{opacity:1}
-/* outside the time window: a connection that leaves fades out over about two play steps */
-#hg .off{opacity:0;visibility:hidden;pointer-events:none;transition:opacity .34s,visibility 0s .34s}
 #cols{position:sticky;top:0;z-index:2;height:30px;background:linear-gradient(var(--bg) 70%,transparent)}
 #cols div{position:absolute;top:8px;font-size:11.5px;font-weight:600;color:var(--muted);white-space:nowrap}
 #cols div span{font-weight:400;color:var(--faint)}
@@ -205,24 +165,65 @@ main{position:relative;display:grid;grid-template-columns:minmax(0,1fr) auto;min
 #pager .chip{margin-right:8px}
 #mapv{position:relative;grid-column:1;grid-row:1;min-height:0;min-width:0;overflow:hidden}
 #mapv[hidden]{display:none}
-#mp{display:block;width:100%;height:100%;cursor:grab}
-#mpbar{position:absolute;left:12px;top:10px;display:flex;gap:8px;align-items:center;font-size:12px;color:var(--muted)}
+#mp{display:block;width:100%;height:100%;cursor:grab;touch-action:none}
+#mpbar{position:absolute;left:12px;right:12px;top:10px;display:flex;flex-wrap:wrap;gap:6px 8px;align-items:center;font-size:12px;color:var(--muted);pointer-events:none}
+#mpbar>*{pointer-events:auto}
+#mpbar [hidden]{display:none}
+#mpbar .chip{background:var(--panel)}
 #mpcount{background:var(--halo);padding:3px 6px;border-radius:6px}
-#mp .ml{fill:none;stroke-linecap:round;cursor:pointer;transition:stroke-opacity .18s}
-#mp .mh{stroke:transparent;stroke-width:11px;cursor:pointer}
-#mp .mw{stroke:var(--s0);stroke-opacity:.35;stroke-dasharray:2 3}
-#mp .mn{cursor:pointer}
-#mp .mn .dot{stroke:var(--panel);stroke-width:1.5}
-#mp .mn.dc .dot{fill:var(--accent)}
-#mp .mn.on .dot{stroke:var(--accent);stroke-width:3.5}
-#mp text{font-size:11.5px;fill:var(--ink);paint-order:stroke;stroke:var(--halo);stroke-width:3px;stroke-linejoin:round;pointer-events:none;font-family:var(--mono)}
-#mp .mt{font-size:10.5px;fill:var(--warn);font-weight:600;text-anchor:middle}
+#hgtitle{font-size:13px}#hgtitle:empty{display:none}#hgtitle b{color:var(--ink);font-size:14px}
+#hgtitle .crumb{border:0;background:none;padding:2px 3px;border-radius:5px;color:var(--accent);cursor:pointer}
+#hgtitle .sep{color:var(--faint);white-space:pre}
+#mpkey{display:flex;flex-wrap:wrap;gap:4px;margin-left:auto}
+#mpkey button{display:flex;align-items:center;gap:6px;border:0;background:var(--halo);padding:3px 8px;border-radius:11px;font-size:12px;color:var(--ink)}
+#mpkey button:hover{background:var(--panel)}
+#mpkey i{width:9px;height:9px;border-radius:50%}
+#mpinfo{position:absolute;left:12px;bottom:12px;width:270px;background:var(--panel);border:1px solid var(--line);border-radius:10px;padding:9px 12px;font-size:12.5px;box-shadow:0 8px 24px rgba(0,0,0,.14);opacity:0;transition:opacity .15s;pointer-events:none}
+#mpinfo.right{left:auto;right:12px}
+#mpinfo.on{opacity:1}
+#mpinfo .t{font-weight:650;overflow-wrap:anywhere}
+#mpinfo .who{color:var(--muted);font-size:11.5px;margin:1px 0 4px;overflow-wrap:anywhere}
+#mpinfo .r{display:flex;justify-content:space-between;gap:12px;color:var(--muted)}
+#mpinfo .r b{color:var(--ink);font-weight:600}
+#mpinfo .why{color:var(--warn);margin-top:2px}
+#mpinfo .hint{color:var(--faint);font-size:11.5px;margin-top:5px}
+#mp .ml{stroke-linecap:round;stroke-opacity:var(--o);cursor:pointer;transition:stroke-opacity .16s}
+#mp .mg{stroke-linecap:round;stroke-opacity:.16;pointer-events:none;transition:stroke-opacity .16s}
+#mp .mh{stroke:transparent;stroke-width:14px;cursor:pointer}
+#mp .mv{fill-opacity:var(--o);pointer-events:none;transition:fill-opacity .16s}
+#mp .mw{stroke:var(--s0);stroke-opacity:.45;stroke-dasharray:2 4;pointer-events:none;transition:stroke-opacity .16s}
+#mp .mn{cursor:pointer;transition:opacity .16s}
+#mp .mn .grab{fill:transparent}
+#mp .mn .tile,#mp .mn .stack{fill:var(--panel);stroke:var(--s1);stroke-width:1.6;transition:stroke-width .12s}
+#mp .mn .pic{fill:none;stroke:var(--ink);stroke-width:1.5;stroke-linecap:round;stroke-linejoin:round}
+#mp .mn .halo{fill:var(--warn);fill-opacity:.15}
+#mp .mn.medium .tile,#mp .mn.medium .stack{stroke:var(--s2);stroke-width:2.2}
+#mp .mn.high .tile{fill:var(--s3);stroke:var(--s3)}
+#mp .mn.high .stack{stroke:var(--s3)}
+#mp .mn.high .pic{stroke:var(--panel)}
+#mp .mn.dc .tile{fill:var(--accent);stroke:var(--accent)}
+#mp .mn.dc .pic{stroke:var(--panel)}
+#mp .mn.mid .tile{stroke:var(--accent);stroke-width:3.2}
+#mp .mn.side .tile{fill:var(--bg);stroke:var(--s0);stroke-width:1.2}
+#mp .mn.side .pic{stroke:var(--s1);stroke-width:2}
+#mp .mn.side.dc .tile{fill:var(--bg);stroke:var(--accent)}#mp .mn.side.dc .pic{stroke:var(--accent)}
+#mp .mn:hover .tile,#mp .mn.on .tile{stroke:var(--accent);stroke-width:3}
+#mp text{font-family:var(--sans);font-size:12px;font-weight:600;fill:var(--ink);paint-order:stroke;stroke:var(--halo);stroke-width:3.5px;stroke-linejoin:round;pointer-events:none}
+#mp .side text{font-size:10.5px;font-weight:400;fill:var(--muted)}
+#mp text.cnt{font-size:14px;font-weight:700;stroke:none}
+#mp .high text.cnt{fill:var(--panel)}
+#mp .mt{pointer-events:none;transition:opacity .16s}
+#mp .mt rect{fill:var(--panel);stroke-width:1.2}
+#mp .mt text{font-size:11.5px;stroke:none}
 #mp .hide{opacity:0}
-#mp .peek{opacity:1}
 #mp .off{opacity:0;visibility:hidden;pointer-events:none;transition:opacity .34s,visibility 0s .34s}
-#mp.focus .ml:not(.hot){stroke-opacity:.07}
-#mp.focus .mn:not(.hot){opacity:.25}
-#mp.focus .mt:not(.hot),#mp.focus .mw{opacity:.12}
+#mp.focus .ml:not(.hot){stroke-opacity:.06}
+#mp.focus .mg:not(.hot){stroke-opacity:0}
+#mp.focus .mv:not(.hot){fill-opacity:.06}
+#mp.focus .ml.hot{stroke-opacity:1}#mp.focus .mv.hot{fill-opacity:1}
+#mp.focus .mn:not(.hot){opacity:.16}
+#mp.focus .mt:not(.hot){opacity:.1}
+#mp.focus .mw{stroke-opacity:.1}
 #mp.focus .mn.hot text.hide{opacity:1}
 #empty{position:absolute;grid-column:1;grid-row:1;inset:30px 0 0;pointer-events:none;display:none;place-items:center;text-align:center;color:var(--muted);padding:24px}
 #empty.on{display:grid}
@@ -236,15 +237,6 @@ main{position:relative;display:grid;grid-template-columns:minmax(0,1fr) auto;min
 #tip .why{color:var(--warn);margin-top:2px}
 </style>
 <main>
-  <section id="hgv" aria-label="Graph of one account or machine" hidden>
-    <div id="hgbar">
-      <button class="btn" id="hgback" title="Back to the diagram, as you left it (Esc)">← Back</button>
-      <button class="btn" id="hgprev" title="Back to what was in the middle before (Backspace)" hidden>‹ Previous</button>
-      <div class="hgt"><nav id="hgtitle" aria-label="What was put in the middle"></nav> <span id="hgcount"></span><span id="hgnote"></span></div>
-      <button class="btn" id="hgreset" title="Fit the graph to the window again, with the first 24 connections">Reset</button>
-    </div>
-    <svg id="hg" role="img" aria-label="Graph of one account or machine and everything it dealt with"></svg>
-  </section>
   <section id="chart" aria-label="Sign-in Sankey diagram">
     <div id="cols"></div>
     <svg id="sk" role="img" aria-label="Sankey diagram of source machines to accounts to domain controllers to targets"></svg>
@@ -252,7 +244,8 @@ main{position:relative;display:grid;grid-template-columns:minmax(0,1fr) auto;min
     </section>
   <section id="mapv" aria-label="Map of the domain" hidden>
     <svg id="mp" role="img" aria-label="Map of machines and the accounts that signed in from one to another"></svg>
-    <div id="mpbar"><span id="mpcount"></span><button class="chip" id="mpdc" aria-pressed="false" title="Every sign-in goes through a domain controller, so they are left off. Click to put them in the middle">Controllers</button><button class="chip" id="mpmore" hidden></button><button class="chip" id="mpfit" title="Fit the map to the window again">Fit</button></div>
+    <div id="mpbar"><button class="chip" id="hgback" title="Back to where you were (Esc)" hidden>← Back</button><button class="chip" id="hgprev" title="What was in the middle before (Backspace)" hidden>‹ Previous</button><nav id="hgtitle" aria-label="What was put in the middle"></nav><span id="mpcount"></span><button class="chip" id="mpdc" aria-pressed="false" title="Every sign-in goes through a domain controller, so they are left off. Click to put them on">Controllers</button><button class="chip" id="mpmore" hidden></button><button class="chip" id="mpfold" title="Put the opened groups back into bubbles" hidden>Fold groups</button><button class="chip" id="mpfit" title="Fit the map to the window, with everything back where it started">Reset</button><div id="mpkey" aria-label="Accounts by colour"></div></div>
+    <div id="mpinfo" role="status"></div>
   </section>
   <div id="empty"><div id="emptyMsg"></div></div>
 
@@ -376,7 +369,7 @@ footer{display:grid;grid-template-columns:auto minmax(0,1fr);align-items:stretch
 .ov .box.set p b{display:inline;font-size:inherit;margin:0;color:var(--ink)}
 .set .ok{color:var(--accent)}
 #zoneList{overflow:auto}
-#toast{position:fixed;left:50%;bottom:134px;transform:translateX(-50%);z-index:70;background:var(--ink);color:var(--bg);padding:9px 14px;border-radius:8px;font-size:13px;opacity:0;transition:opacity .2s;pointer-events:none;max-width:90vw}
+#toast{position:fixed;left:50%;bottom:40px;transform:translateX(-50%);z-index:70;background:var(--ink);color:var(--bg);padding:9px 14px;border-radius:8px;font-size:13px;opacity:0;transition:opacity .2s;pointer-events:none;max-width:90vw}
 #toast.on{opacity:1}
 </style>
 <div class="ov drop" id="dropOv"><div class="box"><b id="dropT">Drop your logs</b><p id="dropP">Security.evtx from any number of machines, exports, or Zeek logs. They stay in your browser.</p></div></div>
@@ -403,6 +396,9 @@ footer{display:grid;grid-template-columns:auto minmax(0,1fr);align-items:stretch
     <label for="setExpected">Accounts expected to sign in without pre-authentication</label>
     <p>Old printers and appliances, mostly. The AS-REP roasting rule leaves them alone. One per line. Kept until you close the page, and never stored.</p>
     <textarea id="setExpected" rows="3" spellcheck="false" placeholder="mfp-scan"></textarea>
+    <label for="setAlias">Services with two names</label>
+    <p>Zeek names a service the way it was asked for; Windows names the account that runs it. Pair them, one per line, and they count as one. Kept until you close the page, and never stored.</p>
+    <textarea id="setAlias" rows="2" spellcheck="false" placeholder="MSSQLSvc/sql01=svc_sql01"></textarea>
     <label for="setNames">Your field names</label>
     <p>For CSV and JSON exports whose columns have names of their own: <code>role=your_field</code>, one per line. Splunk's and Sentinel's usual names work without this.</p>
     <textarea id="setNames" rows="4" spellcheck="false" placeholder="user=acct_name&#10;address=client_ip&#10;encryption=tkt_enc"></textarea>
@@ -431,7 +427,6 @@ footer{display:grid;grid-template-columns:auto minmax(0,1fr);align-items:stretch
 <!--QUERY-->
 <!--VIEWLINK-->
 <!--PAGER-->
-<!--HOSTGRAPH-->
 <!--INTEREST-->
 <!--MAP-->
 </script>

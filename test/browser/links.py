@@ -14,7 +14,7 @@ with sync_playwright() as p:
     typed(page, 'user:kelmore'); page.click('#qlink'); time.sleep(0.3); check('kelmore' in text(page, '#toast') and 'kelmore' in page.evaluate("() => window.copied"), 'a typed name goes in, and the page names it')
     page.click('#qclear'); time.sleep(0.5); node(page, 'svc_report', col='u'); time.sleep(0.4); page.click('#detail [data-act=graph]'); time.sleep(0.6)
     g = page.evaluate(ALL); check('graph=a' in g and 'svc_report' not in urllib.parse.unquote(g), 'the graph\'s trail is a number too')
-    two = opened(b, errs, g); check(two.is_visible('#hgv') and 'svc_report' in text(two, '#hgtitle'), 'and opens the same graph'); two.close()
+    two = opened(b, errs, g); check(two.is_visible('#hgback') and 'svc_report' in text(two, '#hgtitle'), 'and opens the same graph'); two.close()
     page.go_back(); time.sleep(0.8); check(page.is_visible('#sk') and q(page) == 'user:svc_report', 'the browser\'s Back steps through views'); page.go_back(); time.sleep(0.8); check(q(page) == '', 'and again')
     f = opened(b, errs, '#q=user%3A%404&fp=00000000'); check('Load the log this link was made from' in text(f, '#linkbar') and q(f) == '', 'a link from another log waits for it'); f.close()
     b.close(); finish(errs)

@@ -32,6 +32,8 @@ Brute force against a single account isn't one of the rules, so those samples sc
 
 `test/merge.test.js` loads one controller's log with a second copy of itself, six ways: identical, in whole seconds, rounded, with a short machine name, with no record numbers, and with no record numbers or ports. Every time the sign-ins, paths, tags and scores are those of one copy. Files added one at a time in any order give what opening them together gives, and a saved file opened again gives what was saved. These are synthetic logs and one public one. Real exports from Splunk and Sentinel haven't been tried.
 
+Zeek beside Windows was tried on a made-up company: one controller as EVTX, and Zeek logs of both. All 16,612 requests that were in both counted once, and the total was what one log from each controller gives. No real Zeek log has been tried.
+
 Adding all this changed no score: 12,353 paths, from three made-up companies and the public EVTX samples that hold sign-ins, have the same score and tags as in 0.1.0-rc.2.
 
 ## The rules on a made-up company
@@ -39,6 +41,10 @@ Adding all this changed no score: 12,353 paths, from three made-up companies and
 `tools/score_demo.mjs` writes nine days of a 200-person company, with and without an intrusion, for several seeds. Every planted step was tagged for all five seeds tried. On the ordinary days nothing scored high. About 200 of 3,800 paths scored 10 to 39, mostly first times. In one seed, an admin patching 22 servers from a jump host they had never used reached 45 to 50, which is medium.
 
 The same person wrote the company, the intrusion and the rules, so this checks tuning and nothing more.
+
+## Workstation or server
+
+The map's guess was right for every one of about 235 machines in two made-up companies. Real networks are messier, so expect it to be wrong more often there. No score uses it.
 
 ## Real logs, still to do
 

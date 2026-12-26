@@ -68,8 +68,9 @@
       for (const x of l) c.take(x.f.part, x.f.id, x.shift);
       return c;
     }
-    function merge() {
-      const log = gather().finish();
+    // opt.alias: services that go by two names, see collect.js
+    function merge(opt) {
+      const log = gather().finish(opt);
       const all = { records: 0, other: 0, bad: 0, expected: 0, got: 0, badChunks: 0, ap: 0, noTime: 0, bytes: 0, errors: trouble, bareTime: false, files: [] };
       for (const f of open) {
         for (const k of ['records', 'other', 'bad', 'expected', 'got', 'badChunks', 'ap', 'noTime']) all[k] += f.stats[k];

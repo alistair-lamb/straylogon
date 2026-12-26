@@ -302,7 +302,7 @@
     await S.add(files, opt, onProgress);
     for (const f of S.files()) if (opt && opt.zones && opt.zones[f.name]) S.setZone(f.id, opt.zones[f.name]);
     if (onProgress) onProgress(1, 0, 'Joining events and scoring');
-    return S.merge();
+    return S.merge(opt);
   }
 
   const api = { open, read, sniff, csvRows, evtxRecords };

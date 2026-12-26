@@ -12,19 +12,22 @@
   function readSettings() {
     const { names, unknown } = StraylogonFields.parseNames($('#setNames').value);
     $('#setRoles').textContent = unknown.length ? 'Not a role: ' + unknown.join(', ') : '';
-    return { names, namesText: $('#setNames').value, expectedText: $('#setExpected').value, expected: new Set($('#setExpected').value.split(/[\s,]+/).filter(Boolean).map((x) => x.toLowerCase().replace(/@.*$/, ''))) };
+    const alias = {};
+    for (const l of $('#setAlias').value.split('\n')) { const m = /^\s*([^\s=]+\/[^\s=]+)\s*=\s*(\S+)\s*$/.exec(l); if (m) { const k = m[1].indexOf('/'); alias[m[1].slice(0, k).toLowerCase() + '/' + m[1].slice(k + 1).split(/[.:/@]/)[0].toUpperCase()] = m[2]; } }
+    return { alias, aliasText: $('#setAlias').value, names, namesText: $('#setNames').value, expectedText: $('#setExpected').value, expected: new Set($('#setExpected').value.split(/[\s,]+/).filter(Boolean).map((x) => x.toLowerCase().replace(/@.*$/, ''))) };
   }
   function openSettings() {
-    $('#setNames').value = SET.namesText; $('#setExpected').value = SET.expectedText; $('#setRoles').textContent = '';
+    $('#setNames').value = SET.namesText; $('#setExpected').value = SET.expectedText; $('#setAlias').value = SET.aliasText; $('#setRoles').textContent = '';
     setOv.classList.add('on'); $('#setNames').focus();
   }
   function closeSettings(save) {
     setOv.classList.remove('on');
     if (!save) return;
-    const was = Array.from(SET.expected).sort().join(), wasNames = SET.namesText;
+    const was = Array.from(SET.expected).sort().join(), wasNames = SET.namesText, wasAlias = JSON.stringify(SET.alias);
     Object.assign(SET, readSettings());
     try { localStorage.setItem('straylogon-names', SET.namesText); } catch (e) { /* storage unavailable */ }   // field names only: account names aren't kept
-    if (D && was !== Array.from(SET.expected).sort().join()) rejudge();
+    if (D && wasAlias !== JSON.stringify(SET.alias)) changeFiles('zones', { zones: [] }, { zone: 'Services with two names paired' });
+    else if (D && was !== Array.from(SET.expected).sort().join()) rejudge();
     if (wasNames !== SET.namesText) toast('Your field names apply to the next file you open');
   }
   try { SET.namesText = localStorage.getItem('straylogon-names') || ''; SET.names = StraylogonFields.parseNames(SET.namesText).names; } catch (e) { /* storage unavailable */ }
@@ -46,7 +49,7 @@
     if (e.key === '/') { e.preventDefault(); qEl.focus(); }
     if (e.key === 'Escape' && picking != null) { picking = null; qEl.value = S.query; gNodes.selectAll('g.nd').classed('picked', false); return; }
     if (e.key === 'Backspace' && HG.on && HG.trail.length > 1 && !/^(INPUT|TEXTAREA|SELECT)$/.test(e.target.tagName)) { e.preventDefault(); hgStepBack(); return; }
-    if (e.key === 'Escape' && HG.on) { if (S.sel && S.sel.key !== HG.center) { S.sel = { type: 'hnode', key: HG.center }; refreshDetail(); drawHostGraph(); } else closeHostGraph(); return; }
+    if (e.key === 'Escape' && HG.on) { if (S.sel && S.sel.key !== HG.center) { S.sel = { type: 'hnode', key: HG.center }; refreshDetail(); applyFocus(); } else closeHostGraph(); return; }
     if (e.key === 'Escape') {
       const band = S.sel && ['path', 'conv', 'finding', 'pair', 'help', 'rules'].includes(S.sel.type);   // Esc clears a selected band first
       S.sel = null; applyFocus(); detail.classList.remove('open');
@@ -65,7 +68,7 @@
   document.addEventListener('click', (e) => { const b = e.target.closest && e.target.closest('button'); if (b && e.detail > 0 && b === document.activeElement && !b.closest('.ov, .pop')) b.blur(); });
   chartEl.addEventListener('click', () => { if (S.sel) { S.sel = null; applyFocus(); refreshDetail(); } });
   // working the diagram takes the keyboard back from the filter box, so Esc and the arrow keys reach it
-  document.addEventListener('click', (e) => { if (e.target.closest && e.target.closest('[data-show=all]')) $('#odd').click(); });
+  document.addEventListener('click', (e) => { if (e.target.closest && e.target.closest('[data-show=all]')) $('#odd').click(); else if (e.target.closest && e.target.closest('[data-show=hidden]')) { S.machine = S.tgt = true; S.odd = false; resetPages(); render({ timeline: true }); syncURL(true); } });
   chartEl.addEventListener('pointerdown', () => { if (document.activeElement === qEl) qEl.blur(); });
   detail.addEventListener('click', (e) => { if (window.innerWidth <= 860 && e.target === detail) detail.classList.toggle('open'); });
 
