@@ -98,6 +98,8 @@
     if (!s) html = overviewHTML();
     else if (s.type === 'help') html = helpHTML();
     else if (s.type === 'rules') html = rulesHTML();
+    else if (s.type === 'files') html = filesHTML();
+    else if (s.type === 'changes') html = changesHTML();
     else if (s.type === 'finding') html = findingHTML(+s.key);
     else if (s.type === 'pair') html = pairHTML(s.key);
     else if (s.type === 'conv') html = convHTML((HG.on ? HG.view : VIEW).convMap.get(s.key));
@@ -144,9 +146,37 @@
     if (J.info.tickets) h += line('RC4', (J.info.rc4 ? fmtInt(J.info.rc4) + ' of ' : 'none of ') + plural(J.info.tickets, 'service ticket'));
     if (dcs.length) h += line('Missing logs', J.info.tgtLog === 'gaps' ? Math.round(J.info.tgtGaps * 100) + '% of sign-ins have no ticket-granting ticket here, so another controller\'s log is probably missing. The no-tgt rule is off.' : J.info.tgtLog === 'short' ? 'Can\'t tell: that takes over 10 hours of log and 10 accounts.' : 'No sign of any.');
     if (L.notes.duplicates) h += line('Duplicates', fmtInt(L.notes.duplicates) + ' records were in more than one file and counted once');
+    for (const x of L.notes.clocks || []) h += line('Clock', esc(L.places[x.host]) + ' runs about ' + fmtDur(Math.abs(x.gap)) + ' ' + (x.gap > 0 ? 'ahead of' : 'behind') + ' the controllers, going by ' + plural(x.n, 'sign-in') + ' both logged. Times are shown as logged.');
     const j = L.joins.ticket + L.joins.ntlm + L.joins.fail + L.joins.explicit;
     if (j) h += line('Joined', plural(j, 'sign-in') + ' logged by both a controller and the machine, counted once');
     return h + '</dl>';
+  }
+
+  // the files that are open: what each holds, and what to do with it
+  function filesHTML() {
+    const st = new Map(D.stats.files.map((f) => [f.id, f]));
+    let h = '<button class="back" data-act="overview">← Overview</button><h2>' + (D.demo ? 'The demo' : plural(D.files.length, 'file')) + '</h2><div class="kicker">' + fmtInt(D.log.n) + ' sign-in events once merged' + (D.log.notes.duplicates ? ', ' + plural(D.log.notes.duplicates, 'duplicate') + ' left out' : '') + '</div>';
+    h += '<div class="acts"><button data-act="add-files">' + (D.demo ? 'Open logs' : 'Add files') + '</button>' + (IN_FRAME ? '' : '<button data-act="save">Save as one file</button>') + (D.demo ? '' : '<button data-act="start-over">Start over</button>') + '</div>';
+    if (D.demo) return h + '<p class="note">A made-up company, written by a script. Opening your own logs replaces it.</p>';
+    for (const f of D.files) {
+      const s = st.get(f.id) || { dup: 0 };
+      h += '<h3 class="mono fn">' + esc(f.name) + '</h3><dl class="kv"><dt>From</dt><dd>' + esc(f.hosts.slice(0, 4).map((x) => x.replace(/^zeek:/, 'Zeek at ')).join(', ')) + (f.hosts.length > 4 ? ' and ' + (f.hosts.length - 4) + ' more' : '') + '</dd><dt>Time</dt><dd>' + fmtStamp(f.t0) + '<br>' + fmtStamp(f.t1) + '</dd>' +
+        '<dt>Sign-ins</dt><dd>' + fmtInt(f.n) + ' events' + (s.dup ? ', ' + fmtInt(s.dup) + ' already in another file' : '') + '</dd>' + (f.bare ? '<dt>Zone</dt><dd>' + esc(f.zone || 'UTC') + ' <button class="lnkb" data-act="zone" data-v="' + f.id + '">Change</button></dd>' : '') + '</dl>' +
+        (D.files.length > 1 ? '<div class="acts"><button data-act="drop-file" data-v="' + f.id + '">Remove</button></div>' : '');
+    }
+    return h;
+  }
+  // after a file was added or taken away: which leads that moved
+  function changesHTML() {
+    const c = lastChange;
+    if (!c) return null;
+    const row = (l, live) => '<div class="row"' + (live ? (l.f >= 0 ? ' data-find="' + l.f + '"' : ' data-conv="' + esc(l.key) + '"') + ' tabindex="0"' : ' style="cursor:default"') + '><span class="sw" style="background:' + shadeOf(l.score)[0] + '"></span><div class="m"><div>' + esc(l.src + ' → ' + l.who) + '</div><div>' + esc(l.says) + ' · ' + fmtWhen(l.t) + '</div><div class="tags">' + (l.was === undefined ? pill(l.score) : '<span class="tag">was ' + l.was + '</span>' + pill(l.score)) + '</div></div></div>';
+    const part = (title, l, live, note) => (l.length ? '<h3>' + title + ' (' + fmtInt(l.length) + ')</h3>' + (note ? '<p class="note" style="margin:0 0 6px">' + note + '</p>' : '') + l.slice(0, 40).map((x) => row(x, live)).join('') + (l.length > 40 ? '<p class="note">and ' + (l.length - 40) + ' more</p>' : '') : '');
+    let h = '<button class="back" data-act="overview">← Overview</button><h2>What changed</h2><div class="kicker">' + esc(c.added ? 'Added ' + c.added.join(', ') : c.removed ? 'Removed ' + c.removed : c.zone || '') + '</div><p style="margin:0">Everything was scored again.' + (c.dup ? ' ' + plural(c.dup, 'record') + ' in more than one file ' + (c.dup === 1 ? 'was' : 'were') + ' counted once.' : '') + '</p>';
+    h += part('New', c.fresh, true) + part('Scored higher', c.up, true) + part('Scored lower', c.down, true) + part('Gone', c.gone, false, 'Under 40 now, usually because the other log shows it had happened before.');
+    if (!(c.fresh.length + c.up.length + c.down.length + c.gone.length)) h += '<p class="note">No lead moved.</p>';
+    if (c.still) h += '<p class="note">' + plural(c.still, 'lead') + ' stayed the same.</p>';
+    return h + '<div class="acts"><button data-act="files">All open files</button></div>';
   }
 
   const kindOf = (k) => { const t = D.type.get(k); return t === 3 ? 'signing in to the domain itself' : t === 4 ? 'an NTLM check. The controller\'s log names the workstation, not the server that was being reached' : D.dcs.has(k) ? 'domain controller' : t === 2 ? 'service account' : 'machine'; };
@@ -188,12 +218,12 @@
   function nodeHTML(nd) {
     if (!nd) return null;
     const col = COLS.find((x) => x.k === nd.col);
-    const convs = byScore(nd.other ? nd.paths.flatMap((pk) => VIEW.graph.paths.get(pk).convs) : VIEW.convs.filter((c) => col.key(c) === nd.key));
+    const convs = byScore(nd.other ? nd.paths.flatMap((pk) => VIEW.graph.paths.get(pk).convs) : VIEW.convs.filter((c) => col.keys(c).includes(nd.key)));
     const field = FIELD_OF[nd.col];
-    let h = '<button class="back" data-act="overview">← Overview</button><h2 class="mono">' + esc(nd.other ? nodeLabel(nd).main : nd.key) + '</h2><div class="kicker">' + (nd.other ? '' : nd.col === 'u' ? 'Account' : nd.col === 's' ? 'Signed in from here' : cap(kindOf(nd.key))) + '</div>';
-    if (!nd.other) h += entityHTML((nd.col === 'u' ? 'a:' : 'm:') + nd.key);
+    let h = '<button class="back" data-act="overview">← Overview</button><h2 class="mono">' + esc(nd.other || !nd.key ? cap(nodeLabel(nd).main) : nd.key) + '</h2><div class="kicker">' + (nd.other ? '' : nd.col === 'u' ? 'Account' : nd.col === 's' ? 'Signed in from here' : nd.col === 'd' ? (nd.key ? 'Domain controller: it answered these' : 'The controller\'s own log would say which one answered') : cap(kindOf(nd.key))) + '</div>';
+    if (!nd.other && nd.col !== 'd') h += entityHTML((nd.col === 'u' ? 'a:' : 'm:') + nd.key);
     h += sums(convs);
-    if (!nd.other) h += '<div class="acts">' + graphButton((nd.col === 'u' ? 'a:' : 'm:') + nd.key, 'Graph') + partButtons(field, nd.key) + '</div>';
+    if (!nd.other) h += '<div class="acts">' + (nd.key ? graphButton((nd.col === 'u' ? 'a:' : 'm:') + nd.key, 'Graph') : '') + partButtons(field, valueOf(nd)) + '</div>';
     h += '<h3>Paths (' + fmtInt(convs.length) + ')</h3>' + convs.slice(0, 200).map((c) => convRow(c)).join('');
     return h;
   }
@@ -262,7 +292,8 @@
     h += scoreHTML(c);
     h += '<h3>Details</h3><dl class="kv">' +
       line('Account', '<span class="mono">' + esc(c.user) + '</span>') + line('From', '<span class="mono">' + esc(c.src) + '</span>' + (f.addresses.length && f.addresses.some((x) => x !== c.src) ? '<br><span class="n mono">' + f.addresses.slice(0, 4).map(esc).join(', ') + (f.addresses.length > 4 ? ' and ' + (f.addresses.length - 4) + ' more' : '') + '</span>' : '')) +
-      line('Service', '<span class="mono">' + esc(c.svc) + '</span><br><span class="n">' + kindOf(c.svc) + '</span>') +
+      line('Controller', c.legs.map((l) => (l.dc ? '<span class="mono">' + esc(l.dc) + '</span>' : 'not in these logs') + (c.legs.length > 1 ? ' <span class="n">×' + fmtInt(l.n) + '</span>' : '')).join('<br>')) +
+      line('Target', '<span class="mono">' + esc(c.svc) + '</span><br><span class="n">' + kindOf(c.svc) + (D.type.get(c.svc) === 1 ? c.own ? '. Its own log shows the sign-in' : '. Asked for; its own log isn\'t here' : '') + '</span>') +
       line('Signed in with', times(f.auth, (x) => x)) + line('Sign-in type', times(f.lt, (x) => LOGON[x] || 'type ' + x)) +
       line('Encryption', times(f.enc, encName)) + line('Session key', f.sk.length && (f.sk.length !== f.enc.length || f.sk.some(([k]) => !f.enc.some(([e]) => e === k))) ? times(f.sk, encName) : '') + line('Client offered', times(f.adv.slice(0, 3), (x) => x.replace(/-CTS-HMAC-SHA1-96/g, '').replace(/-HMAC/g, ''))) + line('Pre-authentication', times(f.pre, (x) => PREAUTH[x] || 'type ' + x)) +
       line('Failures', times(f.why, statusText)) + line('Tickets', useText(f, c.svc)) +
@@ -310,7 +341,7 @@
     return '<button class="back" data-act="overview">← Overview</button><h2>Filter syntax</h2><div class="help">' +
       '<p>Type <code>field:value</code> pairs. Different fields must all match; repeating a field, or a comma between values, means either value. Put <code>!</code> in front to exclude.</p>' +
       '<p><code>user:lgrove</code> <code>user:CORP\\lgrove</code> <code>user:lgrove@corp.example</code> <code>user:svc_*</code></p>' +
-      '<p><code>src:WS-104</code> <code>src:10.20.0.0/16</code> <code>svc:FILE01,FILE02</code> <code>log:DC01</code></p>' +
+      '<p><code>src:WS-104</code> <code>src:10.20.0.0/16</code> <code>svc:FILE01,FILE02</code> <code>dc:DC01</code></p>' +
       '<p><code>event:4769</code> <code>enc:rc4</code> <code>logon:rdp</code> <code>auth:ntlm</code></p>' +
       '<p><code>status:fail</code> <code>status:ok</code> <code>status:password</code> <code>status:nouser</code> <code>status:blocked</code> <code>status:0x18</code></p>' +
       '<p><code>time:03:04:01Z-03:09:01Z</code> (the timeline writes this one for you)</p>' +
@@ -318,7 +349,7 @@
       '<p>A bare word searches every account, machine and service name.</p>' +
       '<h3>Try on the demo</h3>' +
       ['score>=40', 'tag:kerberoast', 'enc:rc4', 'status:fail', 'auth:ntlm', 'user:svc_* !src:MON01,SCAN01,BACKUP01'].map((q) => '<p><a href="#" data-act="try" data-q="' + esc(q) + '"><code>' + esc(q) + '</code></a></p>').join('') +
-      '<h3>Clicks</h3><p>The filter bar holds the whole filter, and clicks edit it. Click a source, account or service to put it in the filter, replacing only that part. Hold Shift and click several to have any of them; they apply when you let go of Shift. Click it again, or press Esc, to take it back out. ↶ undoes the last change; it\'s the same as the browser\'s Back. Clicking a band only opens its details.</p>' +
+      '<h3>Clicks</h3><p>The filter bar holds the whole filter, and clicks edit it. Click a source, account, controller or target to put it in the filter, replacing only that part. Hold Shift and click several to have any of them; they apply when you let go of Shift. Click it again, or press Esc, to take it back out. ↶ undoes the last change; it\'s the same as the browser\'s Back. Clicking a band only opens its details.</p>' +
       '<h3>What\'s hidden</h3><p>Windows signs in to itself all day. <b>Machinery</b> is computer accounts talking to domain controllers, SYSTEM, the desktop window and font sessions, and service sign-ins. <b>Ticket-granting</b> is event 4768, which would send every band to krbtgt. The buttons at the top show them. Anything that scores 40 or more is never hidden, and naming them in the filter (<code>event:4768</code>, <code>user:WS-104$</code>) shows them too.</p>' +
       '<h3>Time</h3><p>The time window is part of the filter: dragging on the timeline writes <code>time:…</code>, and typing one moves the timeline. Times are in UTC (the <code>Z</code>) unless you switch the button under ▶ to <b>Local</b>. A time can name its own zone: <code>time:19:04-19:09-08:00</code>. When the log runs past midnight the term has dates. Delete the term, or double-click the timeline, for the whole log.</p>' +
       '<h3>Links</h3><p><b>Copy link</b> (🔗 by the filter) gives an address that opens this view. It all sits after the <code>#</code>, which browsers never send to a server. Names you clicked are written as numbers that mean nothing without the same log. Names you typed go in as you typed them, and the page tells you so. Whoever opens it loads the same log to see the view.</p>' +
@@ -337,7 +368,12 @@
     const act = a.dataset.act, find = (k) => (HG.on ? HG.view : VIEW).convMap.get(k);
     const clicked = (f, v) => S.clicked.add(f + ':' + v);
     if (act === 'overview') { S.sel = null; applyFocus(); refreshDetail(); drawHostGraph(); }
-    else if (act === 'help' || act === 'rules') select({ type: act });
+    else if (act === 'help' || act === 'rules' || act === 'files') select({ type: act });
+    else if (act === 'add-files') $('#file').click();
+    else if (act === 'start-over') startOver();
+    else if (act === 'save') openSave();
+    else if (act === 'drop-file') { const f = D.files.find((x) => x.id === +a.dataset.v); if (f) changeFiles('keep', { ids: D.files.filter((x) => x !== f).map((x) => x.id) }, { removed: f.name }); }
+    else if (act === 'zone') { const f = D.files.find((x) => x.id === +a.dataset.v); if (f) askZones([{ ...f, guess: null }]).then((z) => { if (z) changeFiles('zones', { zones: z }, { zone: f.name + ' read as ' + z[0][1] }); }); }
     else if (act === 'try') setQuery(a.dataset.q);
     else if (act === 'more') addToken('score>=15');
     else if (act === 'graph') openHostGraph(a.dataset.v);
@@ -365,6 +401,7 @@
 
   $('#sub').addEventListener('click', (e) => {
     const flip = (k) => { S[k] = !S[k]; resetPages(); if (HG.on) hgRefilter(); else render({ timeline: true }); renderSub(VIEW); syncURL(true); };
+    if (e.target.closest('#files')) select({ type: 'files' });
     if (e.target.closest('#machine')) flip('machine');
     if (e.target.closest('#tgt')) flip('tgt');
     if (e.target.closest('#baseline')) { if (BASE.state) { dropBaseline(); rejudge(); } else $('#basefile').click(); }

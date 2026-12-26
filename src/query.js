@@ -9,7 +9,7 @@
   const Rules = root.StraylogonRules || require('./rules.js');
 
   const FIELDS = [
-    ['user', 'account: lgrove, CORP\\lgrove, svc_*'], ['src', 'the machine or address it came from'], ['svc', 'the service or server asked for'],
+    ['user', 'account: lgrove, CORP\\lgrove, svc_*'], ['src', 'the machine or address it came from'], ['svc', 'the target: the service or server asked for'], ['dc', 'the domain controller that answered'],
     ['event', 'event ID, e.g. event:4769'], ['enc', 'ticket encryption: rc4, aes, aes256, des, 0x17'], ['logon', 'sign-in type: network, rdp, service, or 3'],
     ['status', 'ok, fail, a reason, or a code like 0x18'], ['auth', 'kerberos or ntlm'], ['log', 'the machine whose log it came from'], ['tag', 'what a rule said, e.g. tag:kerberoast'],
     ['score>', 'score, 0 to 100'], ['signins>', 'sign-ins on the path'], ['failures>', 'failed sign-ins on the path'], ['time', 'time window, e.g. time:03:04:01Z-03:09:01Z'],
@@ -105,6 +105,7 @@
             break;
           }
           case 'auth': { const l = each((x) => (x.startsWith('kerb') ? 1 : x === 'ntlm' ? 2 : null)); if (l) m = (i) => l.includes(L.auth[i]); break; }
+          case 'dc': { const t = anyOf(v, (x) => (x.toLowerCase() === 'none' ? (s) => s === '' : FE.placeMatcher(x))); if (t) { const h = overNames(L.places, (s) => s !== '' && t(s)), none = t(''); m = (i) => (L.via[i] < 0 ? none : h[L.via[i]] === 1); } break; }
           case 'log': { const t = anyOf(v, FE.placeMatcher); if (t) { const h = overNames(L.hosts, (x) => t(x) || t(x.split('.')[0])); m = (i) => h[L.host[i]] === 1; } break; }
           default: errors.push('Unknown field “' + field + '”'); continue;
         }

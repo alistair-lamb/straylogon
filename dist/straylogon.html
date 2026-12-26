@@ -5,8 +5,8 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>straylogon</title>
-<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'sha256-8glLv2FBs1lyLE/kVOtsSw8OQswQzHr5IfwVj864ZTk=' 'sha256-gobbXWqgScxuilRnCJQ7ed+02q77DM9Cr2dOwO5Mhr4=' 'sha256-e0NTA7CTF0Y0QSi0vSSxG0Snbfh3QDCSqlDAw796ago=' 'sha256-D6/+u3ywqbxoK6u+PSLlU4gZcijD1yaT6QU7VmwjC2w=' 'sha256-JbibzSgOc3QUZeUoJjXLF0IKScwa3a+kqtxvNalZp6k=' blob:; worker-src blob:; style-src 'unsafe-inline'; img-src data: blob:; connect-src 'none'; form-action 'none'; base-uri 'none'">
-<meta name="version" content="0.1.0-rc.2">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'sha256-8glLv2FBs1lyLE/kVOtsSw8OQswQzHr5IfwVj864ZTk=' 'sha256-gobbXWqgScxuilRnCJQ7ed+02q77DM9Cr2dOwO5Mhr4=' 'sha256-7uTFR5x3/giNfqZgkW1saVwKe75By3htZxl/Eq2NgkY=' 'sha256-LSbBWFL1kJnsths7LNIfjK32q1dgyYPGhMjSu9VLHqE=' 'sha256-+bzo9XXdmkyU+18zy73RpspXU9hAVDsQ27qOWjXY5ZY=' blob:; worker-src blob:; style-src 'unsafe-inline'; img-src data: blob:; connect-src 'none'; form-action 'none'; base-uri 'none'">
+<meta name="version" content="0.1.0-rc.3">
 <meta name="description" content="Windows sign-in logs as an animated flow map. Drop in Security.evtx files and see who signed in to what, from where, with the odd ones first. Nothing leaves your browser.">
 <style>
 :root{color-scheme:light dark;
@@ -77,6 +77,8 @@ header{display:flex;flex-wrap:wrap;align-items:center;gap:10px 14px;padding:10px
 .sub{display:flex;flex-wrap:wrap;gap:4px 18px;align-items:center;padding:6px 16px;font-size:12.5px;color:var(--muted);border-bottom:1px solid var(--line);background:var(--panel)}
 .sub b{color:var(--ink);font-weight:600}
 .sub .err{color:var(--warn)}
+.sub .files{border:0;background:none;padding:0;color:var(--ink);font-weight:600;text-decoration:underline;text-decoration-color:var(--faint);text-underline-offset:3px}
+.sub .files:hover{text-decoration-color:var(--ink)}
 </style>
 <header>
   <div class="brand">
@@ -176,6 +178,8 @@ main{position:relative;display:grid;grid-template-columns:minmax(0,1fr) auto;min
 #sk .nd rect{shape-rendering:crispEdges;transition:opacity .18s}
 #sk .nd{cursor:pointer}
 #sk .nd.other rect{fill:var(--s0)}
+#sk .nd.asked rect{fill-opacity:.28;stroke-width:1px}
+#sk .nd.none rect{fill:none;stroke:var(--s0);stroke-dasharray:2 2}
 #sk .nd .lbl{transition:opacity .12s}
 #sk.playing .nd .lbl{transition:none}
 #sk.focus .lnk{stroke-opacity:.07}
@@ -217,7 +221,7 @@ main{position:relative;display:grid;grid-template-columns:minmax(0,1fr) auto;min
   </section>
   <section id="chart" aria-label="Sign-in Sankey diagram">
     <div id="cols"></div>
-    <svg id="sk" role="img" aria-label="Sankey diagram of source machines to accounts to services"></svg>
+    <svg id="sk" role="img" aria-label="Sankey diagram of source machines to accounts to domain controllers to targets"></svg>
     <nav id="pager" aria-label="Diagram pages" hidden></nav>
     <div id="empty"><div><b>No sign-ins match</b>Loosen the filter, widen the time window, or show what is hidden.</div></div>
   </section>
@@ -275,6 +279,8 @@ main{position:relative;display:grid;grid-template-columns:minmax(0,1fr) auto;min
 #detail dd .note{display:block;font-family:var(--sans)}
 #detail code{font-family:var(--mono);font-size:12px;background:var(--raise);padding:1px 5px;border-radius:4px}
 #detail .help p{margin:6px 0}
+#detail h3.fn{color:var(--ink);overflow-wrap:anywhere;padding-top:14px;border-top:1px solid var(--line)}
+#detail .lnkb{border:0;background:none;padding:0;color:var(--accent);font-size:12px}
 #detail .credit{margin-top:22px;padding-top:12px;border-top:1px solid var(--line);color:var(--faint)}
 #detail .credit a{color:var(--muted)}
 #detail a{color:var(--accent)}
@@ -336,10 +342,31 @@ footer{display:grid;grid-template-columns:auto minmax(0,1fr);align-items:stretch
 .set .roles{font:11.5px/1.5 var(--mono);color:var(--faint)}
 .ov .box.set{width:min(620px,94vw);max-height:90vh;display:flex;flex-direction:column;gap:10px;text-align:left;padding:20px 22px}
 .set textarea{width:100%;box-sizing:border-box;margin-top:6px}
+.set select{width:100%;height:34px;margin:6px 0 10px;padding:0 8px;background:var(--raise);border:1px solid var(--line);border-radius:6px;font-size:13px}
+.ov .box.set p b{display:inline;font-size:inherit;margin:0;color:var(--ink)}
+.set .ok{color:var(--accent)}
+#zoneList{overflow:auto}
 #toast{position:fixed;left:50%;bottom:134px;transform:translateX(-50%);z-index:70;background:var(--ink);color:var(--bg);padding:9px 14px;border-radius:8px;font-size:13px;opacity:0;transition:opacity .2s;pointer-events:none;max-width:90vw}
 #toast.on{opacity:1}
 </style>
-<div class="ov drop" id="dropOv"><div class="box"><b>Drop your logs</b><p>Security.evtx from any number of machines, exports, or Zeek logs. They stay in your browser.</p></div></div>
+<div class="ov drop" id="dropOv"><div class="box"><b id="dropT">Drop your logs</b><p id="dropP">Security.evtx from any number of machines, exports, or Zeek logs. They stay in your browser.</p></div></div>
+<div class="ov" id="zoneOv" role="dialog" aria-modal="true" aria-labelledby="zoneT">
+  <div class="box set">
+    <b id="zoneT">Which time zone?</b>
+    <p>These times don't say. Pick the zone they were written in, and everything lines up in UTC.</p>
+    <div id="zoneList"></div>
+    <div class="end"><button class="btn" data-z="cancel">Cancel</button><button class="btn primary" data-z="go">Use these zones</button></div>
+  </div>
+</div>
+<div class="ov" id="saveOv" role="dialog" aria-modal="true" aria-labelledby="saveT">
+  <div class="box set">
+    <b id="saveT">Save everything as one file</b>
+    <p id="saveP"></p>
+    <p><b>It holds real names.</b> Every account and machine in the logs is in it. Share it as carefully as the logs themselves.</p>
+    <p><b>It isn't evidence.</b> It has only the sign-in events and fields this page reads, with names in lower case. Keep the original files.</p>
+    <div class="end"><button class="btn" data-sv="cancel">Cancel</button><button class="btn" data-sv="plain">Save .jsonl</button><button class="btn primary" data-sv="gz">Save .jsonl.gz</button></div>
+  </div>
+</div>
 <div class="ov" id="setOv" role="dialog" aria-modal="true" aria-labelledby="setT">
   <div class="box set">
     <b id="setT">Settings</b>
@@ -1377,8 +1404,8 @@ root.StraylogonWinevtx = { parseEvtxFileAsync };
     return s === '-' || s === 'N/A' || s === '(null)' ? '' : s;
   }
 
-  // Seconds since 1970. A time with no zone is read as UTC (Windows, Splunk's API and Sentinel all store UTC); the
-  // caller is told, so the page can say so. -> { t, bare }
+  // Seconds since 1970. A time with no zone is read as if it were UTC, and the caller is told, so the page can ask which
+  // zone it was and shift it. -> { t, bare }
   function time(v) {
     if (typeof v === 'number') return { t: v > 1e14 ? v / 1e6 : v > 1e11 ? v / 1000 : v, bare: false };
     const s = String(v || '').trim();
@@ -1389,14 +1416,30 @@ root.StraylogonWinevtx = { parseEvtxFileAsync };
       const z = m[8] && !/^(z|utc)$/i.test(m[8]) ? (m[8][0] === '-' ? -1 : 1) * (+m[8].slice(1, 3) * 3600 + +m[8].slice(-2) * 60) : 0;
       return { t: Date.UTC(+m[1], +m[2] - 1, +m[3], +m[4], +m[5], +m[6]) / 1000 + (m[7] ? +('0.' + m[7]) : 0) - z, bare: !m[8] };
     }
-    m = /^(\d{1,2})\/(\d{1,2})\/(\d{4}),?\s+(\d{1,2}):(\d\d):(\d\d)(?:\.(\d+))?\s*(AM|PM)?/i.exec(s);
+    m = /^(\d{1,2})\/(\d{1,2})\/(\d{4}),?\s+(\d{1,2}):(\d\d):(\d\d)(?:\.(\d+))?\s*(AM|PM)?\s*(Z|UTC)?/i.exec(s);
     if (m) {
       let h = +m[4];
       if (m[8]) h = (h % 12) + (/pm/i.test(m[8]) ? 12 : 0);
-      return { t: Date.UTC(+m[3], +m[1] - 1, +m[2], h, +m[5], +m[6]) / 1000 + (m[7] ? +('0.' + m[7]) : 0), bare: true };
+      return { t: Date.UTC(+m[3], +m[1] - 1, +m[2], h, +m[5], +m[6]) / 1000 + (m[7] ? +('0.' + m[7]) : 0), bare: !m[9] };
     }
     const d = Date.parse(s);
     return { t: Number.isNaN(d) ? NaN : d / 1000, bare: false };
+  }
+
+  // A clock's time, read as if it were UTC, to the moment it was. zone: 'UTC', 'UTC-08:00', or a name like
+  // 'America/Los_Angeles', which knows its own daylight saving. In the hour a clock repeats, the first one is meant.
+  function zoneShift(zone) {
+    if (!zone || zone === 'UTC') return null;
+    const m = /^UTC([+-])(\d\d):(\d\d)$/.exec(zone);
+    if (m) { const off = (m[1] === '-' ? -1 : 1) * (+m[2] * 3600 + +m[3] * 60); return (t) => t - off; }
+    const fmt = new Intl.DateTimeFormat('en-US', { timeZone: zone, hourCycle: 'h23', year: 'numeric', month: 'numeric', day: 'numeric', hour: 'numeric', minute: 'numeric' });
+    const offAt = (t) => { const p = {}, s = Math.floor(t / 60) * 60; for (const x of fmt.formatToParts(new Date(s * 1000))) p[x.type] = +x.value; return Date.UTC(p.year, p.month - 1, p.day, p.hour, p.minute) / 1000 - s; };
+    const known = new Map();                                // zones change on the quarter hour at the finest
+    return (t) => {
+      const k = Math.floor(t / 900); let off = known.get(k);
+      if (off === undefined) { const w = k * 900, a = offAt(w - 86400), b = offAt(w - a) === a ? a : offAt(w - offAt(w)); known.set(k, off = b); }
+      return t - off;
+    };
   }
 
   // ---- event XML, one event's text
@@ -1518,6 +1561,7 @@ root.StraylogonWinevtx = { parseEvtxFileAsync };
           if (Array.isArray(v)) v = r.last ? v[v.length - 1] : v[0];
           // the classic format has the subject and the target under one name; the target is the last
           else if (r.last && typeof v === 'string' && v.includes('\n')) { const p = v.split(/\r?\n/).filter(Boolean); v = p[p.length - 1]; }
+          if (r.to === '#time' && typeof v === 'string' && /utc/i.test(name) && time(v).bare) v += 'Z';   // the column says which zone
           if (r.to[0] === '#') top[r.to.slice(1)] = v; else f[r.to] = v;
           break;
         }
@@ -1547,6 +1591,7 @@ root.StraylogonWinevtx = { parseEvtxFileAsync };
       if (o && o.result && typeof o.result === 'object') o = o.result;
       if (o && o._source && typeof o._source === 'object') o = o._source;
       if (!o || typeof o !== 'object') return null;
+      if (o.straylogon && typeof o.straylogon === 'object') return { id: num(o.EventID), t: o.TimeCreated, host: str(o.Computer), rec: num(o.EventRecordID) || 0, channel: 'Security', zeek: o.straylogon.zeek, ap: o.straylogon.ap, fail: o.straylogon.failed, f: o };   // this page's own export
       if (typeof o._raw === 'string') { const e = fromRaw(o._raw); if (e) return e; }
       const E = o.Event;
       if (E && E.System) {
@@ -1569,7 +1614,7 @@ root.StraylogonWinevtx = { parseEvtxFileAsync };
     return null;
   }
 
-  const api = { WANTED, ROLES, num, str, time, fromXML, xmlId, xmlData, fromText, fromRaw, rowReader, jsonReader, parseNames, dataOf };
+  const api = { WANTED, ROLES, num, str, time, zoneShift, fromXML, xmlId, xmlData, fromText, fromRaw, rowReader, jsonReader, parseNames, dataOf };
   if (typeof module !== 'undefined' && module.exports) module.exports = api;
   root.StraylogonFields = api;
 })(typeof self !== 'undefined' ? self : typeof globalThis !== 'undefined' ? globalThis : this);
@@ -1591,8 +1636,9 @@ root.StraylogonWinevtx = { parseEvtxFileAsync };
   // ---- growable columns
   class Col {
     constructor(T) { this.T = T; this.a = new T(4096); this.n = 0; }
-    push(v) { if (this.n === this.a.length) { const b = new this.T(this.n * 2); b.set(this.a); this.a = b; } this.a[this.n++] = v; }
-    done() { return this.a.slice(0, this.n); }
+    grow(n) { if (this.n + n > this.a.length) { const b = new this.T(this.n + n); b.set(this.a.subarray(0, this.n)); this.a = b; } }
+    push(v) { if (this.n === this.a.length) { const b = new this.T(Math.max(4096, this.n * 2)); b.set(this.a); this.a = b; } this.a[this.n++] = v; }
+    done() { return this.n === this.a.length ? this.a : this.a.slice(0, this.n); }
   }
   // strings to numbers and back
   class Pool {
@@ -1631,20 +1677,20 @@ root.StraylogonWinevtx = { parseEvtxFileAsync };
 
   function create() {
     const C = { t: new Col(Float64Array), id: new Col(Uint16Array), kind: new Col(Uint8Array), user: new Col(Int32Array), ip: new Col(Int32Array), ws: new Col(Int32Array), svc: new Col(Int32Array), host: new Col(Int32Array),
-      status: new Col(Uint32Array), enc: new Col(Uint8Array), skey: new Col(Uint8Array), pre: new Col(Uint8Array), lt: new Col(Uint8Array), auth: new Col(Uint8Array), flags: new Col(Uint8Array), file: new Col(Uint8Array),
-      g1: new Col(Uint32Array), g2: new Col(Uint32Array), l1: new Col(Uint32Array), l2: new Col(Uint32Array), rec: new Col(Float64Array), extra: new Col(Int32Array), opts: new Col(Uint32Array) };
-    const users = new Pool(), ips = new Pool(), wss = new Pool(), svcs = new Pool(), hosts = new Pool(), extras = new Pool();
-    ips.id(''); wss.id(''); svcs.id(''); extras.id('');
+      status: new Col(Uint32Array), enc: new Col(Uint8Array), skey: new Col(Uint8Array), pre: new Col(Uint8Array), lt: new Col(Uint8Array), auth: new Col(Uint8Array), flags: new Col(Uint8Array), file: new Col(Uint16Array), port: new Col(Uint16Array), sid: new Col(Int32Array), ssid: new Col(Int32Array), bare: new Col(Uint8Array),
+      g1: new Col(Uint32Array), g2: new Col(Uint32Array), g3: new Col(Uint32Array), g4: new Col(Uint32Array), l1: new Col(Uint32Array), l2: new Col(Uint32Array), rec: new Col(Float64Array), extra: new Col(Int32Array), opts: new Col(Uint32Array) };
+    const users = new Pool(), ips = new Pool(), wss = new Pool(), svcs = new Pool(), hosts = new Pool(), extras = new Pool(), sids = new Pool();
+    ips.id(''); wss.id(''); svcs.id(''); extras.id(''); sids.id('');
     const sidNames = new Map();                              // domain SID -> the names it goes by
     const link = (sid, name) => { if (!sid || !name) return; let s = sidNames.get(sid); if (!s) sidNames.set(sid, s = new Set()); if (s.size < 20) s.add(name); };
     const hostKinds = new Map();                             // host -> does it log what only a domain controller logs
-    const priv = { host: new Col(Int32Array), l1: new Col(Uint32Array), l2: new Col(Uint32Array) };
+    const priv = { host: new Col(Int32Array), l1: new Col(Uint32Array), l2: new Col(Uint32Array), t: new Col(Float64Array), rec: new Col(Float64Array), file: new Col(Uint16Array), bare: new Col(Uint8Array) };
     const counts = {}, zeekCounts = {};
-    let guidHash = [0, 0];
+    let words = [0, 0, 0, 0];
     function guid(v) {   // the all-zero GUID means "none"
       const s = F.str(v).replace(/[{}-]/g, '');
-      if (s.length < 16 || /^0+$/.test(s)) { guidHash = [0, 0]; return false; }
-      guidHash = [parseInt(s.slice(0, 8), 16) >>> 0, (parseInt(s.slice(8, 16), 16) ^ Math.imul(parseInt(s.slice(16, 24) || '0', 16), 31) ^ Math.imul(parseInt(s.slice(24, 32) || '0', 16), 17)) >>> 0];
+      if (s.length < 16 || /^0+$/.test(s)) { words = [0, 0, 0, 0]; return false; }
+      words = [0, 8, 16, 24].map((k) => parseInt(s.slice(k, k + 8) || '0', 16) >>> 0);
       return true;
     }
     function logonId(v) {
@@ -1654,12 +1700,13 @@ root.StraylogonWinevtx = { parseEvtxFileAsync };
       return /^\d+$/.test(s) ? [Math.floor(+s / 4294967296) >>> 0, +s >>> 0] : [0, 0];
     }
 
-    function add(id, t, e, file) {
+    // one event. bare: its time named no zone
+    function add(id, t, e, file, bare) {
       const f = e.f, host = hosts.id(F.str(e.host).toLowerCase() || 'unknown');
       if (e.zeek) zeekCounts[e.ap ? 'AP' : id] = (zeekCounts[e.ap ? 'AP' : id] || 0) + 1; else counts[id] = (counts[id] || 0) + 1;
       if (id === 4672) {
         const l = logonId(f.SubjectLogonId !== undefined ? f.SubjectLogonId : f.TargetLogonId);
-        if (l[0] || l[1]) { priv.host.push(host); priv.l1.push(l[0]); priv.l2.push(l[1]); }
+        if (l[0] || l[1]) { priv.host.push(host); priv.l1.push(l[0]); priv.l2.push(l[1]); priv.t.push(t); priv.rec.push(e.rec || 0); priv.file.push(file || 0); priv.bare.push(bare ? 1 : 0); }
         return;
       }
       let status = F.num(f.Status), kind, flags = e.zeek ? FLAG.ZEEK : 0, svc = '', ws = '', extra = '';
@@ -1715,41 +1762,153 @@ root.StraylogonWinevtx = { parseEvtxFileAsync };
       let sk = F.num(f.SessionKeyEncryptionType); if (sk === null || sk > 254) sk = NONE;
       let pre = F.num(f.PreAuthType); if (pre === null || pre > 254) pre = NONE;
       if (status) flags |= FLAG.FAIL;
-      if (guid(f.LogonGuid) || guid(f.TargetLogonGuid)) { /* guidHash is set */ }
-      C.t.push(t); C.id.push(id); C.kind.push(kind); C.file.push(file || 0);
+      if (guid(f.LogonGuid) || guid(f.TargetLogonGuid)) { /* words are set */ }
+      C.t.push(t); C.id.push(id); C.kind.push(kind); C.file.push(file || 0); C.bare.push(bare ? 1 : 0); C.port.push(F.num(f.IpPort) || 0); C.sid.push(sids.id(sid)); C.ssid.push(sids.id(id === 4768 && F.str(f.ServiceSid).endsWith('-502') ? F.str(f.ServiceSid) : ''));
       C.user.push(users.id((sys ? '*' : '') + name.toLowerCase() + '\n' + dom)); C.ip.push(ips.id(ip)); C.ws.push(wss.id(ws.toUpperCase())); C.svc.push(svcs.id(svc)); C.host.push(host);
       C.status.push(status); C.enc.push(enc); C.skey.push(sk); C.pre.push(pre); C.lt.push(lt > 254 ? NONE : lt); C.auth.push(auth); C.flags.push(flags);
-      C.g1.push(guidHash[0]); C.g2.push(guidHash[1]); C.l1.push(l[0]); C.l2.push(l[1]); C.rec.push(e.rec || 0); C.extra.push(extras.id(extra)); C.opts.push(F.num(f.TicketOptions) || 0);
+      C.g1.push(words[0]); C.g2.push(words[1]); C.g3.push(words[2]); C.g4.push(words[3]); C.l1.push(l[0]); C.l2.push(l[1]); C.rec.push(e.rec || 0); C.extra.push(extras.id(extra)); C.opts.push(F.num(f.TicketOptions) || 0);
+    }
+
+    // What one file held, kept as it is so files can be added, taken away or given another time zone without reading any of
+    // them again. About 100 bytes an event.
+    function part() {
+      const c = {}, pv = {};
+      for (const k of Object.keys(C)) { c[k] = C[k].done(); C[k] = null; }
+      for (const k of Object.keys(priv)) pv[k] = priv[k].done();
+      const span = (t, b, a) => { for (let i = 0; i < t.length; i++) { if (t[i] < a[0]) a[0] = t[i]; if (t[i] > a[1]) a[1] = t[i]; if (b[i]) a[2]++; } return a; };
+      const at = span(pv.t, pv.bare, span(c.t, c.bare, [Infinity, -Infinity, 0]));
+      return { n: c.t.length, t0: at[0], t1: at[1], bare: at[2], cols: c, priv: pv, users: users.list, ips: ips.list, wss: wss.list, svcs: svcs.list, hosts: hosts.list, extras: extras.list, sids: sids.list,
+        sidNames: Array.from(sidNames, ([k, v]) => [k, Array.from(v)]), kinds: Array.from(hostKinds.keys()), counts, zeekCounts };
+    }
+    // Copies a file's events in after the ones already here. shift: its clock's time to UTC, for times that named no zone.
+    let files = 0;
+    function take(p, file, shift) {
+      files++;
+      const map = (list, pool) => Int32Array.from(list, (x) => pool.id(x));
+      const m = { user: map(p.users, users), ip: map(p.ips, ips), ws: map(p.wss, wss), svc: map(p.svcs, svcs), host: map(p.hosts, hosts), extra: map(p.extras, extras) }, sm = map(p.sids, sids);
+      m.sid = m.ssid = sm;
+      const copy = (from, to) => {
+        for (const k of Object.keys(to)) {
+          const src = from[k], n = src.length, col = to[k]; col.grow(n);
+          const a = col.a, o = col.n, mm = m[k];
+          if (k === 'file') a.fill(file, o, o + n); else if (mm) for (let i = 0; i < n; i++) a[o + i] = mm[src[i]]; else a.set(src, o);
+          if (k === 't' && shift) { const b = from.bare; for (let i = 0; i < n; i++) if (b[i]) a[o + i] = shift(src[i]); }
+          col.n = o + n;
+        }
+      };
+      for (const c of Object.values(C).concat(Object.values(priv))) if (!c.n) c.a = new c.T(0);
+      copy(p.cols, C); copy(p.priv, priv);
+      for (const [k, v] of p.sidNames) for (const x of v) link(k, x);
+      for (const h of p.kinds) hostKinds.set(m.host[h], true);
+      for (const [to, from] of [[counts, p.counts], [zeekCounts, p.zeekCounts]]) for (const k of Object.keys(from)) to[k] = (to[k] || 0) + from[k];
     }
 
     // ------------------------------------------------------------ once everything is read
-    function finish() {
+    // DC01 and DC01.corp.example.local are one machine, when only one domain here has a DC01
+    function sameHosts() {
+      const full = new Map(), plain = (h) => !h.includes('.') && !h.includes(':') && h !== 'unknown';
+      hosts.list.forEach((h, i) => { if (/[a-z]/.test(h) && h.includes('.') && !h.startsWith('zeek:')) { const s = h.slice(0, h.indexOf('.')); full.set(s, full.has(s) ? -1 : i); } });
+      const to = Int32Array.from(hosts.list, (h, i) => (plain(h) && full.get(h) >= 0 ? full.get(h) : i));
+      if (to.every((x, i) => x === i)) return;
+      for (const c of [C.host, priv.host]) for (let i = 0; i < c.n; i++) c.a[i] = to[c.a[i]];
+      for (const h of Array.from(hostKinds.keys())) hostKinds.set(to[h], true);
+    }
+
+    // The events as columns: in time order, whatever order the files and their rows came in (Splunk gives the newest
+    // first), and each record once.
+    // A record that's in two files is found in two ways. By its number: the same machine, record number and event ID
+    // within a second (an export may have rounded the time; the time is checked because a rebuilt machine counts from the
+    // start again). Without a number: the same machine, second, event, account, address, port and service, but only
+    // between files and one for one, because two events that look alike in one file really are two.
+    function settle() {
+      sameHosts();
       const R = {};
       for (const k of Object.keys(C)) { R[k] = C[k].done(); C[k] = null; }
       let n = R.t.length;
-      const notes = {};
-      // in time order, whatever order the files and their rows came in (Splunk gives the newest first)
+      const t = R.t, rec = R.rec, host = R.host, id = R.id, file = R.file, notes = { duplicates: 0, dupOf: {} };
       let sorted = true;
-      for (let i = 1; i < n; i++) if (R.t[i] < R.t[i - 1]) { sorted = false; break; }
+      for (let i = 1; i < n; i++) if (t[i] < t[i - 1]) { sorted = false; break; }
       let order = null;
       if (!sorted) {
+        const rank = new Int32Array(hosts.list.length); hosts.list.map((h, i) => [h, i]).sort((a, b) => (a[0] < b[0] ? -1 : 1)).forEach(([, i], r) => { rank[i] = r; });
         order = new Uint32Array(n);
         for (let i = 0; i < n; i++) order[i] = i;
-        const t = R.t, rec = R.rec;
-        order.sort((a, b) => t[a] - t[b] || rec[a] - rec[b] || a - b);
+        order.sort((a, b) => t[a] - t[b] || rec[a] - rec[b] || rank[host[a]] - rank[host[b]] || id[a] - id[b] || a - b);
       }
-      // the same record twice: overlapping exports, or a file opened twice
       const at = (i) => (order ? order[i] : i);
-      const keep = new Uint32Array(n);
-      let m = 0, dup = 0;
-      for (let i = 0; i < n; i++) {
-        const a = at(i);
-        let same = false;
-        if (R.rec[a]) for (let j = m - 1; j >= 0 && m - j < 200; j--) { const b = keep[j]; if (R.t[b] !== R.t[a]) break; if (R.rec[b] === R.rec[a] && R.host[b] === R.host[a] && R.id[b] === R.id[a] && R.user[b] === R.user[a] && R.svc[b] === R.svc[a]) { same = true; break; } }
-        if (same) dup++; else keep[m++] = a;
+      const dead = new Uint8Array(n);
+      const unknown = hosts.m.get('unknown');
+      const kill = (i) => { dead[i] = 1; notes.duplicates++; notes.dupOf[file[i]] = (notes.dupOf[file[i]] || 0) + 1; const z = R.flags[i] & FLAG.ZEEK, c = z ? zeekCounts : counts; c[id[i]]--; };
+      // of two copies, the one that says more stays
+      const says = (i) => (R.enc[i] !== NONE) + (R.pre[i] !== NONE) + (R.lt[i] !== NONE) + (R.skey[i] !== NONE) + (R.ip[i] > 0) + (R.port[i] > 0) + (R.g1[i] > 0) + (R.sid[i] > 0) + (R.extra[i] > 0) + (R.opts[i] > 0) + (rec[i] > 0) + (t[i] % 1 !== 0);
+      const alike = (a, b) => R.user[a] === R.user[b] && R.svc[a] === R.svc[b];
+      let bareRec = false;
+      if (files > 1) {
+        const seen = new Table(n);
+        for (let q = 0; q < n; q++) {
+          const i = at(q);
+          if (!rec[i]) { bareRec = true; continue; }
+          const a = rec[i] >>> 0, b = (host[i] * 65536 + id[i]) >>> 0, j = seen.get(a, b);
+          if (j >= 0 && t[i] - t[j] <= 1 && rec[j] === rec[i] && (host[i] !== unknown || alike(i, j))) {
+            if (file[i] !== file[j] && says(i) > says(j)) { kill(j); seen.set(a, b, i); } else kill(i);
+          } else seen.set(a, b, i);
+        }
+      } else {   // one file: only an export that lists a record twice, so look back over the same instant and no further
+        const live = []; let from = 0;
+        for (let q = 0; q < n; q++) {
+          const i = at(q);
+          if (live.length > from && t[live[from]] !== t[i]) { live.length = 0; from = 0; }
+          if (rec[i]) { let same = false; for (let k = live.length - 1; k >= Math.max(0, live.length - 200); k--) { const j = live[k]; if (rec[j] === rec[i] && host[j] === host[i] && id[j] === id[i] && alike(i, j)) { same = true; break; } } if (same) { kill(i); continue; } }
+          live.push(i);
+        }
       }
-      if (dup || order) { for (const k of Object.keys(R)) { const src = R[k], out = new src.constructor(m); for (let i = 0; i < m; i++) out[i] = src[keep[i]]; R[k] = out; } n = m; }
-      notes.duplicates = dup;
+      if (bareRec) {
+        const plain = Int32Array.from(users.list, (u) => names1.id(u.slice(0, u.lastIndexOf('\n')))), low = Int32Array.from(svcs.list, (x) => names1.id(x.toLowerCase()));
+        for (let q = 0; q < n;) {
+          const sec = Math.floor(t[at(q)]); let z = q, any = false;
+          while (z < n && Math.floor(t[at(z)]) === sec) { if (!rec[at(z)]) any = true; z++; }
+          if (any) {
+            const by = new Map();
+            for (const numbered of [true, false]) for (let k = q; k < z; k++) {   // records with a number first: they're known to differ
+              const i = at(k);
+              if (dead[i] || (rec[i] > 0) !== numbered) continue;
+              const key = host[i] + '|' + id[i] + '|' + plain[R.user[i]] + '|' + low[R.svc[i]] + '|' + R.ip[i] + '|' + R.ws[i] + '|' + R.status[i];
+              let l = by.get(key); if (!l) by.set(key, l = []);
+              let hit = null;
+              if (!numbered) for (const x of l) {
+                if (x.files.has(file[i])) continue;
+                const p1 = R.port[i], p2 = R.port[x.i];
+                if (p1 === p2) { hit = x; break; } else if ((!p1 || !p2) && !hit) hit = x;
+              }
+              if (!hit) { l.push({ i, files: new Set([file[i]]) }); continue; }
+              hit.files.add(file[i]);
+              if (says(i) > says(hit.i)) { if (!rec[i]) rec[i] = rec[hit.i]; kill(hit.i); hit.i = i; } else kill(i);
+            }
+          }
+          q = z;
+        }
+      }
+      if (notes.duplicates || order) {
+        const keep = new Uint32Array(n - notes.duplicates); let m = 0;
+        for (let q = 0; q < n; q++) { const i = at(q); if (!dead[i]) keep[m++] = i; }
+        for (const k of Object.keys(R)) { const src = R[k], out = new src.constructor(m); for (let i = 0; i < m; i++) out[i] = src[keep[i]]; R[k] = out; }
+        n = m;
+      }
+      const P = {}; for (const k of Object.keys(priv)) P[k] = priv[k].done();
+      if (files > 1 && P.t.length) {
+        const seen = new Table(P.t.length), left = [];
+        for (let i = 0; i < P.t.length; i++) { const a = P.rec[i] >>> 0, b = P.host[i] >>> 0, j = P.rec[i] ? seen.get(a, b) : -1; if (j >= 0 && Math.abs(P.t[i] - P.t[j]) <= 1) { counts[4672]--; continue; } if (P.rec[i]) seen.set(a, b, i); left.push(i); }
+        if (left.length < P.t.length) for (const k of Object.keys(P)) { const src = P[k]; P[k] = src.constructor.from(left, (i) => src[i]); }
+      }
+      return { R, P, n, notes };
+    }
+    const names1 = new Pool();
+
+    function finish() {
+      const { R, P, n, notes } = settle();
+      // the join key: a GUID's or a ticket hash's 128 bits in two numbers
+      for (let i = 0; i < n; i++) if (R.g3[i] || R.g4[i]) R.g2[i] = (R.g2[i] ^ Math.imul(R.g3[i], 31) ^ Math.imul(R.g4[i], 17)) >>> 0;
+      R.g3 = R.g4 = null;
 
       // ---- domains: every name a domain goes by gets one label
       const parent = new Map(), find = (d) => { let x = d; while (parent.get(x) !== x) { if (!parent.has(x)) parent.set(x, x); x = parent.get(x); } return x; };
@@ -1881,7 +2040,7 @@ root.StraylogonWinevtx = { parseEvtxFileAsync };
         const k = R.kind[i], h = R.host[i];
         if (k === KIND.TGT || k === KIND.PREFAIL) svc[i] = krbtgt;
         else if (k === KIND.TICKET || k === KIND.TICKETFAIL || k === KIND.RENEW) svc[i] = service(R.svc[i], h);
-        else if (k === KIND.NTLM) svc[i] = isDC[h] ? place('NTLM@' + places.list[hostKey[h]], 4) : place(places.list[hostKey[h]], 1);
+        else if (k === KIND.NTLM) svc[i] = isDC[h] ? place('NTLM', 4) : place(places.list[hostKey[h]], 1);
         else if (k === KIND.EXPLICIT) { const s = svcs.list[R.svc[i]]; const nm = !s || /^localhost$/i.test(s) || LOCAL(s) ? places.list[hostKey[h]] : s.includes('/') ? s.split('/')[1].split(':')[0] : s; const ip = cleanIP(nm); svc[i] = place(ip ? machineAt(ips.m.get(ip), R.t[i]) || ip : machineKey(nm, null), 1); if (svc[i] === src[i]) R.flags[i] |= FLAG.SELF; }
         else svc[i] = place(places.list[hostKey[h]] !== undefined ? places.list[hostKey[h]] : short(hosts.list[h]), 1);
       }
@@ -1895,6 +2054,16 @@ root.StraylogonWinevtx = { parseEvtxFileAsync };
       const common = new Set();                             // a controller whose log isn't here, software deployment and the like
       if (allMachines.size >= 10) for (const [s, a] of askers) if (!dcs.has(s) && a.size >= allMachines.size * 0.4) common.add(s);
 
+      // ---- which controller answered. A controller's own events say so; a server's sign-in takes it from the ticket or the
+      // NTLM check it's joined to, below. -1: that controller's log isn't here, or the server checked the account itself.
+      const via = new Int32Array(n).fill(-1);
+      for (let i = 0; i < n; i++) {
+        const k = R.kind[i], h = R.host[i];
+        if (!(k <= KIND.TICKETFAIL || (k === KIND.NTLM && isDC[h]))) continue;
+        if (hostKey[h] >= 0) via[i] = hostKey[h];
+        else { const ip = cleanIP(hosts.list[h].slice(5)); via[i] = places.id((ip && machineAt(ip, R.t[i])) || ip || hosts.list[h].slice(5)); }   // Zeek saw the controller's address
+      }
+
       // ---- one sign-in, one row. The server's own record of it (4624, 4625) is the one kept, because it says the ticket
       // was used and how; the domain controller's copy is absorbed into it.
       const to = new Int32Array(n).fill(-1);
@@ -1902,7 +2071,8 @@ root.StraylogonWinevtx = { parseEvtxFileAsync };
       for (let i = 0; i < n; i++) if (R.kind[i] === KIND.TICKET && (R.g1[i] || R.g2[i])) gn++;
       const tickets = new Table(gn);
       for (let i = 0; i < n; i++) if (R.kind[i] === KIND.TICKET && (R.g1[i] || R.g2[i])) tickets.set(R.g1[i], R.g2[i], i);
-      const absorb = (i, j) => { R.flags[i] |= FLAG.ABSORBED; to[i] = j; };
+      const absorb = (i, j) => { R.flags[i] |= FLAG.ABSORBED; to[i] = j; if (via[j] < 0) via[j] = via[i]; };
+      const late = new Map();                               // a server's clock against the controllers', from sign-ins both logged
       const joins = { ticket: 0, ntlm: 0, fail: 0, explicit: 0 };
       const drop = new Uint8Array(n);
       for (let i = 0; i < n; i++) {
@@ -1915,7 +2085,12 @@ root.StraylogonWinevtx = { parseEvtxFileAsync };
         R.flags[j] |= FLAG.USED;
         if (ap) { drop[i] = 1; joins.ticket++; continue; }
         if (svc[i] !== svc[j] && svcType[svc[j]] === 1) continue;            // the same GUID against another server: leave both
-        if (!(R.flags[j] & FLAG.ABSORBED)) { absorb(j, i); joins.ticket++; }
+        if (via[i] < 0) via[i] = via[j];
+        if (!(R.flags[j] & FLAG.ABSORBED)) {
+          absorb(j, i); joins.ticket++;
+          const d = R.t[i] - R.t[j];
+          if (R.host[i] !== R.host[j] && Math.abs(d) < 400 && !(R.flags[i] & FLAG.ZEEK)) { let l = late.get(R.host[i]); if (!l) late.set(R.host[i], l = []); if (l.length < 5000) l.push(d); }
+        }
         // the server often logs no address for a Kerberos sign-in that the DC saw coming
         if (!R.ip[i] && !R.ws[i] && R.ip[j]) src[i] = src[j];
         R.flags[i] |= R.flags[j] & FLAG.EXPLICIT;
@@ -1945,7 +2120,6 @@ root.StraylogonWinevtx = { parseEvtxFileAsync };
       near((i) => R.kind[i] === KIND.EXPLICIT && free(i), (j) => free(j) && (R.kind[j] === KIND.LOGON || failOf(j) || R.kind[j] === KIND.TICKET) && ((i) => svc[i] === svc[j]), 5, 'explicit');
 
       // ---- 4672: which sign-ins got administrator rights
-      const P = { host: priv.host.done(), l1: priv.l1.done(), l2: priv.l2.done() };
       let privileged = 0;
       if (P.host.length) {
         const T = new Table(P.host.length);
@@ -1977,6 +2151,14 @@ root.StraylogonWinevtx = { parseEvtxFileAsync };
       const fill = start.slice();
       for (let i = 0; i < n; i++) rows[fill[conv[i]]++] = i;
 
+      // the same again by controller: each conversation has a leg through each one that answered
+      const legs = new Map(), leg = new Int32Array(n), lc = [], lv = [];
+      for (let i = 0; i < n; i++) { const key = conv[i] * (S + 1) + via[i] + 1; let l = legs.get(key); if (l === undefined) { legs.set(key, l = lc.length); lc.push(conv[i]); lv.push(via[i]); } leg[i] = l; }
+      // was the target's own log there to confirm it, or is it only what the controller was asked for?
+      const own = new Uint8Array(cs.length);
+      for (let i = 0; i < n; i++) if ((R.kind[i] === KIND.LOGON || R.kind[i] === KIND.LOGONFAIL) && !(R.flags[i] & FLAG.ZEEK)) own[conv[i]] = 1;
+      notes.clocks = Array.from(late).filter(([, l]) => l.length >= 5).map(([h, l]) => ({ host: hostKey[h], gap: l.sort((a, b) => a - b)[l.length >> 1], n: l.length })).filter((x) => Math.abs(x.gap) >= 2);
+
       // which servers' own logs are here, and for how long: without one, nobody can say whether a ticket was used
       const logs = hosts.list.map((h, i) => ({ host: h, key: hostKey[i], dc: isDC[i], from: Infinity, to: -Infinity, logons: 0, n: 0 }));
       for (let i = 0; i < n; i++) { const l = logs[R.host[i]]; l.n++; if (R.t[i] < l.from) l.from = R.t[i]; if (R.t[i] > l.to) l.to = R.t[i]; if (R.id[i] === 4624 && !(R.flags[i] & FLAG.ZEEK)) l.logons++; }
@@ -1984,14 +2166,41 @@ root.StraylogonWinevtx = { parseEvtxFileAsync };
       return {
         n, t0: n ? R.t[0] : 0, t1: n ? R.t[n - 1] : 0,
         t: R.t, id: R.id, kind: R.kind, status: R.status, enc: R.enc, skey: R.skey, pre: R.pre, lt: R.lt, auth: R.auth, flags: R.flags, host: R.host, ip: R.ip, ws: R.ws, extra: R.extra, rec: R.rec, opts: R.opts,
-        src, user, svc, hide, to, conv, rows, start, convSrc: Int32Array.from(cs), convUser: Int32Array.from(cu), convSvc: Int32Array.from(cv),
+        src, user, svc, hide, to, conv, rows, start, convSrc: Int32Array.from(cs), convUser: Int32Array.from(cu), convSvc: Int32Array.from(cv), via, leg, legConv: Int32Array.from(lc), legVia: Int32Array.from(lv), own,
         accounts: names.list, places: places.list, svcType: Uint8Array.from(places.list, (_, i) => svcType[i] || 0), hosts: hosts.list, ips: ips.list, stations: wss.list, extras: extras.list,
         isMachine: Uint8Array.from(isMachine, Number), isSystem: Uint8Array.from(isSystem, Number), dcs: Array.from(dcs), common: Array.from(common), krbtgt, logs,
         domain: mainRoot ? label.get(mainRoot).text : '', domains: Array.from(dRows.keys()).map((r) => ({ label: label.get(r).text, names: Array.from(parent.keys()).filter((d) => find(d) === r) })),
         counts, zeekCounts, joins, privileged, notes: { ...notes, named, unnamed },
       };
     }
-    return { add, finish };
+    // the merged events with every name spelled out, one object each, for the export. each(event) gets { id, t, host, rec, file, zeek, ap, fail, f }
+    function spell(each) {
+      const { R, P, n } = settle(), hex = (x) => '0x' + x.toString(16), h8 = (x) => x.toString(16).padStart(8, '0');
+      const lid = (a, b) => (a ? '0x' + a.toString(16) + h8(b) : hex(b));
+      let p = 0; const order = Uint32Array.from(P.t, (_, i) => i).sort((a, b) => P.t[a] - P.t[b] || a - b);
+      const privs = (until) => { for (; p < order.length && P.t[order[p]] <= until; p++) { const i = order[p]; each({ id: 4672, t: P.t[i], host: hosts.list[P.host[i]], rec: P.rec[i], file: P.file[i], f: { SubjectLogonId: lid(P.l1[i], P.l2[i]) } }); } };
+      for (let i = 0; i < n; i++) {
+        privs(R.t[i]);
+        const id = R.id[i], u = users.list[R.user[i]], cut = u.lastIndexOf('\n'), zeek = (R.flags[i] & FLAG.ZEEK) !== 0, ap = zeek && R.kind[i] === KIND.LOGON && !u.slice(0, cut), name = u.slice(0, cut).replace(/^\*/, ''), f = {};
+        const set = (k, v) => { if (v !== '' && v !== undefined) f[k] = v; };
+        set('TargetUserName', name === '(no name)' ? '' : name); set('TargetDomainName', u.slice(cut + 1)); set('TargetSid', sids.list[R.sid[i]]); set('ServiceSid', sids.list[R.ssid[i]]);
+        const svc = svcs.list[R.svc[i]], ws = wss.list[R.ws[i]], x = extras.list[R.extra[i]];
+        if (id === 4648) set('TargetServerName', svc); else if (id < 4776 && id > 4700) set('ServiceName', svc);
+        set(id === 4776 ? 'Workstation' : 'WorkstationName', ws); set('IpAddress', ips.list[R.ip[i]]); if (R.port[i]) f.IpPort = R.port[i];
+        const st = R.status[i], fail = (R.flags[i] & FLAG.FAIL) !== 0;
+        if (st !== 0xffffffff && (st || (id !== 4624 && id !== 4648))) f.Status = hex(st);
+        if (R.enc[i] !== NONE) f.TicketEncryptionType = hex(R.enc[i]); if (R.skey[i] !== NONE) f.SessionKeyEncryptionType = hex(R.skey[i]); if (R.pre[i] !== NONE) f.PreAuthType = R.pre[i]; if (R.opts[i]) f.TicketOptions = hex(R.opts[i]);
+        if (R.lt[i] !== NONE) f.LogonType = R.lt[i];
+        if (id < 4700 && id !== 4648 && R.auth[i]) f.AuthenticationPackageName = [, 'Kerberos', 'NTLM', 'Other'][R.auth[i]];
+        if (R.g1[i] || R.g2[i] || R.g3[i] || R.g4[i]) { const g = h8(R.g1[i]) + h8(R.g2[i]) + h8(R.g3[i]) + h8(R.g4[i]); f.LogonGuid = zeek ? g : '{' + [g.slice(0, 8), g.slice(8, 12), g.slice(12, 16), g.slice(16, 20), g.slice(20)].join('-') + '}'; }
+        if (R.l1[i] || R.l2[i]) f.TargetLogonId = lid(R.l1[i], R.l2[i]);
+        if (x) f[R.flags[i] & FLAG.DELEGATED ? 'TransmittedServices' : id < 4700 ? 'ProcessName' : zeek ? 'Spn' : 'ClientAdvertizedEncryptionTypes'] = x;
+        each({ id, t: R.t[i], host: hosts.list[R.host[i]], rec: R.rec[i], file: R.file[i], zeek, ap, fail, f });
+      }
+      privs(Infinity);
+      return n + P.t.length;
+    }
+    return { add, part, take, finish, spell };
   }
 
   const api = { create, KIND, HIDE, FLAG, NONE, cleanIP, splitAccount, HOST_CLASS };
@@ -2272,49 +2481,147 @@ root.StraylogonWinevtx = { parseEvtxFileAsync };
   }
   const FORMAT = { evtx: 'EVTX', 'evtx.gz': 'EVTX', xml: 'event XML', json: 'JSON', csv: 'CSV', text: 'Splunk text', zeek: 'Zeek' };
 
-  // files: File or Blob objects with a name. opt: { names: {role: field} }. onProgress(fraction, records)
-  // -> { log, stats }. A file that can't be read is reported and the rest still open.
-  async function open(files, opt, onProgress) {
-    opt = opt || {};
-    const Collect = root.StraylogonCollect || require('./collect.js');
-    const c = Collect.create();
-    const total = Array.from(files).reduce((s, f) => s + f.size, 0) || 1;
-    const all = { records: 0, other: 0, bad: 0, expected: 0, got: 0, badChunks: 0, ap: 0, bytes: total, files: [], errors: [], bareTime: false, noTime: 0 };
-    let before = 0, fi = 0;
-    for (const file of files) {
-      const stats = { records: 0, other: 0, bad: 0, expected: 0, got: 0, badChunks: 0, ap: 0 };
-      let last = 0;
-      const tick = async (at) => { const now = Date.now(); if (onProgress && now - last > 120) { last = now; onProgress((before + at) / total, all.records + stats.records); await new Promise((r) => setTimeout(r, 0)); } };
-      const n = fi++;
-      const add = (e) => {
-        if (e.channel && !/^security$/i.test(e.channel) && !/ForwardedEvents/i.test(e.channel)) { stats.other++; return; }
-        const { t, bare } = F.time(e.t);
-        if (!(t > 0)) { all.noTime++; return; }
-        if (bare) all.bareTime = true;
-        c.add(e.id, t, e, n);
-      };
-      let kind = null;
-      try {
-        kind = await sniff(file);
-        if (kind === 'pcap') throw new Error('that is a packet capture, which is strayflow\'s job');
-        if (!kind) throw new Error('not a log format this reads (EVTX, event XML, JSON lines, CSV, or Zeek kerberos.log and ntlm.log)');
-        if (kind === 'evtx') await readEVTX(file, add, tick, stats);
-        else if (kind === 'evtx.gz') await readEVTX(await new Response(file.stream().pipeThrough(new DecompressionStream('gzip'))).blob(), add, tick, stats);
-        else await { xml: readXML, json: readJSON, csv: readCSV, text: readText, zeek: readZeek }[kind](textOf(file, tick), add, stats, opt);
-      } catch (e) { all.errors.push({ name: file.name, message: e.message }); }
-      for (const k of ['records', 'other', 'bad', 'expected', 'got', 'badChunks', 'ap']) all[k] += stats[k];
-      all.files.push({ name: file.name, size: file.size, format: FORMAT[kind] || '?', ...stats });
-      before += file.size;
-    }
-    if (onProgress) onProgress(1, all.records, 'Joining events and scoring');
-    const log = c.finish();
-    all.missing = Math.max(0, all.expected - all.got);
-    return { log, stats: all };
+  // One file, read into what the collector keeps of it. onProgress(bytes read, records). A file that can't be read is
+  // reported and whatever came before the trouble is kept. -> { part, stats, error }
+  async function read(file, opt, onProgress) {
+    const c = (root.StraylogonCollect || require('./collect.js')).create();
+    const stats = { records: 0, other: 0, bad: 0, expected: 0, got: 0, badChunks: 0, ap: 0, noTime: 0 };
+    let last = 0, kind = null, error = null;
+    const tick = async (at) => { const now = Date.now(); if (onProgress && now - last > 120) { last = now; onProgress(at, stats.records); await new Promise((r) => setTimeout(r, 0)); } };
+    const add = (e) => {
+      if (e.channel && !/^security$/i.test(e.channel) && !/ForwardedEvents/i.test(e.channel)) { stats.other++; return; }
+      const { t, bare } = F.time(e.t);
+      if (!(t > 0)) { stats.noTime++; return; }
+      c.add(e.id, t, e, 0, bare);
+    };
+    try {
+      kind = await sniff(file);
+      if (kind === 'pcap') throw new Error('that is a packet capture, which is strayflow\'s job');
+      if (!kind) throw new Error('not a log format this reads (EVTX, event XML, JSON lines, CSV, or Zeek kerberos.log and ntlm.log)');
+      if (kind === 'evtx') await readEVTX(file, add, tick, stats);
+      else if (kind === 'evtx.gz') await readEVTX(await new Response(file.stream().pipeThrough(new DecompressionStream('gzip'))).blob(), add, tick, stats);
+      else await { xml: readXML, json: readJSON, csv: readCSV, text: readText, zeek: readZeek }[kind](textOf(file, tick), add, stats, opt || {});
+    } catch (e) { error = e.message; }
+    return { name: file.name, size: file.size, format: FORMAT[kind] || '?', stats, error, part: c.part() };
   }
 
-  const api = { open, sniff, csvRows, evtxRecords };
+  // Several files, merged. files: File or Blob objects with a name. opt: { names: {role: field}, zones: {name: zone} }.
+  // onProgress(fraction, records) -> { log, stats }. The page keeps the files apart in session.js; tests and tools use this.
+  async function open(files, opt, onProgress) {
+    const S = (root.StraylogonSession || require('./session.js')).create();
+    await S.add(files, opt, onProgress);
+    for (const f of S.files()) if (opt && opt.zones && opt.zones[f.name]) S.setZone(f.id, opt.zones[f.name]);
+    if (onProgress) onProgress(1, 0, 'Joining events and scoring');
+    return S.merge();
+  }
+
+  const api = { open, read, sniff, csvRows, evtxRecords };
   if (typeof module !== 'undefined' && module.exports) module.exports = api;
   root.StraylogonReaders = api;
+})(typeof self !== 'undefined' ? self : typeof globalThis !== 'undefined' ? globalThis : this);
+
+/* straylogon session — the files that are open. Each is read once and kept apart, so one can be added later, taken away or
+ * given another time zone, and everything is merged and scored again as if it had all been opened together. Also writes the
+ * merged events out as one file. No DOM: runs in the page's worker, and under Node.
+ * Copyright (c) 2026 Alistair Lamb · MIT License */
+(function (root) {
+  'use strict';
+  const F = root.StraylogonFields || require('./fields.js');
+  const Collect = root.StraylogonCollect || require('./collect.js');
+  const Readers = root.StraylogonReaders || require('./readers.js');
+
+  const ZONES = ['UTC', 'America/Los_Angeles', 'America/Phoenix', 'America/Denver', 'America/Chicago', 'America/New_York', 'America/Halifax', 'America/Sao_Paulo', 'Europe/London', 'Europe/Paris', 'Europe/Athens', 'Europe/Moscow', 'Asia/Dubai', 'Asia/Karachi', 'Asia/Kolkata', 'Asia/Bangkok', 'Asia/Singapore', 'Asia/Tokyo', 'Australia/Brisbane', 'Australia/Sydney', 'Pacific/Auckland'];
+  const shortName = (h) => (/^[\d.:]+$/.test(h) ? h : h.split('.')[0]);
+
+  function create() {
+    let open = [], next = 1, trouble = [];
+
+    // opt: { names }. onProgress(fraction, records). -> [{ name, message }] for files that couldn't be read
+    async function add(files, opt, onProgress) {
+      files = Array.from(files);
+      const total = files.reduce((s, f) => s + f.size, 0) || 1, errors = [];
+      let before = 0, records = 0;
+      for (const file of files) {
+        const r = await Readers.read(file, opt, onProgress && ((at, n) => onProgress((before + at) / total, records + n)));
+        before += file.size; records += r.stats.records;
+        if (r.error) errors.push({ name: r.name, message: r.error });
+        if (r.part.n || r.part.priv.t.length || !r.error) open.push({ id: next++, name: r.name, size: r.size, format: r.format, stats: r.stats, part: r.part, zone: null });
+      }
+      trouble = errors;
+      return errors;
+    }
+    const remove = (id) => { open = open.filter((f) => f.id !== id); };
+    const setZone = (id, zone) => { const f = open.find((x) => x.id === id); if (f) f.zone = zone; };
+
+    // What zone was a file with no zones written in? If some of its records are also in a file whose times are known, the
+    // difference says. -> { zone, matches } or null. here: this computer's own zone, tried first.
+    function guessZone(f, here) {
+      const p = f.part, mine = new Map(), t = p.cols.t, rec = p.cols.rec, names = p.hosts.map(shortName);
+      const step = Math.max(1, Math.floor(p.n / 40000));
+      for (let i = 0; i < p.n; i += step) if (rec[i] && p.cols.bare[i]) mine.set(names[p.cols.host[i]] + '|' + rec[i] + '|' + p.cols.id[i], t[i]);
+      if (!mine.size) return null;
+      const pairs = [];
+      for (const g of open) {
+        if (g === f || (g.part.bare && !g.zone)) continue;
+        const q = g.part, theirs = q.hosts.map(shortName), shift = g.zone ? F.zoneShift(g.zone) : null;
+        for (let i = 0; i < q.n && pairs.length < 4000; i++) { if (!q.cols.rec[i]) continue; const x = mine.get(theirs[q.cols.host[i]] + '|' + q.cols.rec[i] + '|' + q.cols.id[i]); if (x !== undefined) { const u = shift && q.cols.bare[i] ? shift(q.cols.t[i]) : q.cols.t[i], d = x - u, r = Math.round(d / 900) * 900; if (Math.abs(d - r) <= 1.01 && Math.abs(r) <= 14 * 3600) pairs.push([x, u, r]); } }
+      }
+      if (pairs.length < 3) return null;
+      const fits = (zone) => { let s; try { s = F.zoneShift(zone) || ((v) => v); } catch (e) { return false; } return pairs.filter(([x, u]) => Math.abs(s(x) - u) <= 1.01).length >= pairs.length * 0.9; };
+      const found = [here].concat(ZONES).find((z) => z && fits(z));
+      if (found) return { zone: found, matches: pairs.length };
+      const r = pairs[pairs.length >> 1][2], o = Math.abs(r), fixed = 'UTC' + (r < 0 ? '-' : '+') + String(Math.floor(o / 3600)).padStart(2, '0') + ':' + String(o % 3600 / 60).padStart(2, '0');
+      return fits(fixed) ? { zone: fixed, matches: pairs.length } : null;
+    }
+
+    // what the page lists and asks about. t0 and t1 are as the file wrote them until its zone is known
+    const files = (here) => open.map((f) => {
+      const p = f.part, shift = f.zone ? F.zoneShift(f.zone) : null, at = (t) => (shift && p.bare && Number.isFinite(t) ? shift(t) : t);
+      const by = new Map(); for (let i = 0; i < p.n; i++) by.set(p.cols.host[i], (by.get(p.cols.host[i]) || 0) + 1);
+      return { id: f.id, name: f.name, size: f.size, format: f.format, n: p.n, other: f.stats.other, bad: f.stats.bad, bare: p.bare > 0, zone: f.zone, t0: at(p.t0), t1: at(p.t1), w0: p.t0, w1: p.t1,
+        hosts: Array.from(by).sort((a, b) => b[1] - a[1]).map(([h]) => p.hosts[h]), guess: here !== undefined && p.bare && !f.zone ? guessZone(f, here) : null };
+    });
+
+    // the collector with every open file in it, in an order that doesn't depend on which was opened first
+    function gather() {
+      const c = Collect.create();
+      const l = open.map((f) => { const shift = f.zone ? F.zoneShift(f.zone) : null; return { f, shift, t: f.part.bare && shift ? shift(f.part.t0) : f.part.t0, h: f.part.hosts[0] || '' }; });
+      l.sort((a, b) => a.t - b.t || (a.h < b.h ? -1 : a.h > b.h ? 1 : 0) || a.f.part.n - b.f.part.n || (a.f.format < b.f.format ? -1 : 1));
+      for (const x of l) c.take(x.f.part, x.f.id, x.shift);
+      return c;
+    }
+    function merge() {
+      const log = gather().finish();
+      const all = { records: 0, other: 0, bad: 0, expected: 0, got: 0, badChunks: 0, ap: 0, noTime: 0, bytes: 0, errors: trouble, bareTime: false, files: [] };
+      for (const f of open) {
+        for (const k of ['records', 'other', 'bad', 'expected', 'got', 'badChunks', 'ap', 'noTime']) all[k] += f.stats[k];
+        all.bytes += f.size;
+        if (f.part.bare && !f.zone) all.bareTime = true;
+        all.files.push({ id: f.id, name: f.name, size: f.size, format: f.format, n: f.part.n, dup: log.notes.dupOf[f.id] || 0, zone: f.zone, bare: f.part.bare > 0, ...f.stats });
+      }
+      all.missing = Math.max(0, all.expected - all.got);
+      return { log, stats: all };
+    }
+
+    // Everything as JSON lines, in UTC, under Windows' own field names, each saying which file it came from. This page
+    // opens it like any other log. push(text) is given a few thousand lines at a time. -> how many events
+    const stamp = (t) => { const s = Math.floor(t), us = Math.round((t - s) * 1e6), x = new Date((us === 1e6 ? s + 1 : s) * 1000).toISOString().slice(0, 19); return x + '.' + String(us % 1e6).padStart(6, '0') + 'Z'; };
+    function save(push) {
+      const names = new Map(open.map((f) => [f.id, f.name]));
+      let buf = [];
+      const n = gather().spell((e) => {
+        buf.push(JSON.stringify({ TimeCreated: stamp(e.t), EventID: e.id, Computer: e.host, EventRecordID: e.rec || undefined, ...e.f, straylogon: { file: names.get(e.file), zeek: e.zeek || undefined, ap: e.ap || undefined, failed: e.fail || undefined } }));
+        if (buf.length === 4000) { push(buf.join('\n') + '\n'); buf = []; }
+      });
+      if (buf.length) push(buf.join('\n') + '\n');
+      return n;
+    }
+    return { add, remove, setZone, files, merge, save, clear() { open = []; }, get size() { return open.length; } };
+  }
+
+  const api = { create, ZONES };
+  if (typeof module !== 'undefined' && module.exports) module.exports = api;
+  root.StraylogonSession = api;
 })(typeof self !== 'undefined' ? self : typeof globalThis !== 'undefined' ? globalThis : this);
 
 /* straylogon rules — reads the sign-ins once, in time order, remembering what each account and machine usually does, and
@@ -2623,9 +2930,9 @@ root.StraylogonWinevtx = { parseEvtxFileAsync };
 (function (root) {
   'use strict';
 
-  const ALIAS = { account: 'user', acct: 'user', source: 'src', machine: 'src', from: 'src', service: 'svc', server: 'svc', dst: 'svc', to: 'svc', id: 'event', encryption: 'enc', logontype: 'logon', type: 'logon', result: 'status', dc: 'log' };
+  const ALIAS = { account: 'user', acct: 'user', source: 'src', machine: 'src', from: 'src', service: 'svc', server: 'svc', dst: 'svc', to: 'svc', id: 'event', encryption: 'enc', logontype: 'logon', type: 'logon', result: 'status', controller: 'dc', target: 'svc' };
   // fields where a comma separates values that each match (either one will do)
-  const LISTS = new Set(['user', 'src', 'svc', 'event', 'enc', 'logon', 'status', 'tag', 'log', 'auth']);
+  const LISTS = new Set(['user', 'src', 'svc', 'event', 'enc', 'logon', 'status', 'tag', 'log', 'auth', 'dc']);
   const TOKEN = /(?:[^\s"]+|"[^"]*")+/g;
 
   // one term of the filter: !src:a,b -> { neg: true, field: 'src', vals: ['a', 'b'] }. field is null for anything else
@@ -2837,7 +3144,7 @@ root.StraylogonWinevtx = { parseEvtxFileAsync };
   const Rules = root.StraylogonRules || require('./rules.js');
 
   const FIELDS = [
-    ['user', 'account: lgrove, CORP\\lgrove, svc_*'], ['src', 'the machine or address it came from'], ['svc', 'the service or server asked for'],
+    ['user', 'account: lgrove, CORP\\lgrove, svc_*'], ['src', 'the machine or address it came from'], ['svc', 'the target: the service or server asked for'], ['dc', 'the domain controller that answered'],
     ['event', 'event ID, e.g. event:4769'], ['enc', 'ticket encryption: rc4, aes, aes256, des, 0x17'], ['logon', 'sign-in type: network, rdp, service, or 3'],
     ['status', 'ok, fail, a reason, or a code like 0x18'], ['auth', 'kerberos or ntlm'], ['log', 'the machine whose log it came from'], ['tag', 'what a rule said, e.g. tag:kerberoast'],
     ['score>', 'score, 0 to 100'], ['signins>', 'sign-ins on the path'], ['failures>', 'failed sign-ins on the path'], ['time', 'time window, e.g. time:03:04:01Z-03:09:01Z'],
@@ -2933,6 +3240,7 @@ root.StraylogonWinevtx = { parseEvtxFileAsync };
             break;
           }
           case 'auth': { const l = each((x) => (x.startsWith('kerb') ? 1 : x === 'ntlm' ? 2 : null)); if (l) m = (i) => l.includes(L.auth[i]); break; }
+          case 'dc': { const t = anyOf(v, (x) => (x.toLowerCase() === 'none' ? (s) => s === '' : FE.placeMatcher(x))); if (t) { const h = overNames(L.places, (s) => s !== '' && t(s)), none = t(''); m = (i) => (L.via[i] < 0 ? none : h[L.via[i]] === 1); } break; }
           case 'log': { const t = anyOf(v, FE.placeMatcher); if (t) { const h = overNames(L.hosts, (x) => t(x) || t(x.split('.')[0])); m = (i) => h[L.host[i]] === 1; } break; }
           default: errors.push('Unknown field “' + field + '”'); continue;
         }
@@ -2966,7 +3274,7 @@ root.StraylogonWinevtx = { parseEvtxFileAsync };
   'use strict';
   const FE = root.StraylogonFilterEdit || require('./filteredit.js');
   const CHOICES = { metric: ['signins', 'failures'], scale: ['linear', 'sqrt', 'log'], colorBy: ['score', 'src', 'user'] };
-  const NAMED = { user: 'accounts', src: 'places', svc: 'places' };
+  const NAMED = { user: 'accounts', src: 'places', svc: 'places', dc: 'places' };
 
   // names: { accounts: [...], places: [...] }, each sorted, the same for anyone who loads the same log.
   // clicked: Set of "field:value" that clicks wrote. -> { q, typed: [names that stay readable] }
@@ -2979,7 +3287,7 @@ root.StraylogonWinevtx = { parseEvtxFileAsync };
       let changed = false;
       const vals = t.vals.map((v) => {
         const i = clicked.has(t.field + ':' + v) ? names[NAMED[t.field]].indexOf(v) : -1;
-        if (i < 0) { typed.push(v); return v; }
+        if (i < 0) { if (!(t.field === 'dc' && v === 'none')) typed.push(v); return v; }
         changed = true;
         return '@' + i;
       });
@@ -3440,90 +3748,211 @@ root.StraylogonWinevtx = { parseEvtxFileAsync };
     toast.h = setTimeout(() => t.classList.remove('on'), ms || 3200);
   }
 
-  // Reads the files and scores them. job: { files, names, expected, state, until, base }. With base, only what's usual
-  // comes back, not the events.
-  async function readLogs(job, onProg) {
-    const { log, stats } = await StraylogonReaders.open(job.files, { names: job.names }, onProg);
-    const J = StraylogonRules.judge(log, { expected: new Set(job.expected), state: job.state || undefined, until: job.until });
-    if (job.base) return { state: J.state, stats, t0: log.t0, t1: log.t1, n: log.n };
-    J.state = null;
-    return { log, stats, J };
+  // The files stay parsed in a worker (or here, when the browser won't have one), so adding one, taking one away or giving
+  // one another time zone doesn't read the rest again. Every change scores everything again.
+  async function engineDo(session, op, x, onProg) {
+    if (op === 'add') {
+      const was = new Set(session.files().map((f) => f.id)), errors = await session.add(x.files, { names: x.names }, onProg), files = session.files(x.here);
+      return { errors, files, added: files.filter((f) => !was.has(f.id)).map((f) => f.id) };
+    }
+    if (op === 'keep') { for (const f of session.files()) if (!x.ids.includes(f.id)) session.remove(f.id); return session.files(); }
+    if (op === 'zones') { for (const [id, z] of x.zones) session.setZone(id, z); return session.files(); }
+    if (op === 'build') {
+      onProg(1, 0, 'Joining events and scoring');
+      await new Promise((r) => setTimeout(r, 0));
+      const { log, stats } = session.merge(), J = StraylogonRules.judge(log, { expected: new Set(x.expected), state: x.state || undefined });
+      J.state = null;
+      return { log, stats, J, files: session.files() };
+    }
+    if (op === 'base') {                                    // an older log: only what's usual in it comes back, not its events
+      const one = StraylogonSession.create(), errors = await one.add(x.files, { names: x.names }, onProg), { log } = one.merge();
+      if (!log.n) return { n: 0, errors };
+      return { state: StraylogonRules.judge(log, { expected: new Set(x.expected), until: x.until }).state, errors, t0: log.t0, t1: log.t1, n: log.n };
+    }
+    if (op === 'save') {
+      const parts = [], enc = new TextEncoder(); let held = [], size = 0;
+      const pack = () => { if (held.length) parts.push(new Blob(held)); held = []; size = 0; };   // the browser can keep a Blob on disk
+      const n = session.save((text) => { const b = enc.encode(text); held.push(b); size += b.length; if (size > 3e7) pack(); });
+      pack();
+      let blob = new Blob(parts, { type: 'application/x-ndjson' });
+      if (x.gzip) blob = await new Response(blob.stream().pipeThrough(new CompressionStream('gzip'))).blob();
+      return { blob, n };
+    }
   }
-  function inWorker(job, onProg) {
-    const workerSrc = document.getElementById('straylogon-parser').textContent + '\nconst readLogs=' + readLogs.toString() +
-      '\nself.onmessage=async function(e){if(e.data==="ping"){self.postMessage({type:"pong"});return;}' +
-      'try{var r=await readLogs(e.data,function(p,n,w){self.postMessage({type:"progress",p:p,n:n,w:w})});' +
-      'var move=r.log?Object.values(r.log).filter(function(x){return ArrayBuffer.isView(x)}).map(function(x){return x.buffer}):[];' +
+  const engine = { w: null, here: null, starting: null, turn: Promise.resolve() };
+  function startWorker() {
+    const src = document.getElementById('straylogon-parser').textContent + '\nconst engineDo=' + engineDo.toString() + '\nconst session=StraylogonSession.create();' +
+      '\nself.onmessage=async function(e){var m=e.data;if(m==="ping"){self.postMessage({type:"pong"});return;}' +
+      'try{var r=await engineDo(session,m.op,m.x,function(p,n,w){self.postMessage({type:"progress",p:p,n:n,w:w})});' +
+      'var move=r&&r.log?Object.values(r.log).filter(function(x){return ArrayBuffer.isView(x)}).map(function(x){return x.buffer}):[];' +
       'self.postMessage({type:"done",r:r},Array.from(new Set(move)));}' +
       'catch(err){self.postMessage({type:"error",message:String(err&&err.message||err)})}};';
-    const mainThread = () => new Promise((res) => setTimeout(res, 30)).then(() => readLogs(job, onProg));
-    let w;
-    try { w = new Worker(URL.createObjectURL(new Blob([workerSrc], { type: 'text/javascript' }))); } catch (e) { return mainThread(); }
-    return new Promise((res, rej) => {
-      let ready = false;
-      const fallback = setTimeout(() => { if (!ready) { w.terminate(); mainThread().then(res, rej); } }, 2000);
-      w.onerror = (e) => { e.preventDefault(); if (!ready) { clearTimeout(fallback); w.terminate(); mainThread().then(res, rej); } else { w.terminate(); rej(new Error('the reader stopped, most likely out of memory' + (e.message ? ' (' + e.message + ')' : ''))); } };
-      w.onmessageerror = () => { w.terminate(); rej(new Error('the log is too big to pass to the page')); };
-      w.onmessage = (e) => {
-        const m = e.data;
-        if (m.type === 'pong') { ready = true; clearTimeout(fallback); w.postMessage(job); }
-        else if (m.type === 'progress') onProg(m.p, m.n, m.w);
-        else if (m.type === 'done') { w.terminate(); res(m.r); }
-        else if (m.type === 'error') { w.terminate(); if (/could not be read|not readable|NotReadable/i.test(m.message)) mainThread().then(res, rej); else rej(new Error(m.message)); }
-      };
+    return new Promise((res) => {
+      let w;
+      try { w = new Worker(URL.createObjectURL(new Blob([src], { type: 'text/javascript' }))); } catch (e) { res(null); return; }
+      const no = setTimeout(() => { w.terminate(); res(null); }, 2000);
+      w.onerror = (e) => { e.preventDefault(); clearTimeout(no); w.terminate(); res(null); };
+      w.onmessage = () => { clearTimeout(no); w.onerror = w.onmessage = null; res(w); };
       w.postMessage('ping');
     });
   }
-  const jobOf = (files, x) => ({ files: Array.from(files), names: SET.names, expected: Array.from(SET.expected), ...x });
-  const progress = (what) => (p, n, w) => showBusy('Reading ' + what, w ? w + '…' : fmtInt(n) + ' records · ' + Math.round(p * 100) + '%', p);
+  // One job at a time, in order. When the worker dies (out of memory, nearly always) what it held is gone, so say so.
+  function run(op, x, onProg) {
+    const job = async () => {
+      if (!engine.w && !engine.here) { engine.w = await startWorker(); if (!engine.w) engine.here = StraylogonSession.create(); }
+      const prog = onProg || (() => {});
+      if (engine.here) { await new Promise((r) => setTimeout(r, 30)); return engineDo(engine.here, op, x, prog); }
+      const w = engine.w;
+      const r = await new Promise((res, rej) => {
+        const lost = (why) => { w.terminate(); engine.w = null; const e = new Error(why); e.lost = true; rej(e); };
+        w.onerror = (e) => { e.preventDefault(); lost('the reader stopped, most likely out of memory' + (e.message ? ' (' + e.message + ')' : '')); };
+        w.onmessageerror = () => lost('the log is too big to pass to the page');
+        w.onmessage = (e) => { const m = e.data; if (m.type === 'progress') prog(m.p, m.n, m.w); else if (m.type === 'done') res(m.r); else if (m.type === 'error') rej(new Error(m.message)); };
+        w.postMessage({ op, x });
+      });
+      // some browsers won't let a worker read a file the page was given: read it here instead
+      if (op === 'add' && !r.added.length && r.files.length === 0 && r.errors.some((e) => /could not be read|not readable|NotReadable/i.test(e.message))) { w.terminate(); engine.w = null; engine.here = StraylogonSession.create(); return engineDo(engine.here, op, x, prog); }
+      return r;
+    };
+    const p = engine.turn.then(job, job);
+    engine.turn = p.catch(() => {});
+    return p;
+  }
+  const progress = (what) => (p, n, w) => showBusy(w ? 'Working on ' + what : 'Reading ' + what, w ? w + '…' : fmtInt(n) + ' records · ' + Math.round(p * 100) + '%', p);
+  const HERE = (() => { try { return Intl.DateTimeFormat().resolvedOptions().timeZone || ''; } catch (e) { return ''; } })();
+  const nameOf = (files) => (files.length === 1 ? files[0].name : files.length + ' files');
 
   let loading = false;
-  async function loadFiles(files, name) {
+  // Files dropped on a log are added to it. On the demo, or with fresh, they replace what's there.
+  async function loadFiles(files, name, opt) {
     files = Array.from(files);
     if (!files.length || loading) return;
+    opt = opt || {};
     stopPlay();
     loading = true;
-    const what = name || (files.length > 1 ? files.length + ' files' : files[0].name);
+    const adding = !!D && !D.demo && !opt.fresh, what = name || (files.length > 1 ? files.length + ' files' : files[0].name);
     showBusy('Reading ' + what, fmtBytes(d3.sum(files, (f) => f.size)), 0);
     try {
-      const r = await inWorker(jobOf(files, { state: BASE.state }), progress(what));
-      const bad = r.stats.errors;
-      if (!r.log.n) throw new Error(bad.length ? bad[0].message : r.stats.records ? 'it has ' + plural(r.stats.records, 'record') + ', but none of the sign-in events this reads (4768, 4769, 4770, 4771, 4776, 4624, 4625, 4648)' : 'it holds no events');
-      if (BASE.state && BASE.to > r.log.t0 + 3600) {        // a baseline has to come before what it's compared with
-        dropBaseline();
-        r.J = StraylogonRules.judge(r.log, { expected: SET.expected });
-        toast('The baseline isn\'t older than this log, so it was dropped', 6000);
+      const r = await run('add', { files, names: SET.names, here: HERE }, progress(what));
+      const mine = r.files.filter((f) => r.added.includes(f.id)), rest = r.files.filter((f) => !r.added.includes(f.id)).map((f) => f.id), good = mine.filter((f) => f.n);
+      const undo = () => run('keep', { ids: rest });
+      if (!good.length) {
+        await undo();
+        const other = d3.sum(mine, (f) => f.other);
+        throw new Error(r.errors.length ? r.errors[0].message : other ? 'it has ' + plural(other, 'record') + ', but none of the sign-in events this reads (4768, 4769, 4770, 4771, 4776, 4624, 4625, 4648)' : 'it holds no events');
       }
-      prepare(r, what);
+      const ask = good.filter((f) => f.bare);
+      if (ask.length) {
+        hideBusy();
+        const zones = await askZones(ask);
+        if (!zones) { await undo(); loading = false; if (!D) showEmptyStart(); return; }
+        showBusy('Working on ' + what, 'Joining events and scoring…', 1);
+        await run('zones', { zones });
+      }
+      await run('keep', { ids: (adding ? rest : []).concat(good.map((f) => f.id)) });
+      await build({ name, adding, change: adding ? { added: good.map((f) => f.name) } : null });
       hideBusy();
-      if (bad.length) toast(bad.map((e) => e.name + ': ' + e.message).join('\n'), 8000);
+      if (r.errors.length) toast(r.errors.map((e) => e.name + ': ' + e.message).join('\n'), 8000);
     } catch (e) {
       hideBusy();
       if (!D) showEmptyStart();
-      toast('Could not read ' + what + ': ' + e.message, 9000);
+      toast('Could not read ' + what + ': ' + e.message + (e.lost && D && !D.demo ? '. What you see stays, but open the files again before adding more' : ''), 9000);
     }
     loading = false;
   }
+  // merge whatever is open, score it, and show it. change: what to say about it afterwards
+  async function build(opt) {
+    const r = await run('build', { expected: Array.from(SET.expected), state: BASE.state }, progress(opt.name || 'the logs'));
+    if (!r.log.n) throw new Error('no sign-in events are left');
+    if (BASE.state && BASE.to > r.log.t0 + 3600) {          // a baseline has to come before what it's compared with
+      dropBaseline();
+      r.J = StraylogonRules.judge(r.log, { expected: SET.expected });
+      toast('The baseline isn\'t older than this log, so it was dropped', 6000);
+    }
+    const before = opt.adding ? leadList() : null;
+    prepare(r, opt.name || nameOf(r.files), opt.adding);
+    if (before && opt.change) showChanges({ ...opt.change, ...compareLeads(before, leadList()) });
+  }
+  // a file taken away, or given another zone, from the list of files
+  async function changeFiles(op, x, change) {
+    if (loading) return;
+    loading = true; stopPlay();
+    showBusy('Working on the logs', 'Joining events and scoring…', 1);
+    try { await run(op, x); await build({ adding: true, change }); } catch (e) { toast('That didn\'t work: ' + e.message, 8000); }
+    hideBusy(); loading = false;
+  }
+  function startOver() { loadDemo(); }
 
-  function prepare(r, name) {
+  // ---- which zone was it? Asked, never assumed, because eight hours' error turns a night into a working day.
+  function askZones(files) {
+    const ov = $('#zoneOv'), all = StraylogonSession.ZONES;
+    const opt = (z, text, on) => '<option value="' + esc(z) + '"' + (on ? ' selected' : '') + '>' + esc(text) + '</option>';
+    $('#zoneList').innerHTML = files.map((f) => {
+      const g = f.guess && f.guess.zone, wrote = (t) => new Date(t * 1000).toISOString().slice(0, 16).replace('T', ' ');
+      const list = Array.from(new Set([g, f.zone, 'UTC', HERE].concat(all).filter(Boolean)));
+      return '<label for="z' + f.id + '">' + esc(f.name) + '</label><p>' + esc(f.hosts.slice(0, 3).join(', ')) + (f.hosts.length ? ' · ' : '') + 'times run from <b>' + wrote(f.w0) + '</b> to <b>' + wrote(f.w1) + '</b>, as written.' +
+        (g ? ' <span class="ok">' + fmtInt(f.guess.matches) + ' of its records are also in another file, and their times fit this zone.</span>' : '') + '</p>' +
+        '<select id="z' + f.id + '" data-id="' + f.id + '">' + list.map((z) => opt(z, z === g ? z + ' (fits)' : z === HERE && z !== 'UTC' ? z + ' (this computer)' : z, z === (g || f.zone || 'UTC'))).join('') + '</select>';
+    }).join('');
+    ov.classList.add('on');
+    const first = ov.querySelector('select'); if (first) first.focus();
+    return new Promise((res) => {
+      const end = (v) => { ov.classList.remove('on'); ov.onclick = ov.onkeydown = null; res(v); };
+      ov.onclick = (e) => { const b = e.target.closest('[data-z]'); if (b) end(b.dataset.z === 'go' ? Array.from(ov.querySelectorAll('select'), (s) => [+s.dataset.id, s.value]) : null); };
+      ov.onkeydown = (e) => { if (e.key === 'Escape') { e.stopPropagation(); end(null); } };
+    });
+  }
+
+  // ---- what changed. A lead is a burst, or one account from one source; it's the same lead if it's still there under the
+  // same names, or began at the same moment (an address may have got its machine's name).
+  function leadList() {
+    if (!D) return [];
+    const L = D.log;
+    return leads(D.convs.filter((c) => scoreOf(c) >= StraylogonRules.MEDIUM)).map((l) => {
+      const f = l.f >= 0 ? D.J.findings[l.f] : null, users = new Set(l.convs.map((c) => c.user)), who = users.size === 1 ? l.top.user : plural(users.size, 'account');
+      const rule = f ? f.rule : (D.J.tags[l.top.i].find((g) => !RULES[g.id].context) || D.J.tags[l.top.i][0]).id;
+      return { rule, src: L.places[f ? f.src : L.convSrc[l.top.i]], who, single: users.size === 1, t: f ? f.t0 : d3.min(l.convs, (c) => c.first), score: l.score, key: l.top.key, f: l.f, says: RULES[rule].name };
+    });
+  }
+  function compareLeads(was, now) {
+    const same = [(a, b) => a.rule === b.rule && a.src === b.src && (a.single ? a.who === b.who : !b.single) && Math.abs(a.t - b.t) < 3600, (a, b) => a.src === b.src && a.who === b.who && Math.abs(a.t - b.t) < 3600, (a, b) => a.rule === b.rule && Math.abs(a.t - b.t) < 1.01, (a, b) => a.src === b.src && a.who === b.who];
+    const left = new Set(was), out = { fresh: [], up: [], down: [], gone: [], still: 0 }, found = new Map();
+    for (const test of same) for (const b of now) { if (found.has(b)) continue; const a = Array.from(left).find((x) => test(x, b)); if (a) { found.set(b, a); left.delete(a); } }
+    for (const b of now) { const a = found.get(b); if (!a) out.fresh.push(b); else if (b.score > a.score) out.up.push({ ...b, was: a.score }); else if (b.score < a.score) out.down.push({ ...b, was: a.score }); else out.still++; }
+    out.gone = Array.from(left);
+    return out;
+  }
+  let lastChange = null;
+  function showChanges(c) {
+    lastChange = { ...c, dup: D.log.notes.duplicates };
+    select({ type: 'changes' });
+    const bits = [[c.fresh, 'new'], [c.up, 'up'], [c.down, 'down'], [c.gone, 'gone']].filter(([l]) => l.length).map(([l, w], i) => (i ? fmtInt(l.length) : plural(l.length, 'lead')) + ' ' + w);
+    toast((bits.length ? bits.join(', ') : 'No lead changed') + (lastChange.dup ? '. ' + plural(lastChange.dup, 'duplicate') + ' merged' : ''), 5000);
+  }
+
+  // keep: the same investigation with other files, so the filter, the time window and the lead you were on stay
+  function prepare(r, name, keep) {
+    const old = keep && S.sel && S.sel.type === 'finding' && D ? (() => { const f = D.J.findings[+S.sel.key], L = D.log; return { rule: f.rule, src: L.places[f.src], user: L.accounts[f.user], t: f.t0 }; })() : null;
+    const win = keep ? S.win : null;
     if (HG.on) closeHostGraph(true);
+    S.hover = null; hideTip();
     const first = !D, L = r.log, J = r.J;
     const convs = [];
     for (let i = 0; i < L.convSrc.length; i++) {
       const src = L.places[L.convSrc[i]], user = L.accounts[L.convUser[i]], svc = L.places[L.convSvc[i]];
-      convs.push({ i, key: src + '\n' + user + '\n' + svc, src, user, svc, first: L.t[L.rows[L.start[i]]], last: L.t[L.rows[L.start[i + 1] - 1]] });
+      convs.push({ i, own: L.own[i] === 1, key: src + '\n' + user + '\n' + svc, src, user, svc, first: L.t[L.rows[L.start[i]]], last: L.t[L.rows[L.start[i + 1] - 1]] });
     }
     // stable colours: rank by sign-ins over the whole log
     const total = (list) => { const m = new Map(); for (let i = 0; i < L.n; i++) if (!L.hide[i] && !(L.flags[i] & FLAG.ABSORBED)) { const k = list[i]; m.set(k, (m.get(k) || 0) + 1); } return Array.from(m).sort((a, b) => b[1] - a[1]); };
-    const bySrc = total(L.src), byUser = total(L.user), bySvc = total(L.svc);
+    const bySrc = total(L.src), byUser = total(L.user), bySvc = total(L.svc), byDC = total(L.via).filter(([k]) => k >= 0);
     const colour = (l, names) => new Map(l.map(([k], i) => [names[k], i < 8 ? i + 1 : 0]));
     const sugg = (l, names) => l.slice(0, 400).map(([k, v]) => ({ v: names[k], d: plural(v, 'sign-in') }));
     const ids = Object.keys(L.counts).filter((k) => k !== '4672');
     D = {
-      name, log: L, J, stats: r.stats, convs, n: L.n, t0: L.t0, t1: Math.max(L.t1, L.t0 + 1),
+      name, log: L, J, stats: r.stats, files: r.files, convs, n: L.n, t0: L.t0, t1: Math.max(L.t1, L.t0 + 1),
       colSrc: colour(bySrc, L.places), colUser: colour(byUser, L.accounts), dcs: new Set(L.dcs.map((x) => L.places[x])), type: new Map(L.places.map((p, i) => [p, L.svcType[i]])),
       sorted: { accounts: L.accounts.slice().sort(), places: L.places.slice().sort() }, hidden: { tgt: 0, machine: 0 }, ready: BASE.state ? { ...BASE } : null,
-      sugg: { user: sugg(byUser, L.accounts), src: sugg(bySrc, L.places), svc: sugg(bySvc, L.places), event: ids.map((v) => ({ v, d: EVENT[v] })), enc: ['rc4', 'aes', 'aes256', 'aes128', 'des'].map((v) => ({ v, d: '' })),
+      sugg: { user: sugg(byUser, L.accounts), src: sugg(bySrc, L.places), svc: sugg(bySvc, L.places), dc: sugg(byDC, L.places), event: ids.map((v) => ({ v, d: EVENT[v] })), enc: ['rc4', 'aes', 'aes256', 'aes128', 'des'].map((v) => ({ v, d: '' })),
         logon: ['network', 'interactive', 'rdp', 'batch', 'service', 'unlock', 'cleartext', 'new', 'cached'].map((v) => ({ v, d: '' })), status: [['ok', ''], ['fail', 'any failure'], ['password', 'wrong password'], ['nouser', 'no such account'], ['blocked', 'disabled, locked or expired']].map(([v, d]) => ({ v, d })),
         auth: [{ v: 'kerberos', d: '' }, { v: 'ntlm', d: '' }], log: L.hosts.map((v) => ({ v, d: 'log' })), tag: Object.entries(RULES).map(([v, x]) => ({ v, d: '+' + x.points })) },
     };
@@ -3531,13 +3960,24 @@ root.StraylogonWinevtx = { parseEvtxFileAsync };
     D.demo = name === DEMO_NAME;
     D.fp = StraylogonViewLink.fingerprint(L);
     // a new log keeps what you typed, but not the last log's names from clicks, its time window or its undo steps
-    S.query = FE.setTime(dropClicked(S.query), null); qEl.value = S.query; qHist.clear(); S.clicked = new Set();
-    S.win = null; S.sel = null; S.lastClick = null; resetPages();
+    if (keep) {
+      if (win) S.query = FE.setTime(S.query, FE.formatTime(win, D.t0, D.t1, isUTC()));
+      S.win = winFromQuery(S.query); qHist.clear();
+      const f = old ? J.findings.findIndex((x) => x.rule === old.rule && Math.abs(x.t0 - old.t) < 3600 && (L.places[x.src] === old.src || L.accounts[x.user] === old.user)) : -1;
+      S.sel = old ? (f >= 0 ? { type: 'finding', key: String(f) } : null) : S.sel && S.sel.type === 'conv' ? S.sel : null;
+    } else {
+      S.query = FE.setTime(dropClicked(S.query), null); qHist.clear(); S.clicked = new Set();
+      S.win = null; S.sel = null; lastChange = null;
+    }
+    qEl.value = S.query; S.lastClick = null; resetPages();
+    $('#open').textContent = D.demo ? 'Open logs' : 'Add logs';
+    $('#dropT').textContent = D.demo ? 'Drop your logs' : 'Drop to add these logs';
+    $('#dropP').textContent = D.demo ? 'Security.evtx from any number of machines, exports, or Zeek logs. They stay in your browser.' : 'They join what\'s open, and everything is scored again.';
     const lv = linkFor();
     if (lv) useLink(lv);
     renderSub();
     render({ anim: 0, timeline: true });
-    setDetail(null);
+    if (keep) refreshDetail(); else setDetail(null);
     if (lv) afterLink(lv);
     newCapture(first);
   }
@@ -3559,8 +3999,8 @@ root.StraylogonWinevtx = { parseEvtxFileAsync };
     const what = files.length > 1 ? files.length + ' older files' : files[0].name;
     showBusy('Reading ' + what, 'Learning what is usual', 0);
     try {
-      const r = await inWorker(jobOf(files, { base: true, until: D.t0 }), progress(what));
-      if (!r.n) throw new Error(r.stats.errors.length ? r.stats.errors[0].message : 'it has no sign-in events');
+      const r = await run('base', { files, names: SET.names, expected: Array.from(SET.expected), until: D.t0 }, progress(what));
+      if (!r.n) throw new Error(r.errors.length ? r.errors[0].message : 'it has no sign-in events');
       if (r.t0 >= D.t0) throw new Error('it isn\'t older than the log on screen');
       Object.assign(BASE, { state: r.state, name: what, from: r.t0, to: Math.min(r.t1, D.t0), span: r.state.span });
       showBusy('Reading ' + what, 'Scoring again…', 1);
@@ -3764,14 +4204,16 @@ root.StraylogonWinevtx = { parseEvtxFileAsync };
     $('#qbox').classList.toggle('bad', Q.errors.length > 0);
     $('#qbox').title = Q.errors.join('\n');
     const L = D.log, mask = eventMask(Q).bits, nC = D.convs.length;
+    const nL = L.legConv.length, okL = new Uint32Array(nL), badL = new Uint32Array(nL), legsOf = new Map();
     const ok = new Uint32Array(nC), bad = new Uint32Array(nC);
     const a = win ? lowerBound(win[0]) : 0, z = win ? lowerBound(win[1]) : D.n;
-    for (let i = a; i < z; i++) if (mask[i]) { if (L.flags[i] & FLAG.FAIL) bad[L.conv[i]]++; else ok[L.conv[i]]++; }
+    for (let i = a; i < z; i++) if (mask[i]) { if (L.flags[i] & FLAG.FAIL) badL[L.leg[i]]++; else okL[L.leg[i]]++; }
+    for (let l = 0; l < nL; l++) { const n = okL[l] + badL[l], c = L.legConv[l]; if (!n) continue; ok[c] += okL[l]; bad[c] += badL[l]; const x = { i: c, dc: L.legVia[l] < 0 ? '' : L.places[L.legVia[l]], n, fail: badL[l] }; x.v = metricOf(x); const a = legsOf.get(c); if (a) a.push(x); else legsOf.set(c, [x]); }
     const convMap = new Map(), convs = [];
     for (let i = 0; i < nC; i++) {
       const n = ok[i] + bad[i];
       if (!n) continue;
-      const c = { ...D.convs[i], n, fail: bad[i], v: 0 };
+      const c = { ...D.convs[i], n, fail: bad[i], v: 0, legs: legsOf.get(i) };
       c.v = metricOf(c);
       if (c.v <= 0 || (Q.conv && !Q.conv(c))) continue;
       convs.push(c);
@@ -3789,12 +4231,13 @@ root.StraylogonWinevtx = { parseEvtxFileAsync };
   }
 
   const COLS = [
-    { k: 's', key: (c) => c.src },
-    { k: 'u', key: (c) => c.user },
-    { k: 'v', key: (c) => c.svc },
+    { k: 's', keys: (c) => [c.src] },
+    { k: 'u', keys: (c) => [c.user] },
+    { k: 'd', keys: (c) => c.legs.map((l) => l.dc) },     // the controllers that answered, '' when their log isn't here
+    { k: 'v', keys: (c) => [c.svc] },
   ];
   const scoreOf = (c) => D.J.score[c.i];
-  const OTHER_OF = { s: 'sources', u: 'accounts', v: 'services' };
+  const OTHER_OF = { s: 'sources', u: 'accounts', d: 'controllers', v: 'targets' };
 
   // Everything on one screen: each column's top N, the rest folded into Other. If anything has to be folded, the chart
   // goes to pages instead (see render).
@@ -3803,7 +4246,7 @@ root.StraylogonWinevtx = { parseEvtxFileAsync };
     const keep = {}, counts = {};
     for (const col of COLS) {
       const tot = new Map();
-      for (const c of view.convs) tot.set(col.key(c), (tot.get(col.key(c)) || 0) + c.v);
+      for (const c of view.convs) col.keys(c).forEach((k, j) => tot.set(k, (tot.get(k) || 0) + (col.k === 'd' ? c.legs[j].v : c.v)));
       const ranked = Array.from(tot).sort((a, b) => b[1] - a[1]);
       let lim = auto;
       if (ranked.length <= lim + 1) lim = ranked.length;
@@ -3818,25 +4261,28 @@ root.StraylogonWinevtx = { parseEvtxFileAsync };
   function buildPage(page, cap) {
     const keep = {}, counts = {};
     for (const col of COLS) {
-      const k = page.fold ? StraylogonPager.keepTop(page.convs, cap, col.key, scoreOf) : null;
-      const all = new Set(page.convs.map(col.key)).size;
+      const dc = col.k === 'd', k = page.fold || dc ? StraylogonPager.keepTop(dc ? page.convs.flatMap((c) => c.legs) : page.convs, cap, dc ? (l) => l.dc : (c) => col.keys(c)[0], scoreOf) : null;
+      const all = new Set(page.convs.flatMap(col.keys)).size;
       keep[col.k] = k;
       counts[col.k] = { all, shown: k ? k.size : all, other: k ? all - k.size : 0 };
     }
     return assemble(page.convs, keep, counts, 6000);
   }
 
+  // A band is a source, an account, the controller that answered and a target. The score belongs to the source, account
+  // and target, so it's the same on every controller's share.
   // keep[col]: the keys that get their own node, or null for all of them. The rest share that column's Other node.
   function assemble(convs, keep, counts, maxPaths) {
     const sc = scaleFn();
     const paths = new Map();
-    for (const c of convs) {
-      const ids = COLS.map((col) => { const k = col.key(c); return col.k + ':' + (!keep[col.k] || keep[col.k].has(k) ? k : '*'); });
+    for (const c of convs) for (const l of c.legs) {
+      if (l.v <= 0) continue;
+      const ids = [['s', c.src], ['u', c.user], ['d', l.dc], ['v', c.svc]].map(([col, k]) => col + ':' + (!keep[col] || keep[col].has(k) ? k : '*'));
       const pk = ids.join('>');
       let p = paths.get(pk);
-      if (!p) { p = { key: pk, ids, v: 0, convs: [], score: 0 }; paths.set(pk, p); }
-      p.v += c.v;
-      p.convs.push(c);
+      if (!p) { p = { key: pk, ids, v: 0, n: 0, fail: 0, convs: [], score: 0 }; paths.set(pk, p); }
+      p.v += l.v; p.n += l.n; p.fail += l.fail;
+      if (p.convs[p.convs.length - 1] !== c) p.convs.push(c);
       p.score = Math.max(p.score, scoreOf(c));
     }
     // guard against pathological fan-out
@@ -3847,7 +4293,7 @@ root.StraylogonWinevtx = { parseEvtxFileAsync };
       let nd = nodes.get(id);
       if (!nd) {
         const col = id[0], key = id.slice(2), other = key === '*';
-        nd = { id, col, key, other, raw: 0, paths: [], convN: 0, score: 0 };
+        nd = { id, col, key, other, raw: 0, paths: [], convs: new Set(), score: 0, own: false };
         if (other) nd.count = counts[col].other;
         nodes.set(id, nd);
       }
@@ -3855,14 +4301,15 @@ root.StraylogonWinevtx = { parseEvtxFileAsync };
     };
     const links = [];
     for (const p of plist) {
-      const [a, b, z] = p.ids.map(node);
+      const all = p.ids.map(node), [a, b, d, z] = all;
       const w = sc(p.v);
-      a.raw += p.v; b.raw += p.v; z.raw += p.v;
-      for (const nd of [a, b, z]) { nd.paths.push(p.key); nd.convN += p.convs.length; nd.score = Math.max(nd.score, p.score); }
+      for (const nd of all) { nd.raw += p.v; nd.paths.push(p.key); for (const c of p.convs) nd.convs.add(c.i); nd.score = Math.max(nd.score, p.score); }
+      if (p.convs.some((c) => c.own)) z.own = true;
       if (S.colorBy === 'score') [p.color, p.opacity] = shadeOf(p.score);
       else { p.color = 'var(--c' + (S.colorBy === 'src' ? (a.other ? 0 : D.colSrc.get(a.key) || 0) : (b.other ? 0 : D.colUser.get(b.key) || 0)) + ')'; p.opacity = 0.45; }
       links.push({ key: p.key + '#1', path: p, source: a.id, target: b.id, value: w });
-      links.push({ key: p.key + '#2', path: p, source: b.id, target: z.id, value: w });
+      links.push({ key: p.key + '#2', path: p, source: b.id, target: d.id, value: w });
+      links.push({ key: p.key + '#3', path: p, source: d.id, target: z.id, value: w });
     }
     return { nodes: Array.from(nodes.values()), links, counts, paths: new Map(plist.map((p) => [p.key, p])) };
   }
@@ -3881,15 +4328,16 @@ root.StraylogonWinevtx = { parseEvtxFileAsync };
   function nodeLabel(nd) {
     const narrow = chartEl.clientWidth < 760;
     if (nd.other) return { main: fmtInt(nd.count) + (narrow ? ' more' : ' other ' + OTHER_OF[nd.col]), sub: '' };
+    if (nd.col === 'd' && !nd.key) return { main: narrow ? 'not here' : 'not in these logs', sub: '' };
     if (nd.col !== 'v') return { main: nd.key, sub: '', mono: true };
     const x = svcLabel(nd.key);
-    return { main: x.main, sub: narrow ? '' : x.sub, mono: true };
+    return { main: x.main, sub: chartEl.clientWidth < 1000 ? '' : x.sub, mono: true };
   }
   // what a service is, in a word: krbtgt and an NTLM check aren't places anyone signed in to
   function svcLabel(k) {
     const t = D.type.get(k);
     if (t === 3) return { main: 'krbtgt', sub: 'signing in to the domain' };
-    if (t === 4) return { main: 'NTLM', sub: 'checked by ' + k.slice(5) + ', server not named' };
+    if (t === 4) return { main: 'NTLM', sub: 'server not named' };
     if (D.dcs.has(k)) return { main: k, sub: 'domain controller' };
     return { main: k, sub: t === 2 ? 'service account' : '' };
   }
@@ -3950,9 +4398,9 @@ root.StraylogonWinevtx = { parseEvtxFileAsync };
   function layoutGraph(build, W, H, paged) {
     // label gutters: source labels sit left of their nodes, service labels right of theirs, clear of the bands
     const narrowW = W < 760;
-    const capL = Math.max(60, W * (narrowW ? 0.24 : 0.17)), capR = Math.max(80, W * (narrowW ? 0.3 : 0.3));
+    const capL = Math.max(60, W * (narrowW ? 0.24 : 0.17)), capR = Math.max(80, W * (narrowW ? 0.24 : W < 1000 ? 0.18 : 0.24));
     // lay out; if a column has more nodes than labels can fit, fold its smallest into Other and lay out again
-    const trim = { s: 0, u: 0, v: 0 };
+    const trim = { s: 0, u: 0, d: 0, v: 0 };
     let g, gutL, gutR, Hs;
     for (let pass = 0; ; pass++) {
       g = build(trim);
@@ -3963,7 +4411,7 @@ root.StraylogonWinevtx = { parseEvtxFileAsync };
         else nd.L = nodeLabel(nd);
       }
       gutL = PAD_X + Math.ceil(needL) + 8; gutR = PAD_X + Math.ceil(needR) + 8;
-      const maxNodes = Math.max(1, ...['s', 'u', 'v'].map((k) => g.nodes.filter((n) => n.col === k).length));
+      const maxNodes = Math.max(1, ...['s', 'u', 'd', 'v'].map((k) => g.nodes.filter((n) => n.col === k).length));
       const pad = paged ? StraylogonPager.GAP : Math.max(2, Math.min(14, (H * 0.35) / maxNodes));
       Hs = Math.min(H, 110 + maxNodes * 64);   // a handful of nodes shouldn't become giant slabs
       const sk = d3.sankey()
@@ -3978,7 +4426,7 @@ root.StraylogonWinevtx = { parseEvtxFileAsync };
       sk({ nodes: g.nodes, links: g.links });
       // small nodes bunch up where their links point, closer than a label is tall; move them apart so every label fits
       let moved = false, again = false;
-      for (const col of ['s', 'u', 'v']) {
+      for (const col of ['s', 'u', 'd', 'v']) {
         const r = spreadColumn(g.nodes.filter((n) => n.col === col), 6, Hs, H, pad);
         moved = r.moved || moved;
         if (!paged && r.short > 0 && g.counts[col].shown > 1 && pass < 8) { trim[col] += Math.ceil(r.short / LABEL_GAP); again = true; }
@@ -4011,7 +4459,7 @@ root.StraylogonWinevtx = { parseEvtxFileAsync };
   const SHADE = { none: ['var(--s0)', 0.42], low: ['var(--s1)', 0.6], medium: ['var(--s2)', 0.6], high: ['var(--s3)', 0.85] };
   const shadeOf = (score) => SHADE[StraylogonRules.level(score)];
   function nodeFill(d) {
-    if (d.other) return null;
+    if (d.other || (d.col === 'd' && !d.key)) return null;
     if (S.colorBy === 'score') return shadeOf(d.score)[0];
     if (S.colorBy === 'src') return 'var(--c' + (d.col === 's' ? D.colSrc.get(d.key) || 0 : 0) + ')';
     return 'var(--c' + (d.col === 'u' ? D.colUser.get(d.key) || 0 : 0) + ')';
@@ -4056,19 +4504,19 @@ root.StraylogonWinevtx = { parseEvtxFileAsync };
     renderPager(bar, view);
 
     // column x positions for headers
-    const colX = { s: padX, u: null, v: W - padX };
-    let midLabelW = 0;
-    for (const nd of g.nodes) if (nd.col === 'u') { if (colX.u == null) colX.u = nd.x0; midLabelW = Math.max(midLabelW, labelW(nd.L)); }
-    VIEW.zones = colX.u == null ? [] : [[0, gutL], [colX.u, colX.u + 9 + midLabelW + 12], [W - gutR, W]];
+    const colX = { u: null, d: null }, midW = { u: 0, d: 0 };
+    for (const nd of g.nodes) if (nd.col === 'u' || nd.col === 'd') { if (colX[nd.col] == null) colX[nd.col] = nd.x0; midW[nd.col] = Math.max(midW[nd.col], labelW(nd.L)); }
+    VIEW.zones = colX.u == null ? [] : [[0, gutL], ...['u', 'd'].map((k) => [colX[k], colX[k] + 9 + midW[k] + 12]), [W - gutR, W]];
     const c = g.counts;
     const hdr = [
-      ['From', c.s, 'left:' + colX.s + 'px'],
+      ['From', c.s, 'left:' + padX + 'px'],
       ['Account', c.u, colX.u != null ? 'left:' + colX.u + 'px' : 'left:50%'],
-      [W < 760 ? 'Service' : 'Service or server', c.v, 'right:' + padX + 'px'],
+      [W < 760 ? 'DC' : W < 900 ? 'Controller' : 'Domain controller', c.d, colX.d != null ? 'left:' + colX.d + 'px' : 'left:70%'],
+      ['Target' + (W < 1000 ? '' : ', as the controller saw it'), c.v, 'right:' + padX + 'px', '', 'What the controller was asked for. A solid block means the target\'s own log shows the sign-in too; a pale one means only the controller says so.'],
     ];
-    const inView = VIEW.paged ? Object.fromEntries(COLS.map((col) => [col.k, new Set(view.convs.map(col.key)).size])) : null;
+    const inView = VIEW.paged ? Object.fromEntries(COLS.map((col) => [col.k, new Set(view.convs.flatMap(col.keys)).size])) : null;
     hdr.forEach((h, i) => { h[3] = inView && W >= 760 && inView[COLS[i].k] > (h[1] ? h[1].all : 0) ? ' of ' + fmtInt(inView[COLS[i].k]) : ''; });
-    $('#cols').innerHTML = g.links.length ? hdr.map(([t, n, pos, of]) => '<div style="' + pos + '">' + t + ' <span>' + fmtInt(n ? n.all : 0) + of + '</span></div>').join('') : '';
+    $('#cols').innerHTML = g.links.length ? hdr.map(([t, n, pos, of, say]) => '<div style="' + pos + '"' + (say ? ' title="' + esc(say) + '"' : '') + '>' + t + ' <span>' + fmtInt(n ? n.all : 0) + of + '</span></div>').join('') : '';
 
     const t = svg.transition().duration(anim).ease(d3.easeCubicOut);
     const linkPath = d3.sankeyLinkHorizontal();
@@ -4094,7 +4542,7 @@ root.StraylogonWinevtx = { parseEvtxFileAsync };
 
     // label collision pass per column
     const shown = new Set();
-    for (const col of ['s', 'u', 'v']) {
+    for (const col of ['s', 'u', 'd', 'v']) {
       // "Other" first, then bigger nodes win; a label needs LABEL_GAP of clearance from every label already placed
       const placed = [];
       g.nodes.filter((n) => n.col === col)
@@ -4118,10 +4566,12 @@ root.StraylogonWinevtx = { parseEvtxFileAsync };
         (update) => update,
         (exit) => exit.call((x) => x.transition(t).attr('opacity', 0).remove()),
       )
-      .classed('other', (d) => d.other);
+      .classed('other', (d) => d.other)
+      .classed('asked', (d) => d.col === 'v' && !d.other && !d.own)
+      .classed('none', (d) => d.col === 'd' && !d.key);
     nsel.transition(t).attr('opacity', 1).attr('transform', (d) => 'translate(' + d.x0 + ',' + d.y0 + ')');
     nsel.select('rect')
-      .style('fill', nodeFill)
+      .style('fill', nodeFill).style('stroke', (d) => (d.col === 'v' && !d.other && !d.own ? nodeFill(d) : null))
       .transition(t)
       .attr('width', (d) => d.x1 - d.x0)
       .attr('height', (d) => Math.max(1, d.y1 - d.y0));
@@ -4210,17 +4660,18 @@ root.StraylogonWinevtx = { parseEvtxFileAsync };
   // only that field. Shift adds it to the field instead (src:a,b). The same click again, or Esc, takes it back out.
   // While Shift is held the picks only go into the bar (and are outlined), so the nodes stay on screen to pick more;
   // letting go of Shift applies them all as one change.
-  const FIELD_OF = { s: 'src', u: 'user', v: 'svc' };
+  const FIELD_OF = { s: 'src', u: 'user', d: 'dc', v: 'svc' };
+  const valueOf = (nd) => nd.key || 'none';                 // only a controller can be missing: dc:none
   let picking = null;   // the filter being built with shift-clicks
   function clickNode(nd, shift) {
     clearTimeout(qTimer);
-    const field = FIELD_OF[nd.col];
-    const q = FE.click(picking != null ? picking : qEl.value.trim(), field, nd.key, shift);
-    S.lastClick = FE.has(q, field, nd.key).shown ? { field, value: nd.key } : null;
-    if (S.lastClick) S.clicked.add(field + ':' + nd.key);   // links write a clicked name as a number
+    const field = FIELD_OF[nd.col], value = valueOf(nd);
+    const q = FE.click(picking != null ? picking : qEl.value.trim(), field, value, shift);
+    S.lastClick = FE.has(q, field, value).shown ? { field, value } : null;
+    if (S.lastClick) S.clicked.add(field + ':' + value);   // links write a clicked name as a number
     if (shift) {
       picking = q; qEl.value = q;
-      gNodes.selectAll('g.nd').classed('picked', (d) => !d.other && FE.has(q, FIELD_OF[d.col], d.key).shown);
+      gNodes.selectAll('g.nd').classed('picked', (d) => !d.other && FE.has(q, FIELD_OF[d.col], valueOf(d)).shown);
       return;
     }
     picking = null;
@@ -4231,7 +4682,7 @@ root.StraylogonWinevtx = { parseEvtxFileAsync };
     applyQuery(q, { keepSel: true });
     if (!S.sel && VIEW.pages) {   // added with shift, it may be on a later page: go there
       const col = COLS.find((x) => x.k === nd.col);
-      const i = VIEW.pages.findIndex((p) => p.convs.some((c) => col.key(c) === nd.key));
+      const i = VIEW.pages.findIndex((p) => p.convs.some((c) => col.keys(c).includes(nd.key)));
       if (i > 0) { S.page = i; S.sel = { type: 'node', key: nd.id }; render({ anim: 300 }); }
     }
   }
@@ -4317,14 +4768,14 @@ root.StraylogonWinevtx = { parseEvtxFileAsync };
   }
   function moveTip(e) { placeTip(e); }
   function hideTip() { tip.classList.remove('on'); }
-  function pathTitle(p) { return p.ids.map((id) => (id.slice(2) === '*' ? 'Other' : id.slice(2))).join('  →  '); }
+  function pathTitle(p) { return p.ids.map((id) => (id.slice(2) === '*' ? 'Other' : id.slice(2) || '(controller not in these logs)')).join('  →  '); }
   function topTags(convs, most) {   // the rules behind a band or node, worst first
     const m = new Map();
     for (const c of convs) for (const g of D.J.tags[c.i]) if (g.points >= 10) m.set(g.id, g.points);
     return Array.from(m).sort((a, b) => b[1] - a[1]).slice(0, most || 3).map(([id]) => RULES[id].name);
   }
   function showTip(e, p) {
-    const n = d3.sum(p.convs, (c) => c.n), bad = d3.sum(p.convs, (c) => c.fail), says = topTags(p.convs);
+    const n = p.n, bad = p.fail, says = topTags(p.convs);
     tip.innerHTML = '<div class="t">' + esc(pathTitle(p)) + '</div>' +
       '<div class="r"><span>Sign-ins</span><b>' + fmtInt(n) + '</b></div>' +
       (bad ? '<div class="r"><span>Failed</span><b>' + fmtInt(bad) + '</b></div>' : '') +
@@ -4335,11 +4786,11 @@ root.StraylogonWinevtx = { parseEvtxFileAsync };
     placeTip(e);
   }
   function showNodeTip(e, nd) {
-    const title = nd.other ? fmtInt(nd.count) + ' other ' + OTHER_OF[nd.col] + '. Click to spread them over more pages' : nd.key + (nd.col === 'v' && svcLabel(nd.key).sub ? '  ' + svcLabel(nd.key).sub : '');
+    const title = nd.other ? fmtInt(nd.count) + ' other ' + OTHER_OF[nd.col] + '. Click to spread them over more pages' : nd.col === 'd' && !nd.key ? 'The controller that answered isn\'t in these logs' : nd.key + (nd.col === 'v' && svcLabel(nd.key).sub ? '  ' + svcLabel(nd.key).sub : '');
     tip.innerHTML = '<div class="t">' + esc(title) + '</div>' +
       '<div class="r"><span>' + (S.metric === 'failures' ? 'Failed' : 'Sign-ins') + '</span><b>' + fmtInt(nd.raw) + '</b></div>' +
-      '<div class="r"><span>Paths</span><b>' + fmtInt(nd.convN) + '</b></div>' + (nd.score ? '<div class="r"><span>Worst score</span><b>' + nd.score + '</b></div>' : '') +
-      (nd.other ? '' : '<div class="r"><span>' + (FE.has(S.query, FIELD_OF[nd.col], nd.key).shown ? 'Click to take it out of the filter' : 'Click to filter to it; hold Shift to pick several') + '</span></div>');
+      '<div class="r"><span>Paths</span><b>' + fmtInt(nd.convs.size) + '</b></div>' + (nd.col === 'v' && !nd.other && D.type.get(nd.key) === 1 ? '<div class="r"><span>' + (nd.own ? 'Its own log shows the sign-ins' : 'Asked for. Its own log isn\'t here to confirm it') + '</span></div>' : '') + (nd.score ? '<div class="r"><span>Worst score</span><b>' + nd.score + '</b></div>' : '') +
+      (nd.other ? '' : '<div class="r"><span>' + (FE.has(S.query, FIELD_OF[nd.col], valueOf(nd)).shown ? 'Click to take it out of the filter' : 'Click to filter to it; hold Shift to pick several') + '</span></div>');
     tip.classList.add('on');
     placeTip(e);
   }
@@ -4350,7 +4801,7 @@ root.StraylogonWinevtx = { parseEvtxFileAsync };
     const L = D.log, st = D.stats, zeek = d3.sum(Object.values(L.zeekCounts));
     const from = Array.from(new Set(st.files.map((f) => f.format))).join(', ');
     const parts = [
-      '<span><b>' + esc(D.name) + '</b> · ' + (D.demo ? 'synthetic' : esc(from)) + '</span>',
+      '<span><button class="files" id="files" title="The files that are open: add, remove or save them">' + esc(D.name) + '</button> · ' + (D.demo ? 'synthetic' : esc(from)) + '</span>',
       '<span title="' + esc(Object.entries(L.counts).map(([k, v]) => k + ' ' + EVENT[k] + ': ' + fmtInt(v)).join('\n') + (zeek ? '\nZeek: ' + fmtInt(zeek) : '') + '\nOther events skipped: ' + fmtInt(st.other)) + '">' + fmtInt(L.n) + ' sign-in events</span>',
       '<span>' + fmtDur(D.t1 - D.t0) + ' from ' + fmtStamp(D.t0) + ' ' + (isUTC() ? 'UTC' : 'local time') + '</span>',
     ];
@@ -4361,7 +4812,7 @@ root.StraylogonWinevtx = { parseEvtxFileAsync };
     parts.push(D.ready ? '<button class="chip" id="baseline" aria-pressed="true" title="Compared with ' + esc(D.ready.name) + '. Click to stop">Baseline: ' + fmtDur(D.ready.span) + ' ✕</button>'
       : '<button class="chip" id="baseline" title="Learn what is usual from an older log, for the first-time and sudden-change rules">Add a baseline</button>');
     if (st.bad + st.missing + st.badChunks) parts.push('<span class="err" title="' + esc((st.badChunks ? plural(st.badChunks, 'damaged 64 KB chunk') + ' skipped. ' : '') + (st.missing ? plural(st.missing, 'record') + ' the file says it holds could not be read. ' : '') + (st.bad ? plural(st.bad, 'record') + ' made no sense.' : '')) + '">' + (st.bad + st.missing ? plural(st.bad + st.missing, 'record') + ' unreadable' : plural(st.badChunks, 'damaged chunk')) + '</span>');
-    if (st.bareTime) parts.push('<span title="The times in this file name no time zone, so they are read as UTC">times assumed UTC</span>');
+    if (st.bareTime) parts.push('<span title="The times in this file name no time zone, so they are read as UTC">times read as UTC</span>');
     $('#sub').innerHTML = parts.join('');
   }
 
@@ -4465,6 +4916,8 @@ root.StraylogonWinevtx = { parseEvtxFileAsync };
     if (!s) html = overviewHTML();
     else if (s.type === 'help') html = helpHTML();
     else if (s.type === 'rules') html = rulesHTML();
+    else if (s.type === 'files') html = filesHTML();
+    else if (s.type === 'changes') html = changesHTML();
     else if (s.type === 'finding') html = findingHTML(+s.key);
     else if (s.type === 'pair') html = pairHTML(s.key);
     else if (s.type === 'conv') html = convHTML((HG.on ? HG.view : VIEW).convMap.get(s.key));
@@ -4511,9 +4964,37 @@ root.StraylogonWinevtx = { parseEvtxFileAsync };
     if (J.info.tickets) h += line('RC4', (J.info.rc4 ? fmtInt(J.info.rc4) + ' of ' : 'none of ') + plural(J.info.tickets, 'service ticket'));
     if (dcs.length) h += line('Missing logs', J.info.tgtLog === 'gaps' ? Math.round(J.info.tgtGaps * 100) + '% of sign-ins have no ticket-granting ticket here, so another controller\'s log is probably missing. The no-tgt rule is off.' : J.info.tgtLog === 'short' ? 'Can\'t tell: that takes over 10 hours of log and 10 accounts.' : 'No sign of any.');
     if (L.notes.duplicates) h += line('Duplicates', fmtInt(L.notes.duplicates) + ' records were in more than one file and counted once');
+    for (const x of L.notes.clocks || []) h += line('Clock', esc(L.places[x.host]) + ' runs about ' + fmtDur(Math.abs(x.gap)) + ' ' + (x.gap > 0 ? 'ahead of' : 'behind') + ' the controllers, going by ' + plural(x.n, 'sign-in') + ' both logged. Times are shown as logged.');
     const j = L.joins.ticket + L.joins.ntlm + L.joins.fail + L.joins.explicit;
     if (j) h += line('Joined', plural(j, 'sign-in') + ' logged by both a controller and the machine, counted once');
     return h + '</dl>';
+  }
+
+  // the files that are open: what each holds, and what to do with it
+  function filesHTML() {
+    const st = new Map(D.stats.files.map((f) => [f.id, f]));
+    let h = '<button class="back" data-act="overview">← Overview</button><h2>' + (D.demo ? 'The demo' : plural(D.files.length, 'file')) + '</h2><div class="kicker">' + fmtInt(D.log.n) + ' sign-in events once merged' + (D.log.notes.duplicates ? ', ' + plural(D.log.notes.duplicates, 'duplicate') + ' left out' : '') + '</div>';
+    h += '<div class="acts"><button data-act="add-files">' + (D.demo ? 'Open logs' : 'Add files') + '</button>' + (IN_FRAME ? '' : '<button data-act="save">Save as one file</button>') + (D.demo ? '' : '<button data-act="start-over">Start over</button>') + '</div>';
+    if (D.demo) return h + '<p class="note">A made-up company, written by a script. Opening your own logs replaces it.</p>';
+    for (const f of D.files) {
+      const s = st.get(f.id) || { dup: 0 };
+      h += '<h3 class="mono fn">' + esc(f.name) + '</h3><dl class="kv"><dt>From</dt><dd>' + esc(f.hosts.slice(0, 4).map((x) => x.replace(/^zeek:/, 'Zeek at ')).join(', ')) + (f.hosts.length > 4 ? ' and ' + (f.hosts.length - 4) + ' more' : '') + '</dd><dt>Time</dt><dd>' + fmtStamp(f.t0) + '<br>' + fmtStamp(f.t1) + '</dd>' +
+        '<dt>Sign-ins</dt><dd>' + fmtInt(f.n) + ' events' + (s.dup ? ', ' + fmtInt(s.dup) + ' already in another file' : '') + '</dd>' + (f.bare ? '<dt>Zone</dt><dd>' + esc(f.zone || 'UTC') + ' <button class="lnkb" data-act="zone" data-v="' + f.id + '">Change</button></dd>' : '') + '</dl>' +
+        (D.files.length > 1 ? '<div class="acts"><button data-act="drop-file" data-v="' + f.id + '">Remove</button></div>' : '');
+    }
+    return h;
+  }
+  // after a file was added or taken away: which leads that moved
+  function changesHTML() {
+    const c = lastChange;
+    if (!c) return null;
+    const row = (l, live) => '<div class="row"' + (live ? (l.f >= 0 ? ' data-find="' + l.f + '"' : ' data-conv="' + esc(l.key) + '"') + ' tabindex="0"' : ' style="cursor:default"') + '><span class="sw" style="background:' + shadeOf(l.score)[0] + '"></span><div class="m"><div>' + esc(l.src + ' → ' + l.who) + '</div><div>' + esc(l.says) + ' · ' + fmtWhen(l.t) + '</div><div class="tags">' + (l.was === undefined ? pill(l.score) : '<span class="tag">was ' + l.was + '</span>' + pill(l.score)) + '</div></div></div>';
+    const part = (title, l, live, note) => (l.length ? '<h3>' + title + ' (' + fmtInt(l.length) + ')</h3>' + (note ? '<p class="note" style="margin:0 0 6px">' + note + '</p>' : '') + l.slice(0, 40).map((x) => row(x, live)).join('') + (l.length > 40 ? '<p class="note">and ' + (l.length - 40) + ' more</p>' : '') : '');
+    let h = '<button class="back" data-act="overview">← Overview</button><h2>What changed</h2><div class="kicker">' + esc(c.added ? 'Added ' + c.added.join(', ') : c.removed ? 'Removed ' + c.removed : c.zone || '') + '</div><p style="margin:0">Everything was scored again.' + (c.dup ? ' ' + plural(c.dup, 'record') + ' in more than one file ' + (c.dup === 1 ? 'was' : 'were') + ' counted once.' : '') + '</p>';
+    h += part('New', c.fresh, true) + part('Scored higher', c.up, true) + part('Scored lower', c.down, true) + part('Gone', c.gone, false, 'Under 40 now, usually because the other log shows it had happened before.');
+    if (!(c.fresh.length + c.up.length + c.down.length + c.gone.length)) h += '<p class="note">No lead moved.</p>';
+    if (c.still) h += '<p class="note">' + plural(c.still, 'lead') + ' stayed the same.</p>';
+    return h + '<div class="acts"><button data-act="files">All open files</button></div>';
   }
 
   const kindOf = (k) => { const t = D.type.get(k); return t === 3 ? 'signing in to the domain itself' : t === 4 ? 'an NTLM check. The controller\'s log names the workstation, not the server that was being reached' : D.dcs.has(k) ? 'domain controller' : t === 2 ? 'service account' : 'machine'; };
@@ -4555,12 +5036,12 @@ root.StraylogonWinevtx = { parseEvtxFileAsync };
   function nodeHTML(nd) {
     if (!nd) return null;
     const col = COLS.find((x) => x.k === nd.col);
-    const convs = byScore(nd.other ? nd.paths.flatMap((pk) => VIEW.graph.paths.get(pk).convs) : VIEW.convs.filter((c) => col.key(c) === nd.key));
+    const convs = byScore(nd.other ? nd.paths.flatMap((pk) => VIEW.graph.paths.get(pk).convs) : VIEW.convs.filter((c) => col.keys(c).includes(nd.key)));
     const field = FIELD_OF[nd.col];
-    let h = '<button class="back" data-act="overview">← Overview</button><h2 class="mono">' + esc(nd.other ? nodeLabel(nd).main : nd.key) + '</h2><div class="kicker">' + (nd.other ? '' : nd.col === 'u' ? 'Account' : nd.col === 's' ? 'Signed in from here' : cap(kindOf(nd.key))) + '</div>';
-    if (!nd.other) h += entityHTML((nd.col === 'u' ? 'a:' : 'm:') + nd.key);
+    let h = '<button class="back" data-act="overview">← Overview</button><h2 class="mono">' + esc(nd.other || !nd.key ? cap(nodeLabel(nd).main) : nd.key) + '</h2><div class="kicker">' + (nd.other ? '' : nd.col === 'u' ? 'Account' : nd.col === 's' ? 'Signed in from here' : nd.col === 'd' ? (nd.key ? 'Domain controller: it answered these' : 'The controller\'s own log would say which one answered') : cap(kindOf(nd.key))) + '</div>';
+    if (!nd.other && nd.col !== 'd') h += entityHTML((nd.col === 'u' ? 'a:' : 'm:') + nd.key);
     h += sums(convs);
-    if (!nd.other) h += '<div class="acts">' + graphButton((nd.col === 'u' ? 'a:' : 'm:') + nd.key, 'Graph') + partButtons(field, nd.key) + '</div>';
+    if (!nd.other) h += '<div class="acts">' + (nd.key ? graphButton((nd.col === 'u' ? 'a:' : 'm:') + nd.key, 'Graph') : '') + partButtons(field, valueOf(nd)) + '</div>';
     h += '<h3>Paths (' + fmtInt(convs.length) + ')</h3>' + convs.slice(0, 200).map((c) => convRow(c)).join('');
     return h;
   }
@@ -4629,7 +5110,8 @@ root.StraylogonWinevtx = { parseEvtxFileAsync };
     h += scoreHTML(c);
     h += '<h3>Details</h3><dl class="kv">' +
       line('Account', '<span class="mono">' + esc(c.user) + '</span>') + line('From', '<span class="mono">' + esc(c.src) + '</span>' + (f.addresses.length && f.addresses.some((x) => x !== c.src) ? '<br><span class="n mono">' + f.addresses.slice(0, 4).map(esc).join(', ') + (f.addresses.length > 4 ? ' and ' + (f.addresses.length - 4) + ' more' : '') + '</span>' : '')) +
-      line('Service', '<span class="mono">' + esc(c.svc) + '</span><br><span class="n">' + kindOf(c.svc) + '</span>') +
+      line('Controller', c.legs.map((l) => (l.dc ? '<span class="mono">' + esc(l.dc) + '</span>' : 'not in these logs') + (c.legs.length > 1 ? ' <span class="n">×' + fmtInt(l.n) + '</span>' : '')).join('<br>')) +
+      line('Target', '<span class="mono">' + esc(c.svc) + '</span><br><span class="n">' + kindOf(c.svc) + (D.type.get(c.svc) === 1 ? c.own ? '. Its own log shows the sign-in' : '. Asked for; its own log isn\'t here' : '') + '</span>') +
       line('Signed in with', times(f.auth, (x) => x)) + line('Sign-in type', times(f.lt, (x) => LOGON[x] || 'type ' + x)) +
       line('Encryption', times(f.enc, encName)) + line('Session key', f.sk.length && (f.sk.length !== f.enc.length || f.sk.some(([k]) => !f.enc.some(([e]) => e === k))) ? times(f.sk, encName) : '') + line('Client offered', times(f.adv.slice(0, 3), (x) => x.replace(/-CTS-HMAC-SHA1-96/g, '').replace(/-HMAC/g, ''))) + line('Pre-authentication', times(f.pre, (x) => PREAUTH[x] || 'type ' + x)) +
       line('Failures', times(f.why, statusText)) + line('Tickets', useText(f, c.svc)) +
@@ -4677,7 +5159,7 @@ root.StraylogonWinevtx = { parseEvtxFileAsync };
     return '<button class="back" data-act="overview">← Overview</button><h2>Filter syntax</h2><div class="help">' +
       '<p>Type <code>field:value</code> pairs. Different fields must all match; repeating a field, or a comma between values, means either value. Put <code>!</code> in front to exclude.</p>' +
       '<p><code>user:lgrove</code> <code>user:CORP\\lgrove</code> <code>user:lgrove@corp.example</code> <code>user:svc_*</code></p>' +
-      '<p><code>src:WS-104</code> <code>src:10.20.0.0/16</code> <code>svc:FILE01,FILE02</code> <code>log:DC01</code></p>' +
+      '<p><code>src:WS-104</code> <code>src:10.20.0.0/16</code> <code>svc:FILE01,FILE02</code> <code>dc:DC01</code></p>' +
       '<p><code>event:4769</code> <code>enc:rc4</code> <code>logon:rdp</code> <code>auth:ntlm</code></p>' +
       '<p><code>status:fail</code> <code>status:ok</code> <code>status:password</code> <code>status:nouser</code> <code>status:blocked</code> <code>status:0x18</code></p>' +
       '<p><code>time:03:04:01Z-03:09:01Z</code> (the timeline writes this one for you)</p>' +
@@ -4685,7 +5167,7 @@ root.StraylogonWinevtx = { parseEvtxFileAsync };
       '<p>A bare word searches every account, machine and service name.</p>' +
       '<h3>Try on the demo</h3>' +
       ['score>=40', 'tag:kerberoast', 'enc:rc4', 'status:fail', 'auth:ntlm', 'user:svc_* !src:MON01,SCAN01,BACKUP01'].map((q) => '<p><a href="#" data-act="try" data-q="' + esc(q) + '"><code>' + esc(q) + '</code></a></p>').join('') +
-      '<h3>Clicks</h3><p>The filter bar holds the whole filter, and clicks edit it. Click a source, account or service to put it in the filter, replacing only that part. Hold Shift and click several to have any of them; they apply when you let go of Shift. Click it again, or press Esc, to take it back out. ↶ undoes the last change; it\'s the same as the browser\'s Back. Clicking a band only opens its details.</p>' +
+      '<h3>Clicks</h3><p>The filter bar holds the whole filter, and clicks edit it. Click a source, account, controller or target to put it in the filter, replacing only that part. Hold Shift and click several to have any of them; they apply when you let go of Shift. Click it again, or press Esc, to take it back out. ↶ undoes the last change; it\'s the same as the browser\'s Back. Clicking a band only opens its details.</p>' +
       '<h3>What\'s hidden</h3><p>Windows signs in to itself all day. <b>Machinery</b> is computer accounts talking to domain controllers, SYSTEM, the desktop window and font sessions, and service sign-ins. <b>Ticket-granting</b> is event 4768, which would send every band to krbtgt. The buttons at the top show them. Anything that scores 40 or more is never hidden, and naming them in the filter (<code>event:4768</code>, <code>user:WS-104$</code>) shows them too.</p>' +
       '<h3>Time</h3><p>The time window is part of the filter: dragging on the timeline writes <code>time:…</code>, and typing one moves the timeline. Times are in UTC (the <code>Z</code>) unless you switch the button under ▶ to <b>Local</b>. A time can name its own zone: <code>time:19:04-19:09-08:00</code>. When the log runs past midnight the term has dates. Delete the term, or double-click the timeline, for the whole log.</p>' +
       '<h3>Links</h3><p><b>Copy link</b> (🔗 by the filter) gives an address that opens this view. It all sits after the <code>#</code>, which browsers never send to a server. Names you clicked are written as numbers that mean nothing without the same log. Names you typed go in as you typed them, and the page tells you so. Whoever opens it loads the same log to see the view.</p>' +
@@ -4704,7 +5186,12 @@ root.StraylogonWinevtx = { parseEvtxFileAsync };
     const act = a.dataset.act, find = (k) => (HG.on ? HG.view : VIEW).convMap.get(k);
     const clicked = (f, v) => S.clicked.add(f + ':' + v);
     if (act === 'overview') { S.sel = null; applyFocus(); refreshDetail(); drawHostGraph(); }
-    else if (act === 'help' || act === 'rules') select({ type: act });
+    else if (act === 'help' || act === 'rules' || act === 'files') select({ type: act });
+    else if (act === 'add-files') $('#file').click();
+    else if (act === 'start-over') startOver();
+    else if (act === 'save') openSave();
+    else if (act === 'drop-file') { const f = D.files.find((x) => x.id === +a.dataset.v); if (f) changeFiles('keep', { ids: D.files.filter((x) => x !== f).map((x) => x.id) }, { removed: f.name }); }
+    else if (act === 'zone') { const f = D.files.find((x) => x.id === +a.dataset.v); if (f) askZones([{ ...f, guess: null }]).then((z) => { if (z) changeFiles('zones', { zones: z }, { zone: f.name + ' read as ' + z[0][1] }); }); }
     else if (act === 'try') setQuery(a.dataset.q);
     else if (act === 'more') addToken('score>=15');
     else if (act === 'graph') openHostGraph(a.dataset.v);
@@ -4732,6 +5219,7 @@ root.StraylogonWinevtx = { parseEvtxFileAsync };
 
   $('#sub').addEventListener('click', (e) => {
     const flip = (k) => { S[k] = !S[k]; resetPages(); if (HG.on) hgRefilter(); else render({ timeline: true }); renderSub(VIEW); syncURL(true); };
+    if (e.target.closest('#files')) select({ type: 'files' });
     if (e.target.closest('#machine')) flip('machine');
     if (e.target.closest('#tgt')) flip('tgt');
     if (e.target.closest('#baseline')) { if (BASE.state) { dropBaseline(); rejudge(); } else $('#basefile').click(); }
@@ -4754,7 +5242,7 @@ root.StraylogonWinevtx = { parseEvtxFileAsync };
     const q = picking;
     picking = null;
     gNodes.selectAll('g.nd').classed('picked', false);
-    S.sel = S.lastClick ? { type: 'node', key: { src: 's:', user: 'u:', svc: 'v:' }[S.lastClick.field] + S.lastClick.value } : null;
+    S.sel = S.lastClick ? { type: 'node', key: { src: 's:', user: 'u:', dc: 'd:', svc: 'v:' }[S.lastClick.field] + (S.lastClick.field === 'dc' && S.lastClick.value === 'none' ? '' : S.lastClick.value) } : null;
     detail.classList.add('open');
     applyQuery(q, { keepSel: true });
   }
@@ -5273,7 +5761,7 @@ root.StraylogonWinevtx = { parseEvtxFileAsync };
   function convJSON(c) {
     const f = factsOf(c.i), J = D.J;
     return {
-      source: c.src, account: c.user, service: c.svc, sign_ins: c.n, failures: c.fail, first_seen: iso(c.first), last_seen: iso(c.last), addresses: f.addresses,
+      source: c.src, account: c.user, controllers: (c.legs || []).map((l) => ({ name: l.dc || null, sign_ins: l.n })), service: c.svc, confirmed_by_its_own_log: c.own, sign_ins: c.n, failures: c.fail, first_seen: iso(c.first), last_seen: iso(c.last), addresses: f.addresses,
       events: Object.fromEntries(f.events), encryption: Object.fromEntries(f.enc.map(([e, n]) => [encName(e), n])), failure_reasons: Object.fromEntries(f.why.map(([s, n]) => [statusText(s), n])),
       tickets: f.tickets ? { asked_for: f.tickets, seen_used: f.used, use_visible: f.visible } : null,
       score: J.score[c.i], level: StraylogonRules.level(J.score[c.i]), reasons: J.tags[c.i].map((g) => ({ tag: g.id, points: g.points, says: tagText(g, c.i), limits: RULES[g.id].limit })),
@@ -5285,7 +5773,7 @@ root.StraylogonWinevtx = { parseEvtxFileAsync };
       tool: 'straylogon', tool_version: VERSION, version: 1, log: { name: D.name, synthetic: D.demo || undefined, events: L.counts, zeek_events: L.zeekCounts, start: iso(L.t0), end: iso(L.t1), logged_by: L.logs.filter((x) => x.n).map((x) => ({ host: x.host, domain_controller: x.dc, from: iso(x.from), to: iso(x.to) })) },
       view: { query: S.query, metric: S.metric, scale: S.scale, window: S.win ? S.win.map(iso) : null, page: VIEW.pages ? { number: S.page + 1, of: VIEW.pages.length } : null, machinery_hidden: !S.machine, ticket_granting_hidden: !S.tgt },
       sankey: {
-        nodes: g.nodes.map((n) => ({ id: n.id, column: { s: 'source', u: 'account', v: 'service' }[n.col], label: n.other ? 'Other' : n.key, value: n.raw })),
+        nodes: g.nodes.map((n) => ({ id: n.id, column: { s: 'source', u: 'account', d: 'controller', v: 'service' }[n.col], label: n.other ? 'Other' : n.key || null, value: n.raw })),
         links: g.links.map((l) => ({ source: l.source.id, target: l.target.id, value: l.path.v, score: l.path.score })),
       },
       paths: VIEW.convs.map(convJSON),
@@ -5343,15 +5831,37 @@ root.StraylogonWinevtx = { parseEvtxFileAsync };
     cv.getContext('2d').drawImage(img, 0, 0, cv.width, cv.height);
     return new Promise((res, rej) => cv.toBlob((b) => (b ? res(b) : rej(new Error('empty image'))), 'image/png'));
   }
+  // everything that's open, merged, as one file this page can open again
+  const saveOv = $('#saveOv');
+  function openSave() {
+    if (!D) return;
+    $('#saveP').textContent = fmtInt(D.log.n) + ' sign-in events' + (D.files.length > 1 ? ' from ' + D.files.length + ' files, each marked with the file it came from' : '') + ', without duplicates, in UTC, as JSON lines with Windows\' own field names. Open it here later and add more logs to it, or load it into Splunk.';
+    saveOv.classList.add('on'); saveOv.querySelector('[data-sv=gz]').focus();
+  }
+  saveOv.addEventListener('keydown', (e) => { if (e.key === 'Escape') { e.stopPropagation(); saveOv.classList.remove('on'); } });
+  saveOv.addEventListener('click', async (e) => {
+    const b = e.target.closest('[data-sv]');
+    if (b || e.target === saveOv) saveOv.classList.remove('on');
+    if (!b || b.dataset.sv === 'cancel') return;
+    const gzip = b.dataset.sv === 'gz';
+    showBusy('Saving everything', 'Writing ' + fmtInt(D.log.n) + ' events…', 1);
+    try {
+      const r = await run('save', { gzip });
+      download((D.files.length === 1 ? D.files[0].name.replace(/\.[^.]+$/, '').replace(/[^\w.-]+/g, '_') : 'merged') + '.straylogon.jsonl' + (gzip ? '.gz' : ''), 'application/octet-stream', r.blob);
+      toast('Saved ' + fmtInt(r.n) + ' events, ' + fmtBytes(r.blob.size));
+    } catch (err) { toast('Could not save: ' + err.message, 8000); }
+    hideBusy();
+  });
   const pop = $('#exportPop');
   pop.innerHTML = '<button data-x="link" title="The filter, time window, page and settings, after the # in the address. No names, unless you typed them.">Copy link to this view</button>' +
-    (IN_FRAME ? '' : '<button data-x="png">Download diagram as PNG</button><button data-x="svg">Download diagram as SVG</button><button data-x="json">Download view as JSON</button>') +
+    (IN_FRAME ? '' : '<button data-x="png">Download diagram as PNG</button><button data-x="svg">Download diagram as SVG</button><button data-x="json">Download view as JSON</button><button data-x="all" title="Every open file, merged, as JSON lines. This page opens it again.">Save all events as one file…</button>') +
     '<button data-x="copypng">Copy diagram as PNG</button><button data-x="copysvg">Copy diagram as SVG</button><button data-x="copy">Copy view as JSON</button>';
   $('#exportBtn').addEventListener('click', (e) => { e.stopPropagation(); pop.classList.toggle('on'); });
   document.addEventListener('click', () => pop.classList.remove('on'));
   pop.addEventListener('click', async (e) => {
     const x = e.target.dataset.x;
     if (!x || !D) return;
+    if (x === 'all') { openSave(); return; }
     let base = D.name.replace(/\.[^.]+$/, '').replace(/[^\w.-]+/g, '_');
     if (HG.on && !['png', 'svg', 'copypng', 'copysvg'].includes(x)) { toast('In the graph, export the picture: PNG or SVG'); return; }
     if (HG.on) base += '-' + HG.center.slice(2).replace(/[^\w.-]+/g, '_');
@@ -5469,7 +5979,7 @@ root.StraylogonWinevtx = { parseEvtxFileAsync };
       const r = await unpack('demo-data');
       if (!r) { showEmptyStart(); return; }
       const f = new File([await r.arrayBuffer()], DEMO_NAME);
-      await loadFiles([f], DEMO_NAME);
+      await loadFiles([f], DEMO_NAME, { fresh: true });
     } catch (e) { showEmptyStart(); }
   }
   function showEmptyStart() {

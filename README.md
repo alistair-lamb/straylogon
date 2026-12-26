@@ -1,6 +1,6 @@
 # straylogon
 
-*Prototype, 0.1.0-rc.2.*
+*Prototype, 0.1.0-rc.3.*
 
 Drop in Windows Security logs and see who signed in to what, from where, as an animated flow map with the odd ones first. It's one HTML file. Nothing to install, no server, and the page isn't allowed to use the network.
 
@@ -12,7 +12,7 @@ It's the sign-in counterpart to [strayflow](https://github.com/alistair-lamb/str
 
 Open `dist/straylogon.html` in a browser. It starts on a made-up company with an intrusion hidden in the last two days. Then drop in your own:
 
-- **`Security.evtx`** from domain controllers and member servers, one or many at once
+- **`Security.evtx`** from domain controllers and member servers, one or many at once. Add more whenever you get them
 - **Exports:** event XML, JSON lines, and CSV from Splunk or Sentinel (columns with their own names can be mapped under Settings)
 - **Zeek** `kerberos.log` and `ntlm.log`
 
@@ -20,7 +20,9 @@ Export a log with `wevtutil epl Security dc01.evtx`. For the rules that need to 
 
 ## What it shows
 
-- **Three columns:** source machine → account → service or server. Width is the number of sign-ins, colour is the score.
+- **Four columns:** source machine → account → the domain controller that answered → target. Width is the number of sign-ins, colour is the score. A solid target is confirmed by its own log; a pale one is only what the controller was asked for.
+- **Many logs as one:** duplicates are found and counted once, times line up in UTC (shown in UTC or local), and every file you add scores everything again and says which leads moved.
+- **One file out:** save everything that's open, merged, and open it again later.
 - **Page 1 is what stands out.** The rest of the pages hold everything.
 - **Worth a look** ranks the leads and shows what added up to each score, why it matters, and where the rule falls short.
 - **What these logs cover** says which controllers and servers you have, how much history there is, and what can't be known without more.

@@ -7,7 +7,7 @@
   'use strict';
   const FE = root.StraylogonFilterEdit || require('./filteredit.js');
   const CHOICES = { metric: ['signins', 'failures'], scale: ['linear', 'sqrt', 'log'], colorBy: ['score', 'src', 'user'] };
-  const NAMED = { user: 'accounts', src: 'places', svc: 'places' };
+  const NAMED = { user: 'accounts', src: 'places', svc: 'places', dc: 'places' };
 
   // names: { accounts: [...], places: [...] }, each sorted, the same for anyone who loads the same log.
   // clicked: Set of "field:value" that clicks wrote. -> { q, typed: [names that stay readable] }
@@ -20,7 +20,7 @@
       let changed = false;
       const vals = t.vals.map((v) => {
         const i = clicked.has(t.field + ':' + v) ? names[NAMED[t.field]].indexOf(v) : -1;
-        if (i < 0) { typed.push(v); return v; }
+        if (i < 0) { if (!(t.field === 'dc' && v === 'none')) typed.push(v); return v; }
         changed = true;
         return '@' + i;
       });

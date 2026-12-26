@@ -4,9 +4,9 @@
 (function (root) {
   'use strict';
 
-  const ALIAS = { account: 'user', acct: 'user', source: 'src', machine: 'src', from: 'src', service: 'svc', server: 'svc', dst: 'svc', to: 'svc', id: 'event', encryption: 'enc', logontype: 'logon', type: 'logon', result: 'status', dc: 'log' };
+  const ALIAS = { account: 'user', acct: 'user', source: 'src', machine: 'src', from: 'src', service: 'svc', server: 'svc', dst: 'svc', to: 'svc', id: 'event', encryption: 'enc', logontype: 'logon', type: 'logon', result: 'status', controller: 'dc', target: 'svc' };
   // fields where a comma separates values that each match (either one will do)
-  const LISTS = new Set(['user', 'src', 'svc', 'event', 'enc', 'logon', 'status', 'tag', 'log', 'auth']);
+  const LISTS = new Set(['user', 'src', 'svc', 'event', 'enc', 'logon', 'status', 'tag', 'log', 'auth', 'dc']);
   const TOKEN = /(?:[^\s"]+|"[^"]*")+/g;
 
   // one term of the filter: !src:a,b -> { neg: true, field: 'src', vals: ['a', 'b'] }. field is null for anything else

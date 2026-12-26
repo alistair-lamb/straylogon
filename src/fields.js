@@ -23,8 +23,8 @@
     return s === '-' || s === 'N/A' || s === '(null)' ? '' : s;
   }
 
-  // Seconds since 1970. A time with no zone is read as UTC (Windows, Splunk's API and Sentinel all store UTC); the
-  // caller is told, so the page can say so. -> { t, bare }
+  // Seconds since 1970. A time with no zone is read as if it were UTC, and the caller is told, so the page can ask which
+  // zone it was and shift it. -> { t, bare }
   function time(v) {
     if (typeof v === 'number') return { t: v > 1e14 ? v / 1e6 : v > 1e11 ? v / 1000 : v, bare: false };
     const s = String(v || '').trim();
@@ -35,14 +35,30 @@
       const z = m[8] && !/^(z|utc)$/i.test(m[8]) ? (m[8][0] === '-' ? -1 : 1) * (+m[8].slice(1, 3) * 3600 + +m[8].slice(-2) * 60) : 0;
       return { t: Date.UTC(+m[1], +m[2] - 1, +m[3], +m[4], +m[5], +m[6]) / 1000 + (m[7] ? +('0.' + m[7]) : 0) - z, bare: !m[8] };
     }
-    m = /^(\d{1,2})\/(\d{1,2})\/(\d{4}),?\s+(\d{1,2}):(\d\d):(\d\d)(?:\.(\d+))?\s*(AM|PM)?/i.exec(s);
+    m = /^(\d{1,2})\/(\d{1,2})\/(\d{4}),?\s+(\d{1,2}):(\d\d):(\d\d)(?:\.(\d+))?\s*(AM|PM)?\s*(Z|UTC)?/i.exec(s);
     if (m) {
       let h = +m[4];
       if (m[8]) h = (h % 12) + (/pm/i.test(m[8]) ? 12 : 0);
-      return { t: Date.UTC(+m[3], +m[1] - 1, +m[2], h, +m[5], +m[6]) / 1000 + (m[7] ? +('0.' + m[7]) : 0), bare: true };
+      return { t: Date.UTC(+m[3], +m[1] - 1, +m[2], h, +m[5], +m[6]) / 1000 + (m[7] ? +('0.' + m[7]) : 0), bare: !m[9] };
     }
     const d = Date.parse(s);
     return { t: Number.isNaN(d) ? NaN : d / 1000, bare: false };
+  }
+
+  // A clock's time, read as if it were UTC, to the moment it was. zone: 'UTC', 'UTC-08:00', or a name like
+  // 'America/Los_Angeles', which knows its own daylight saving. In the hour a clock repeats, the first one is meant.
+  function zoneShift(zone) {
+    if (!zone || zone === 'UTC') return null;
+    const m = /^UTC([+-])(\d\d):(\d\d)$/.exec(zone);
+    if (m) { const off = (m[1] === '-' ? -1 : 1) * (+m[2] * 3600 + +m[3] * 60); return (t) => t - off; }
+    const fmt = new Intl.DateTimeFormat('en-US', { timeZone: zone, hourCycle: 'h23', year: 'numeric', month: 'numeric', day: 'numeric', hour: 'numeric', minute: 'numeric' });
+    const offAt = (t) => { const p = {}, s = Math.floor(t / 60) * 60; for (const x of fmt.formatToParts(new Date(s * 1000))) p[x.type] = +x.value; return Date.UTC(p.year, p.month - 1, p.day, p.hour, p.minute) / 1000 - s; };
+    const known = new Map();                                // zones change on the quarter hour at the finest
+    return (t) => {
+      const k = Math.floor(t / 900); let off = known.get(k);
+      if (off === undefined) { const w = k * 900, a = offAt(w - 86400), b = offAt(w - a) === a ? a : offAt(w - offAt(w)); known.set(k, off = b); }
+      return t - off;
+    };
   }
 
   // ---- event XML, one event's text
@@ -164,6 +180,7 @@
           if (Array.isArray(v)) v = r.last ? v[v.length - 1] : v[0];
           // the classic format has the subject and the target under one name; the target is the last
           else if (r.last && typeof v === 'string' && v.includes('\n')) { const p = v.split(/\r?\n/).filter(Boolean); v = p[p.length - 1]; }
+          if (r.to === '#time' && typeof v === 'string' && /utc/i.test(name) && time(v).bare) v += 'Z';   // the column says which zone
           if (r.to[0] === '#') top[r.to.slice(1)] = v; else f[r.to] = v;
           break;
         }
@@ -193,6 +210,7 @@
       if (o && o.result && typeof o.result === 'object') o = o.result;
       if (o && o._source && typeof o._source === 'object') o = o._source;
       if (!o || typeof o !== 'object') return null;
+      if (o.straylogon && typeof o.straylogon === 'object') return { id: num(o.EventID), t: o.TimeCreated, host: str(o.Computer), rec: num(o.EventRecordID) || 0, channel: 'Security', zeek: o.straylogon.zeek, ap: o.straylogon.ap, fail: o.straylogon.failed, f: o };   // this page's own export
       if (typeof o._raw === 'string') { const e = fromRaw(o._raw); if (e) return e; }
       const E = o.Event;
       if (E && E.System) {
@@ -215,7 +233,7 @@
     return null;
   }
 
-  const api = { WANTED, ROLES, num, str, time, fromXML, xmlId, xmlData, fromText, fromRaw, rowReader, jsonReader, parseNames, dataOf };
+  const api = { WANTED, ROLES, num, str, time, zoneShift, fromXML, xmlId, xmlData, fromText, fromRaw, rowReader, jsonReader, parseNames, dataOf };
   if (typeof module !== 'undefined' && module.exports) module.exports = api;
   root.StraylogonFields = api;
 })(typeof self !== 'undefined' ? self : typeof globalThis !== 'undefined' ? globalThis : this);

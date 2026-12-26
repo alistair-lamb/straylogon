@@ -45,14 +45,16 @@
     $('#qbox').classList.toggle('bad', Q.errors.length > 0);
     $('#qbox').title = Q.errors.join('\n');
     const L = D.log, mask = eventMask(Q).bits, nC = D.convs.length;
+    const nL = L.legConv.length, okL = new Uint32Array(nL), badL = new Uint32Array(nL), legsOf = new Map();
     const ok = new Uint32Array(nC), bad = new Uint32Array(nC);
     const a = win ? lowerBound(win[0]) : 0, z = win ? lowerBound(win[1]) : D.n;
-    for (let i = a; i < z; i++) if (mask[i]) { if (L.flags[i] & FLAG.FAIL) bad[L.conv[i]]++; else ok[L.conv[i]]++; }
+    for (let i = a; i < z; i++) if (mask[i]) { if (L.flags[i] & FLAG.FAIL) badL[L.leg[i]]++; else okL[L.leg[i]]++; }
+    for (let l = 0; l < nL; l++) { const n = okL[l] + badL[l], c = L.legConv[l]; if (!n) continue; ok[c] += okL[l]; bad[c] += badL[l]; const x = { i: c, dc: L.legVia[l] < 0 ? '' : L.places[L.legVia[l]], n, fail: badL[l] }; x.v = metricOf(x); const a = legsOf.get(c); if (a) a.push(x); else legsOf.set(c, [x]); }
     const convMap = new Map(), convs = [];
     for (let i = 0; i < nC; i++) {
       const n = ok[i] + bad[i];
       if (!n) continue;
-      const c = { ...D.convs[i], n, fail: bad[i], v: 0 };
+      const c = { ...D.convs[i], n, fail: bad[i], v: 0, legs: legsOf.get(i) };
       c.v = metricOf(c);
       if (c.v <= 0 || (Q.conv && !Q.conv(c))) continue;
       convs.push(c);
@@ -70,12 +72,13 @@
   }
 
   const COLS = [
-    { k: 's', key: (c) => c.src },
-    { k: 'u', key: (c) => c.user },
-    { k: 'v', key: (c) => c.svc },
+    { k: 's', keys: (c) => [c.src] },
+    { k: 'u', keys: (c) => [c.user] },
+    { k: 'd', keys: (c) => c.legs.map((l) => l.dc) },     // the controllers that answered, '' when their log isn't here
+    { k: 'v', keys: (c) => [c.svc] },
   ];
   const scoreOf = (c) => D.J.score[c.i];
-  const OTHER_OF = { s: 'sources', u: 'accounts', v: 'services' };
+  const OTHER_OF = { s: 'sources', u: 'accounts', d: 'controllers', v: 'targets' };
 
   // Everything on one screen: each column's top N, the rest folded into Other. If anything has to be folded, the chart
   // goes to pages instead (see render).
@@ -84,7 +87,7 @@
     const keep = {}, counts = {};
     for (const col of COLS) {
       const tot = new Map();
-      for (const c of view.convs) tot.set(col.key(c), (tot.get(col.key(c)) || 0) + c.v);
+      for (const c of view.convs) col.keys(c).forEach((k, j) => tot.set(k, (tot.get(k) || 0) + (col.k === 'd' ? c.legs[j].v : c.v)));
       const ranked = Array.from(tot).sort((a, b) => b[1] - a[1]);
       let lim = auto;
       if (ranked.length <= lim + 1) lim = ranked.length;
@@ -99,25 +102,28 @@
   function buildPage(page, cap) {
     const keep = {}, counts = {};
     for (const col of COLS) {
-      const k = page.fold ? StraylogonPager.keepTop(page.convs, cap, col.key, scoreOf) : null;
-      const all = new Set(page.convs.map(col.key)).size;
+      const dc = col.k === 'd', k = page.fold || dc ? StraylogonPager.keepTop(dc ? page.convs.flatMap((c) => c.legs) : page.convs, cap, dc ? (l) => l.dc : (c) => col.keys(c)[0], scoreOf) : null;
+      const all = new Set(page.convs.flatMap(col.keys)).size;
       keep[col.k] = k;
       counts[col.k] = { all, shown: k ? k.size : all, other: k ? all - k.size : 0 };
     }
     return assemble(page.convs, keep, counts, 6000);
   }
 
+  // A band is a source, an account, the controller that answered and a target. The score belongs to the source, account
+  // and target, so it's the same on every controller's share.
   // keep[col]: the keys that get their own node, or null for all of them. The rest share that column's Other node.
   function assemble(convs, keep, counts, maxPaths) {
     const sc = scaleFn();
     const paths = new Map();
-    for (const c of convs) {
-      const ids = COLS.map((col) => { const k = col.key(c); return col.k + ':' + (!keep[col.k] || keep[col.k].has(k) ? k : '*'); });
+    for (const c of convs) for (const l of c.legs) {
+      if (l.v <= 0) continue;
+      const ids = [['s', c.src], ['u', c.user], ['d', l.dc], ['v', c.svc]].map(([col, k]) => col + ':' + (!keep[col] || keep[col].has(k) ? k : '*'));
       const pk = ids.join('>');
       let p = paths.get(pk);
-      if (!p) { p = { key: pk, ids, v: 0, convs: [], score: 0 }; paths.set(pk, p); }
-      p.v += c.v;
-      p.convs.push(c);
+      if (!p) { p = { key: pk, ids, v: 0, n: 0, fail: 0, convs: [], score: 0 }; paths.set(pk, p); }
+      p.v += l.v; p.n += l.n; p.fail += l.fail;
+      if (p.convs[p.convs.length - 1] !== c) p.convs.push(c);
       p.score = Math.max(p.score, scoreOf(c));
     }
     // guard against pathological fan-out
@@ -128,7 +134,7 @@
       let nd = nodes.get(id);
       if (!nd) {
         const col = id[0], key = id.slice(2), other = key === '*';
-        nd = { id, col, key, other, raw: 0, paths: [], convN: 0, score: 0 };
+        nd = { id, col, key, other, raw: 0, paths: [], convs: new Set(), score: 0, own: false };
         if (other) nd.count = counts[col].other;
         nodes.set(id, nd);
       }
@@ -136,14 +142,15 @@
     };
     const links = [];
     for (const p of plist) {
-      const [a, b, z] = p.ids.map(node);
+      const all = p.ids.map(node), [a, b, d, z] = all;
       const w = sc(p.v);
-      a.raw += p.v; b.raw += p.v; z.raw += p.v;
-      for (const nd of [a, b, z]) { nd.paths.push(p.key); nd.convN += p.convs.length; nd.score = Math.max(nd.score, p.score); }
+      for (const nd of all) { nd.raw += p.v; nd.paths.push(p.key); for (const c of p.convs) nd.convs.add(c.i); nd.score = Math.max(nd.score, p.score); }
+      if (p.convs.some((c) => c.own)) z.own = true;
       if (S.colorBy === 'score') [p.color, p.opacity] = shadeOf(p.score);
       else { p.color = 'var(--c' + (S.colorBy === 'src' ? (a.other ? 0 : D.colSrc.get(a.key) || 0) : (b.other ? 0 : D.colUser.get(b.key) || 0)) + ')'; p.opacity = 0.45; }
       links.push({ key: p.key + '#1', path: p, source: a.id, target: b.id, value: w });
-      links.push({ key: p.key + '#2', path: p, source: b.id, target: z.id, value: w });
+      links.push({ key: p.key + '#2', path: p, source: b.id, target: d.id, value: w });
+      links.push({ key: p.key + '#3', path: p, source: d.id, target: z.id, value: w });
     }
     return { nodes: Array.from(nodes.values()), links, counts, paths: new Map(plist.map((p) => [p.key, p])) };
   }

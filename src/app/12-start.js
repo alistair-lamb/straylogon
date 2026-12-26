@@ -98,7 +98,7 @@
       const r = await unpack('demo-data');
       if (!r) { showEmptyStart(); return; }
       const f = new File([await r.arrayBuffer()], DEMO_NAME);
-      await loadFiles([f], DEMO_NAME);
+      await loadFiles([f], DEMO_NAME, { fresh: true });
     } catch (e) { showEmptyStart(); }
   }
   function showEmptyStart() {

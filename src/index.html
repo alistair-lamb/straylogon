@@ -77,6 +77,8 @@ header{display:flex;flex-wrap:wrap;align-items:center;gap:10px 14px;padding:10px
 .sub{display:flex;flex-wrap:wrap;gap:4px 18px;align-items:center;padding:6px 16px;font-size:12.5px;color:var(--muted);border-bottom:1px solid var(--line);background:var(--panel)}
 .sub b{color:var(--ink);font-weight:600}
 .sub .err{color:var(--warn)}
+.sub .files{border:0;background:none;padding:0;color:var(--ink);font-weight:600;text-decoration:underline;text-decoration-color:var(--faint);text-underline-offset:3px}
+.sub .files:hover{text-decoration-color:var(--ink)}
 </style>
 <header>
   <div class="brand">
@@ -176,6 +178,8 @@ main{position:relative;display:grid;grid-template-columns:minmax(0,1fr) auto;min
 #sk .nd rect{shape-rendering:crispEdges;transition:opacity .18s}
 #sk .nd{cursor:pointer}
 #sk .nd.other rect{fill:var(--s0)}
+#sk .nd.asked rect{fill-opacity:.28;stroke-width:1px}
+#sk .nd.none rect{fill:none;stroke:var(--s0);stroke-dasharray:2 2}
 #sk .nd .lbl{transition:opacity .12s}
 #sk.playing .nd .lbl{transition:none}
 #sk.focus .lnk{stroke-opacity:.07}
@@ -217,7 +221,7 @@ main{position:relative;display:grid;grid-template-columns:minmax(0,1fr) auto;min
   </section>
   <section id="chart" aria-label="Sign-in Sankey diagram">
     <div id="cols"></div>
-    <svg id="sk" role="img" aria-label="Sankey diagram of source machines to accounts to services"></svg>
+    <svg id="sk" role="img" aria-label="Sankey diagram of source machines to accounts to domain controllers to targets"></svg>
     <nav id="pager" aria-label="Diagram pages" hidden></nav>
     <div id="empty"><div><b>No sign-ins match</b>Loosen the filter, widen the time window, or show what is hidden.</div></div>
   </section>
@@ -275,6 +279,8 @@ main{position:relative;display:grid;grid-template-columns:minmax(0,1fr) auto;min
 #detail dd .note{display:block;font-family:var(--sans)}
 #detail code{font-family:var(--mono);font-size:12px;background:var(--raise);padding:1px 5px;border-radius:4px}
 #detail .help p{margin:6px 0}
+#detail h3.fn{color:var(--ink);overflow-wrap:anywhere;padding-top:14px;border-top:1px solid var(--line)}
+#detail .lnkb{border:0;background:none;padding:0;color:var(--accent);font-size:12px}
 #detail .credit{margin-top:22px;padding-top:12px;border-top:1px solid var(--line);color:var(--faint)}
 #detail .credit a{color:var(--muted)}
 #detail a{color:var(--accent)}
@@ -336,10 +342,31 @@ footer{display:grid;grid-template-columns:auto minmax(0,1fr);align-items:stretch
 .set .roles{font:11.5px/1.5 var(--mono);color:var(--faint)}
 .ov .box.set{width:min(620px,94vw);max-height:90vh;display:flex;flex-direction:column;gap:10px;text-align:left;padding:20px 22px}
 .set textarea{width:100%;box-sizing:border-box;margin-top:6px}
+.set select{width:100%;height:34px;margin:6px 0 10px;padding:0 8px;background:var(--raise);border:1px solid var(--line);border-radius:6px;font-size:13px}
+.ov .box.set p b{display:inline;font-size:inherit;margin:0;color:var(--ink)}
+.set .ok{color:var(--accent)}
+#zoneList{overflow:auto}
 #toast{position:fixed;left:50%;bottom:134px;transform:translateX(-50%);z-index:70;background:var(--ink);color:var(--bg);padding:9px 14px;border-radius:8px;font-size:13px;opacity:0;transition:opacity .2s;pointer-events:none;max-width:90vw}
 #toast.on{opacity:1}
 </style>
-<div class="ov drop" id="dropOv"><div class="box"><b>Drop your logs</b><p>Security.evtx from any number of machines, exports, or Zeek logs. They stay in your browser.</p></div></div>
+<div class="ov drop" id="dropOv"><div class="box"><b id="dropT">Drop your logs</b><p id="dropP">Security.evtx from any number of machines, exports, or Zeek logs. They stay in your browser.</p></div></div>
+<div class="ov" id="zoneOv" role="dialog" aria-modal="true" aria-labelledby="zoneT">
+  <div class="box set">
+    <b id="zoneT">Which time zone?</b>
+    <p>These times don't say. Pick the zone they were written in, and everything lines up in UTC.</p>
+    <div id="zoneList"></div>
+    <div class="end"><button class="btn" data-z="cancel">Cancel</button><button class="btn primary" data-z="go">Use these zones</button></div>
+  </div>
+</div>
+<div class="ov" id="saveOv" role="dialog" aria-modal="true" aria-labelledby="saveT">
+  <div class="box set">
+    <b id="saveT">Save everything as one file</b>
+    <p id="saveP"></p>
+    <p><b>It holds real names.</b> Every account and machine in the logs is in it. Share it as carefully as the logs themselves.</p>
+    <p><b>It isn't evidence.</b> It has only the sign-in events and fields this page reads, with names in lower case. Keep the original files.</p>
+    <div class="end"><button class="btn" data-sv="cancel">Cancel</button><button class="btn" data-sv="plain">Save .jsonl</button><button class="btn primary" data-sv="gz">Save .jsonl.gz</button></div>
+  </div>
+</div>
 <div class="ov" id="setOv" role="dialog" aria-modal="true" aria-labelledby="setT">
   <div class="box set">
     <b id="setT">Settings</b>
@@ -366,6 +393,7 @@ footer{display:grid;grid-template-columns:auto minmax(0,1fr);align-items:stretch
 <!--FIELDS-->
 <!--COLLECT-->
 <!--READERS-->
+<!--SESSION-->
 <!--RULES-->
 </script>
 <script>

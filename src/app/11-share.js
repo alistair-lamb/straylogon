@@ -6,7 +6,7 @@
   function convJSON(c) {
     const f = factsOf(c.i), J = D.J;
     return {
-      source: c.src, account: c.user, service: c.svc, sign_ins: c.n, failures: c.fail, first_seen: iso(c.first), last_seen: iso(c.last), addresses: f.addresses,
+      source: c.src, account: c.user, controllers: (c.legs || []).map((l) => ({ name: l.dc || null, sign_ins: l.n })), service: c.svc, confirmed_by_its_own_log: c.own, sign_ins: c.n, failures: c.fail, first_seen: iso(c.first), last_seen: iso(c.last), addresses: f.addresses,
       events: Object.fromEntries(f.events), encryption: Object.fromEntries(f.enc.map(([e, n]) => [encName(e), n])), failure_reasons: Object.fromEntries(f.why.map(([s, n]) => [statusText(s), n])),
       tickets: f.tickets ? { asked_for: f.tickets, seen_used: f.used, use_visible: f.visible } : null,
       score: J.score[c.i], level: StraylogonRules.level(J.score[c.i]), reasons: J.tags[c.i].map((g) => ({ tag: g.id, points: g.points, says: tagText(g, c.i), limits: RULES[g.id].limit })),
@@ -18,7 +18,7 @@
       tool: 'straylogon', tool_version: VERSION, version: 1, log: { name: D.name, synthetic: D.demo || undefined, events: L.counts, zeek_events: L.zeekCounts, start: iso(L.t0), end: iso(L.t1), logged_by: L.logs.filter((x) => x.n).map((x) => ({ host: x.host, domain_controller: x.dc, from: iso(x.from), to: iso(x.to) })) },
       view: { query: S.query, metric: S.metric, scale: S.scale, window: S.win ? S.win.map(iso) : null, page: VIEW.pages ? { number: S.page + 1, of: VIEW.pages.length } : null, machinery_hidden: !S.machine, ticket_granting_hidden: !S.tgt },
       sankey: {
-        nodes: g.nodes.map((n) => ({ id: n.id, column: { s: 'source', u: 'account', v: 'service' }[n.col], label: n.other ? 'Other' : n.key, value: n.raw })),
+        nodes: g.nodes.map((n) => ({ id: n.id, column: { s: 'source', u: 'account', d: 'controller', v: 'service' }[n.col], label: n.other ? 'Other' : n.key || null, value: n.raw })),
         links: g.links.map((l) => ({ source: l.source.id, target: l.target.id, value: l.path.v, score: l.path.score })),
       },
       paths: VIEW.convs.map(convJSON),
@@ -76,15 +76,37 @@
     cv.getContext('2d').drawImage(img, 0, 0, cv.width, cv.height);
     return new Promise((res, rej) => cv.toBlob((b) => (b ? res(b) : rej(new Error('empty image'))), 'image/png'));
   }
+  // everything that's open, merged, as one file this page can open again
+  const saveOv = $('#saveOv');
+  function openSave() {
+    if (!D) return;
+    $('#saveP').textContent = fmtInt(D.log.n) + ' sign-in events' + (D.files.length > 1 ? ' from ' + D.files.length + ' files, each marked with the file it came from' : '') + ', without duplicates, in UTC, as JSON lines with Windows\' own field names. Open it here later and add more logs to it, or load it into Splunk.';
+    saveOv.classList.add('on'); saveOv.querySelector('[data-sv=gz]').focus();
+  }
+  saveOv.addEventListener('keydown', (e) => { if (e.key === 'Escape') { e.stopPropagation(); saveOv.classList.remove('on'); } });
+  saveOv.addEventListener('click', async (e) => {
+    const b = e.target.closest('[data-sv]');
+    if (b || e.target === saveOv) saveOv.classList.remove('on');
+    if (!b || b.dataset.sv === 'cancel') return;
+    const gzip = b.dataset.sv === 'gz';
+    showBusy('Saving everything', 'Writing ' + fmtInt(D.log.n) + ' events…', 1);
+    try {
+      const r = await run('save', { gzip });
+      download((D.files.length === 1 ? D.files[0].name.replace(/\.[^.]+$/, '').replace(/[^\w.-]+/g, '_') : 'merged') + '.straylogon.jsonl' + (gzip ? '.gz' : ''), 'application/octet-stream', r.blob);
+      toast('Saved ' + fmtInt(r.n) + ' events, ' + fmtBytes(r.blob.size));
+    } catch (err) { toast('Could not save: ' + err.message, 8000); }
+    hideBusy();
+  });
   const pop = $('#exportPop');
   pop.innerHTML = '<button data-x="link" title="The filter, time window, page and settings, after the # in the address. No names, unless you typed them.">Copy link to this view</button>' +
-    (IN_FRAME ? '' : '<button data-x="png">Download diagram as PNG</button><button data-x="svg">Download diagram as SVG</button><button data-x="json">Download view as JSON</button>') +
+    (IN_FRAME ? '' : '<button data-x="png">Download diagram as PNG</button><button data-x="svg">Download diagram as SVG</button><button data-x="json">Download view as JSON</button><button data-x="all" title="Every open file, merged, as JSON lines. This page opens it again.">Save all events as one file…</button>') +
     '<button data-x="copypng">Copy diagram as PNG</button><button data-x="copysvg">Copy diagram as SVG</button><button data-x="copy">Copy view as JSON</button>';
   $('#exportBtn').addEventListener('click', (e) => { e.stopPropagation(); pop.classList.toggle('on'); });
   document.addEventListener('click', () => pop.classList.remove('on'));
   pop.addEventListener('click', async (e) => {
     const x = e.target.dataset.x;
     if (!x || !D) return;
+    if (x === 'all') { openSave(); return; }
     let base = D.name.replace(/\.[^.]+$/, '').replace(/[^\w.-]+/g, '_');
     if (HG.on && !['png', 'svg', 'copypng', 'copysvg'].includes(x)) { toast('In the graph, export the picture: PNG or SVG'); return; }
     if (HG.on) base += '-' + HG.center.slice(2).replace(/[^\w.-]+/g, '_');

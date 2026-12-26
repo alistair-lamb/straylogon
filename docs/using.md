@@ -4,13 +4,14 @@
 
 ## The filter
 
-Different fields must all match. Repeating a field, or a comma between values, means either value. Put `!` in front to exclude. Clicking a source, account or service writes it here; ↶ (or the browser's Back) undoes the last change.
+Different fields must all match. Repeating a field, or a comma between values, means either value. Put `!` in front to exclude. Clicking a source, account, controller or target writes it here; ↶ (or the browser's Back) undoes the last change.
 
 | Field | Matches | Examples |
 |---|---|---|
 | `user` | an account, by any of its names | `user:lgrove` `user:CORP\lgrove` `user:lgrove@corp.example` `user:svc_*` |
 | `src` | the machine or address it came from: exact, CIDR, glob, or a prefix ending in a dot | `src:WS-104` `src:10.20.0.0/16` |
-| `svc` | the service account or server asked for | `svc:FILE01,FILE02` `svc:krbtgt` |
+| `dc` | the domain controller that answered, or `none` when its log isn't here | `dc:DC01` `!dc:DC02` `dc:none` |
+| `svc` | the target: the service account or server asked for | `svc:FILE01,FILE02` `svc:krbtgt` |
 | `event` | event ID | `event:4769` `event:4771,4625` |
 | `enc` | ticket encryption | `enc:rc4` `enc:aes256` `enc:0x17` |
 | `logon` | sign-in type | `logon:rdp` `logon:network` `logon:3` |
@@ -23,6 +24,25 @@ Different fields must all match. Repeating a field, or a comma between values, m
 
 A bare word searches every account, machine and service name. `user:lgrove` means the log's main domain's lgrove; an lgrove in another domain shows as `EU\lgrove`, and `user:*\lgrove` finds both.
 
+## Several logs
+
+Open or drop as many files as you like, together or one at a time. Dropping files on a log that's open **adds** them. **Start over**, in the list of files, goes back to the demo. Click the file name at the top left for that list.
+
+Each time you add or remove one, everything is scored again, because "first time on this machine" may stop being true once another controller's log is in. **What changed** lists the leads that are new, higher, lower or gone. Your filter, time window and open lead stay.
+
+- **Duplicates count once.** The same event in an EVTX file and a Splunk export is one sign-in, even if the export rounded the time, shortened the machine's name or dropped the record number.
+- **Times with no zone.** The page asks which zone they were written in. If some of the records are also in a file whose times are known, it works the zone out and suggests it.
+- **Clocks that disagree.** When a server and a controller both logged the same sign-ins, the gap between their clocks is shown under "What these logs cover". No time is changed.
+- **Save as one file** (in the list of files, or under Export) writes everything that's open as JSON lines, in UTC, with Windows' own field names. Open it here again and carry on adding, or load it into Splunk. It holds real names. It isn't evidence: it has only the events and fields this page reads, so keep the originals.
+
+## The controller column, and the target
+
+The third column is the domain controller that answered: the one whose log has the ticket or the NTLM check. With only a server's log open it says "not in these logs".
+
+The last column is what the controller was asked for. A **solid** block means the target's own log shows the sign-in too. A **pale** one means only the controller says so. A ticket for a service account always stays pale, because it doesn't name a machine.
+
+The score belongs to the source, account and target, so splitting a path over two controllers doesn't change it.
+
 ## What's hidden, and how to see it
 
 - **Machinery:** computer accounts talking to domain controllers (or to servers most machines talk to), SYSTEM, DWM and UMFD sessions, and service sign-ins.
@@ -32,7 +52,7 @@ The two buttons at the top show them. A path that scores 40 or more is never hid
 
 ## A baseline
 
-"First time" and "suddenly" need to know what's usual. The rules start judging that three days into a log. **Add a baseline** reads an older log first, learns from everything before the log on screen, and draws none of it.
+"First time" and "suddenly" need to know what's usual. The rules start judging that three days into a log. **Add a baseline** reads an older log first, learns from everything before the log on screen, and draws none of it. An added file is part of what you're looking at; a baseline only teaches the rules.
 
 ## Settings
 

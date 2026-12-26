@@ -271,47 +271,41 @@
   }
   const FORMAT = { evtx: 'EVTX', 'evtx.gz': 'EVTX', xml: 'event XML', json: 'JSON', csv: 'CSV', text: 'Splunk text', zeek: 'Zeek' };
 
-  // files: File or Blob objects with a name. opt: { names: {role: field} }. onProgress(fraction, records)
-  // -> { log, stats }. A file that can't be read is reported and the rest still open.
-  async function open(files, opt, onProgress) {
-    opt = opt || {};
-    const Collect = root.StraylogonCollect || require('./collect.js');
-    const c = Collect.create();
-    const total = Array.from(files).reduce((s, f) => s + f.size, 0) || 1;
-    const all = { records: 0, other: 0, bad: 0, expected: 0, got: 0, badChunks: 0, ap: 0, bytes: total, files: [], errors: [], bareTime: false, noTime: 0 };
-    let before = 0, fi = 0;
-    for (const file of files) {
-      const stats = { records: 0, other: 0, bad: 0, expected: 0, got: 0, badChunks: 0, ap: 0 };
-      let last = 0;
-      const tick = async (at) => { const now = Date.now(); if (onProgress && now - last > 120) { last = now; onProgress((before + at) / total, all.records + stats.records); await new Promise((r) => setTimeout(r, 0)); } };
-      const n = fi++;
-      const add = (e) => {
-        if (e.channel && !/^security$/i.test(e.channel) && !/ForwardedEvents/i.test(e.channel)) { stats.other++; return; }
-        const { t, bare } = F.time(e.t);
-        if (!(t > 0)) { all.noTime++; return; }
-        if (bare) all.bareTime = true;
-        c.add(e.id, t, e, n);
-      };
-      let kind = null;
-      try {
-        kind = await sniff(file);
-        if (kind === 'pcap') throw new Error('that is a packet capture, which is strayflow\'s job');
-        if (!kind) throw new Error('not a log format this reads (EVTX, event XML, JSON lines, CSV, or Zeek kerberos.log and ntlm.log)');
-        if (kind === 'evtx') await readEVTX(file, add, tick, stats);
-        else if (kind === 'evtx.gz') await readEVTX(await new Response(file.stream().pipeThrough(new DecompressionStream('gzip'))).blob(), add, tick, stats);
-        else await { xml: readXML, json: readJSON, csv: readCSV, text: readText, zeek: readZeek }[kind](textOf(file, tick), add, stats, opt);
-      } catch (e) { all.errors.push({ name: file.name, message: e.message }); }
-      for (const k of ['records', 'other', 'bad', 'expected', 'got', 'badChunks', 'ap']) all[k] += stats[k];
-      all.files.push({ name: file.name, size: file.size, format: FORMAT[kind] || '?', ...stats });
-      before += file.size;
-    }
-    if (onProgress) onProgress(1, all.records, 'Joining events and scoring');
-    const log = c.finish();
-    all.missing = Math.max(0, all.expected - all.got);
-    return { log, stats: all };
+  // One file, read into what the collector keeps of it. onProgress(bytes read, records). A file that can't be read is
+  // reported and whatever came before the trouble is kept. -> { part, stats, error }
+  async function read(file, opt, onProgress) {
+    const c = (root.StraylogonCollect || require('./collect.js')).create();
+    const stats = { records: 0, other: 0, bad: 0, expected: 0, got: 0, badChunks: 0, ap: 0, noTime: 0 };
+    let last = 0, kind = null, error = null;
+    const tick = async (at) => { const now = Date.now(); if (onProgress && now - last > 120) { last = now; onProgress(at, stats.records); await new Promise((r) => setTimeout(r, 0)); } };
+    const add = (e) => {
+      if (e.channel && !/^security$/i.test(e.channel) && !/ForwardedEvents/i.test(e.channel)) { stats.other++; return; }
+      const { t, bare } = F.time(e.t);
+      if (!(t > 0)) { stats.noTime++; return; }
+      c.add(e.id, t, e, 0, bare);
+    };
+    try {
+      kind = await sniff(file);
+      if (kind === 'pcap') throw new Error('that is a packet capture, which is strayflow\'s job');
+      if (!kind) throw new Error('not a log format this reads (EVTX, event XML, JSON lines, CSV, or Zeek kerberos.log and ntlm.log)');
+      if (kind === 'evtx') await readEVTX(file, add, tick, stats);
+      else if (kind === 'evtx.gz') await readEVTX(await new Response(file.stream().pipeThrough(new DecompressionStream('gzip'))).blob(), add, tick, stats);
+      else await { xml: readXML, json: readJSON, csv: readCSV, text: readText, zeek: readZeek }[kind](textOf(file, tick), add, stats, opt || {});
+    } catch (e) { error = e.message; }
+    return { name: file.name, size: file.size, format: FORMAT[kind] || '?', stats, error, part: c.part() };
   }
 
-  const api = { open, sniff, csvRows, evtxRecords };
+  // Several files, merged. files: File or Blob objects with a name. opt: { names: {role: field}, zones: {name: zone} }.
+  // onProgress(fraction, records) -> { log, stats }. The page keeps the files apart in session.js; tests and tools use this.
+  async function open(files, opt, onProgress) {
+    const S = (root.StraylogonSession || require('./session.js')).create();
+    await S.add(files, opt, onProgress);
+    for (const f of S.files()) if (opt && opt.zones && opt.zones[f.name]) S.setZone(f.id, opt.zones[f.name]);
+    if (onProgress) onProgress(1, 0, 'Joining events and scoring');
+    return S.merge();
+  }
+
+  const api = { open, read, sniff, csvRows, evtxRecords };
   if (typeof module !== 'undefined' && module.exports) module.exports = api;
   root.StraylogonReaders = api;
 })(typeof self !== 'undefined' ? self : typeof globalThis !== 'undefined' ? globalThis : this);

@@ -15,7 +15,7 @@
     const q = picking;
     picking = null;
     gNodes.selectAll('g.nd').classed('picked', false);
-    S.sel = S.lastClick ? { type: 'node', key: { src: 's:', user: 'u:', svc: 'v:' }[S.lastClick.field] + S.lastClick.value } : null;
+    S.sel = S.lastClick ? { type: 'node', key: { src: 's:', user: 'u:', dc: 'd:', svc: 'v:' }[S.lastClick.field] + (S.lastClick.field === 'dc' && S.lastClick.value === 'none' ? '' : S.lastClick.value) } : null;
     detail.classList.add('open');
     applyQuery(q, { keepSel: true });
   }

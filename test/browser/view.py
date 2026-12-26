@@ -8,7 +8,7 @@ with sync_playwright() as p:
     check('synthetic' in text(page, '#sub') and 'made-up company' in text(page), 'the demo says it is synthetic, twice')
     check('what stands out' in pager(page), 'page 1 is what stands out: ' + pager(page).replace('\n', ' '))
     n = nodes(page); check([x['key'] for x in n if x['col'] == 's'][:1] == ['10.20.41.77'] or '10.20.41.77' in [x['key'] for x in n if x['col'] == 's'], 'and it holds the intrusion')
-    for col in 'suv':
+    for col in 'sudv':
         l = sorted([x for x in n if x['col'] == col and not x['other']], key=lambda x: x['y']); check([x['score'] for x in l] == sorted([x['score'] for x in l], reverse=True), 'scores run down column ' + col)
     total = int(pager(page).split('of ')[1].split('\n')[0]); bad = {'ends': 0, 'overlap': 0, 'fold': 0}
     for i in range(total):

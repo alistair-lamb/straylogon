@@ -12,15 +12,16 @@
   function nodeLabel(nd) {
     const narrow = chartEl.clientWidth < 760;
     if (nd.other) return { main: fmtInt(nd.count) + (narrow ? ' more' : ' other ' + OTHER_OF[nd.col]), sub: '' };
+    if (nd.col === 'd' && !nd.key) return { main: narrow ? 'not here' : 'not in these logs', sub: '' };
     if (nd.col !== 'v') return { main: nd.key, sub: '', mono: true };
     const x = svcLabel(nd.key);
-    return { main: x.main, sub: narrow ? '' : x.sub, mono: true };
+    return { main: x.main, sub: chartEl.clientWidth < 1000 ? '' : x.sub, mono: true };
   }
   // what a service is, in a word: krbtgt and an NTLM check aren't places anyone signed in to
   function svcLabel(k) {
     const t = D.type.get(k);
     if (t === 3) return { main: 'krbtgt', sub: 'signing in to the domain' };
-    if (t === 4) return { main: 'NTLM', sub: 'checked by ' + k.slice(5) + ', server not named' };
+    if (t === 4) return { main: 'NTLM', sub: 'server not named' };
     if (D.dcs.has(k)) return { main: k, sub: 'domain controller' };
     return { main: k, sub: t === 2 ? 'service account' : '' };
   }
@@ -81,9 +82,9 @@
   function layoutGraph(build, W, H, paged) {
     // label gutters: source labels sit left of their nodes, service labels right of theirs, clear of the bands
     const narrowW = W < 760;
-    const capL = Math.max(60, W * (narrowW ? 0.24 : 0.17)), capR = Math.max(80, W * (narrowW ? 0.3 : 0.3));
+    const capL = Math.max(60, W * (narrowW ? 0.24 : 0.17)), capR = Math.max(80, W * (narrowW ? 0.24 : W < 1000 ? 0.18 : 0.24));
     // lay out; if a column has more nodes than labels can fit, fold its smallest into Other and lay out again
-    const trim = { s: 0, u: 0, v: 0 };
+    const trim = { s: 0, u: 0, d: 0, v: 0 };
     let g, gutL, gutR, Hs;
     for (let pass = 0; ; pass++) {
       g = build(trim);
@@ -94,7 +95,7 @@
         else nd.L = nodeLabel(nd);
       }
       gutL = PAD_X + Math.ceil(needL) + 8; gutR = PAD_X + Math.ceil(needR) + 8;
-      const maxNodes = Math.max(1, ...['s', 'u', 'v'].map((k) => g.nodes.filter((n) => n.col === k).length));
+      const maxNodes = Math.max(1, ...['s', 'u', 'd', 'v'].map((k) => g.nodes.filter((n) => n.col === k).length));
       const pad = paged ? StraylogonPager.GAP : Math.max(2, Math.min(14, (H * 0.35) / maxNodes));
       Hs = Math.min(H, 110 + maxNodes * 64);   // a handful of nodes shouldn't become giant slabs
       const sk = d3.sankey()
@@ -109,7 +110,7 @@
       sk({ nodes: g.nodes, links: g.links });
       // small nodes bunch up where their links point, closer than a label is tall; move them apart so every label fits
       let moved = false, again = false;
-      for (const col of ['s', 'u', 'v']) {
+      for (const col of ['s', 'u', 'd', 'v']) {
         const r = spreadColumn(g.nodes.filter((n) => n.col === col), 6, Hs, H, pad);
         moved = r.moved || moved;
         if (!paged && r.short > 0 && g.counts[col].shown > 1 && pass < 8) { trim[col] += Math.ceil(r.short / LABEL_GAP); again = true; }
@@ -142,7 +143,7 @@
   const SHADE = { none: ['var(--s0)', 0.42], low: ['var(--s1)', 0.6], medium: ['var(--s2)', 0.6], high: ['var(--s3)', 0.85] };
   const shadeOf = (score) => SHADE[StraylogonRules.level(score)];
   function nodeFill(d) {
-    if (d.other) return null;
+    if (d.other || (d.col === 'd' && !d.key)) return null;
     if (S.colorBy === 'score') return shadeOf(d.score)[0];
     if (S.colorBy === 'src') return 'var(--c' + (d.col === 's' ? D.colSrc.get(d.key) || 0 : 0) + ')';
     return 'var(--c' + (d.col === 'u' ? D.colUser.get(d.key) || 0 : 0) + ')';
@@ -187,19 +188,19 @@
     renderPager(bar, view);
 
     // column x positions for headers
-    const colX = { s: padX, u: null, v: W - padX };
-    let midLabelW = 0;
-    for (const nd of g.nodes) if (nd.col === 'u') { if (colX.u == null) colX.u = nd.x0; midLabelW = Math.max(midLabelW, labelW(nd.L)); }
-    VIEW.zones = colX.u == null ? [] : [[0, gutL], [colX.u, colX.u + 9 + midLabelW + 12], [W - gutR, W]];
+    const colX = { u: null, d: null }, midW = { u: 0, d: 0 };
+    for (const nd of g.nodes) if (nd.col === 'u' || nd.col === 'd') { if (colX[nd.col] == null) colX[nd.col] = nd.x0; midW[nd.col] = Math.max(midW[nd.col], labelW(nd.L)); }
+    VIEW.zones = colX.u == null ? [] : [[0, gutL], ...['u', 'd'].map((k) => [colX[k], colX[k] + 9 + midW[k] + 12]), [W - gutR, W]];
     const c = g.counts;
     const hdr = [
-      ['From', c.s, 'left:' + colX.s + 'px'],
+      ['From', c.s, 'left:' + padX + 'px'],
       ['Account', c.u, colX.u != null ? 'left:' + colX.u + 'px' : 'left:50%'],
-      [W < 760 ? 'Service' : 'Service or server', c.v, 'right:' + padX + 'px'],
+      [W < 760 ? 'DC' : W < 900 ? 'Controller' : 'Domain controller', c.d, colX.d != null ? 'left:' + colX.d + 'px' : 'left:70%'],
+      ['Target' + (W < 1000 ? '' : ', as the controller saw it'), c.v, 'right:' + padX + 'px', '', 'What the controller was asked for. A solid block means the target\'s own log shows the sign-in too; a pale one means only the controller says so.'],
     ];
-    const inView = VIEW.paged ? Object.fromEntries(COLS.map((col) => [col.k, new Set(view.convs.map(col.key)).size])) : null;
+    const inView = VIEW.paged ? Object.fromEntries(COLS.map((col) => [col.k, new Set(view.convs.flatMap(col.keys)).size])) : null;
     hdr.forEach((h, i) => { h[3] = inView && W >= 760 && inView[COLS[i].k] > (h[1] ? h[1].all : 0) ? ' of ' + fmtInt(inView[COLS[i].k]) : ''; });
-    $('#cols').innerHTML = g.links.length ? hdr.map(([t, n, pos, of]) => '<div style="' + pos + '">' + t + ' <span>' + fmtInt(n ? n.all : 0) + of + '</span></div>').join('') : '';
+    $('#cols').innerHTML = g.links.length ? hdr.map(([t, n, pos, of, say]) => '<div style="' + pos + '"' + (say ? ' title="' + esc(say) + '"' : '') + '>' + t + ' <span>' + fmtInt(n ? n.all : 0) + of + '</span></div>').join('') : '';
 
     const t = svg.transition().duration(anim).ease(d3.easeCubicOut);
     const linkPath = d3.sankeyLinkHorizontal();
@@ -225,7 +226,7 @@
 
     // label collision pass per column
     const shown = new Set();
-    for (const col of ['s', 'u', 'v']) {
+    for (const col of ['s', 'u', 'd', 'v']) {
       // "Other" first, then bigger nodes win; a label needs LABEL_GAP of clearance from every label already placed
       const placed = [];
       g.nodes.filter((n) => n.col === col)
@@ -249,10 +250,12 @@
         (update) => update,
         (exit) => exit.call((x) => x.transition(t).attr('opacity', 0).remove()),
       )
-      .classed('other', (d) => d.other);
+      .classed('other', (d) => d.other)
+      .classed('asked', (d) => d.col === 'v' && !d.other && !d.own)
+      .classed('none', (d) => d.col === 'd' && !d.key);
     nsel.transition(t).attr('opacity', 1).attr('transform', (d) => 'translate(' + d.x0 + ',' + d.y0 + ')');
     nsel.select('rect')
-      .style('fill', nodeFill)
+      .style('fill', nodeFill).style('stroke', (d) => (d.col === 'v' && !d.other && !d.own ? nodeFill(d) : null))
       .transition(t)
       .attr('width', (d) => d.x1 - d.x0)
       .attr('height', (d) => Math.max(1, d.y1 - d.y0));
@@ -341,17 +344,18 @@
   // only that field. Shift adds it to the field instead (src:a,b). The same click again, or Esc, takes it back out.
   // While Shift is held the picks only go into the bar (and are outlined), so the nodes stay on screen to pick more;
   // letting go of Shift applies them all as one change.
-  const FIELD_OF = { s: 'src', u: 'user', v: 'svc' };
+  const FIELD_OF = { s: 'src', u: 'user', d: 'dc', v: 'svc' };
+  const valueOf = (nd) => nd.key || 'none';                 // only a controller can be missing: dc:none
   let picking = null;   // the filter being built with shift-clicks
   function clickNode(nd, shift) {
     clearTimeout(qTimer);
-    const field = FIELD_OF[nd.col];
-    const q = FE.click(picking != null ? picking : qEl.value.trim(), field, nd.key, shift);
-    S.lastClick = FE.has(q, field, nd.key).shown ? { field, value: nd.key } : null;
-    if (S.lastClick) S.clicked.add(field + ':' + nd.key);   // links write a clicked name as a number
+    const field = FIELD_OF[nd.col], value = valueOf(nd);
+    const q = FE.click(picking != null ? picking : qEl.value.trim(), field, value, shift);
+    S.lastClick = FE.has(q, field, value).shown ? { field, value } : null;
+    if (S.lastClick) S.clicked.add(field + ':' + value);   // links write a clicked name as a number
     if (shift) {
       picking = q; qEl.value = q;
-      gNodes.selectAll('g.nd').classed('picked', (d) => !d.other && FE.has(q, FIELD_OF[d.col], d.key).shown);
+      gNodes.selectAll('g.nd').classed('picked', (d) => !d.other && FE.has(q, FIELD_OF[d.col], valueOf(d)).shown);
       return;
     }
     picking = null;
@@ -362,7 +366,7 @@
     applyQuery(q, { keepSel: true });
     if (!S.sel && VIEW.pages) {   // added with shift, it may be on a later page: go there
       const col = COLS.find((x) => x.k === nd.col);
-      const i = VIEW.pages.findIndex((p) => p.convs.some((c) => col.key(c) === nd.key));
+      const i = VIEW.pages.findIndex((p) => p.convs.some((c) => col.keys(c).includes(nd.key)));
       if (i > 0) { S.page = i; S.sel = { type: 'node', key: nd.id }; render({ anim: 300 }); }
     }
   }
@@ -448,14 +452,14 @@
   }
   function moveTip(e) { placeTip(e); }
   function hideTip() { tip.classList.remove('on'); }
-  function pathTitle(p) { return p.ids.map((id) => (id.slice(2) === '*' ? 'Other' : id.slice(2))).join('  →  '); }
+  function pathTitle(p) { return p.ids.map((id) => (id.slice(2) === '*' ? 'Other' : id.slice(2) || '(controller not in these logs)')).join('  →  '); }
   function topTags(convs, most) {   // the rules behind a band or node, worst first
     const m = new Map();
     for (const c of convs) for (const g of D.J.tags[c.i]) if (g.points >= 10) m.set(g.id, g.points);
     return Array.from(m).sort((a, b) => b[1] - a[1]).slice(0, most || 3).map(([id]) => RULES[id].name);
   }
   function showTip(e, p) {
-    const n = d3.sum(p.convs, (c) => c.n), bad = d3.sum(p.convs, (c) => c.fail), says = topTags(p.convs);
+    const n = p.n, bad = p.fail, says = topTags(p.convs);
     tip.innerHTML = '<div class="t">' + esc(pathTitle(p)) + '</div>' +
       '<div class="r"><span>Sign-ins</span><b>' + fmtInt(n) + '</b></div>' +
       (bad ? '<div class="r"><span>Failed</span><b>' + fmtInt(bad) + '</b></div>' : '') +
@@ -466,11 +470,11 @@
     placeTip(e);
   }
   function showNodeTip(e, nd) {
-    const title = nd.other ? fmtInt(nd.count) + ' other ' + OTHER_OF[nd.col] + '. Click to spread them over more pages' : nd.key + (nd.col === 'v' && svcLabel(nd.key).sub ? '  ' + svcLabel(nd.key).sub : '');
+    const title = nd.other ? fmtInt(nd.count) + ' other ' + OTHER_OF[nd.col] + '. Click to spread them over more pages' : nd.col === 'd' && !nd.key ? 'The controller that answered isn\'t in these logs' : nd.key + (nd.col === 'v' && svcLabel(nd.key).sub ? '  ' + svcLabel(nd.key).sub : '');
     tip.innerHTML = '<div class="t">' + esc(title) + '</div>' +
       '<div class="r"><span>' + (S.metric === 'failures' ? 'Failed' : 'Sign-ins') + '</span><b>' + fmtInt(nd.raw) + '</b></div>' +
-      '<div class="r"><span>Paths</span><b>' + fmtInt(nd.convN) + '</b></div>' + (nd.score ? '<div class="r"><span>Worst score</span><b>' + nd.score + '</b></div>' : '') +
-      (nd.other ? '' : '<div class="r"><span>' + (FE.has(S.query, FIELD_OF[nd.col], nd.key).shown ? 'Click to take it out of the filter' : 'Click to filter to it; hold Shift to pick several') + '</span></div>');
+      '<div class="r"><span>Paths</span><b>' + fmtInt(nd.convs.size) + '</b></div>' + (nd.col === 'v' && !nd.other && D.type.get(nd.key) === 1 ? '<div class="r"><span>' + (nd.own ? 'Its own log shows the sign-ins' : 'Asked for. Its own log isn\'t here to confirm it') + '</span></div>' : '') + (nd.score ? '<div class="r"><span>Worst score</span><b>' + nd.score + '</b></div>' : '') +
+      (nd.other ? '' : '<div class="r"><span>' + (FE.has(S.query, FIELD_OF[nd.col], valueOf(nd)).shown ? 'Click to take it out of the filter' : 'Click to filter to it; hold Shift to pick several') + '</span></div>');
     tip.classList.add('on');
     placeTip(e);
   }
@@ -481,7 +485,7 @@
     const L = D.log, st = D.stats, zeek = d3.sum(Object.values(L.zeekCounts));
     const from = Array.from(new Set(st.files.map((f) => f.format))).join(', ');
     const parts = [
-      '<span><b>' + esc(D.name) + '</b> · ' + (D.demo ? 'synthetic' : esc(from)) + '</span>',
+      '<span><button class="files" id="files" title="The files that are open: add, remove or save them">' + esc(D.name) + '</button> · ' + (D.demo ? 'synthetic' : esc(from)) + '</span>',
       '<span title="' + esc(Object.entries(L.counts).map(([k, v]) => k + ' ' + EVENT[k] + ': ' + fmtInt(v)).join('\n') + (zeek ? '\nZeek: ' + fmtInt(zeek) : '') + '\nOther events skipped: ' + fmtInt(st.other)) + '">' + fmtInt(L.n) + ' sign-in events</span>',
       '<span>' + fmtDur(D.t1 - D.t0) + ' from ' + fmtStamp(D.t0) + ' ' + (isUTC() ? 'UTC' : 'local time') + '</span>',
     ];
@@ -492,6 +496,6 @@
     parts.push(D.ready ? '<button class="chip" id="baseline" aria-pressed="true" title="Compared with ' + esc(D.ready.name) + '. Click to stop">Baseline: ' + fmtDur(D.ready.span) + ' ✕</button>'
       : '<button class="chip" id="baseline" title="Learn what is usual from an older log, for the first-time and sudden-change rules">Add a baseline</button>');
     if (st.bad + st.missing + st.badChunks) parts.push('<span class="err" title="' + esc((st.badChunks ? plural(st.badChunks, 'damaged 64 KB chunk') + ' skipped. ' : '') + (st.missing ? plural(st.missing, 'record') + ' the file says it holds could not be read. ' : '') + (st.bad ? plural(st.bad, 'record') + ' made no sense.' : '')) + '">' + (st.bad + st.missing ? plural(st.bad + st.missing, 'record') + ' unreadable' : plural(st.badChunks, 'damaged chunk')) + '</span>');
-    if (st.bareTime) parts.push('<span title="The times in this file name no time zone, so they are read as UTC">times assumed UTC</span>');
+    if (st.bareTime) parts.push('<span title="The times in this file name no time zone, so they are read as UTC">times read as UTC</span>');
     $('#sub').innerHTML = parts.join('');
   }

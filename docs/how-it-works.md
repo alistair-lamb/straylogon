@@ -4,13 +4,14 @@
 
 ```
 Security.evtx ─► winevtx, one 64 KB chunk at a time ─┐
-XML, JSON, CSV, Splunk text ─► fields.js ────────────┼─► collect.js ─► rules.js ─► viewer
+XML, JSON, CSV, Splunk text ─► fields.js ────────────┼─► session.js ─► collect.js ─► rules.js ─► viewer
 Zeek kerberos.log, ntlm.log ─────────────────────────┘   (all of this in a Web Worker)
 ```
 
 - **`readers.js`** opens files a piece at a time and keeps only the nine event IDs it uses.
 - **`fields.js`** turns every export's names into the ones in Microsoft's event XML. Fields are read by name, and any may be missing.
-- **`collect.js`** stores events as columns of numbers, then works out who, from where and to what.
+- **`session.js`** keeps each open file apart, so one can be added, removed or given another time zone without reading the rest again. It also writes the merged export.
+- **`collect.js`** merges the files, stores events as columns of numbers, then works out who, from where and to what.
 - **`rules.js`** reads the events once in time order, remembering what each account, machine and service normally does.
 - **`src/app/`** is the viewer, built on strayflow's.
 
@@ -22,7 +23,7 @@ Zeek kerberos.log, ntlm.log ─────────────────�
 | 4768 | ticket-granting tickets: rules and details, hidden by default |
 | 4770 | renewals: details, and proof a ticket-granting ticket existed |
 | 4771, 4625, failed 4768 | failures |
-| 4776 | NTLM checked by a controller. It names the workstation, not the server, so these go to a node called NTLM |
+| 4776 | NTLM checked by a controller. It names the workstation, not the server, so its target is "NTLM, server not named" until the server's log is added |
 | 4624 | sign-ins to the machine that logged them |
 | 4648 | explicit credentials |
 | 4672 | privileged sign-ins, joined to the 4624 with the same logon ID |
@@ -31,7 +32,9 @@ Zeek kerberos.log, ntlm.log ─────────────────�
 
 - 4769 and 4624 are joined on `LogonGuid`; the all-zero GUID joins nothing. The server's 4624 is the one counted, because it shows the ticket was used. One ticket is often used many times.
 - An NTLM sign-in's 4776 and 4624, a failure's 4771 and 4625, and a 4648 and the sign-in it caused are matched on account and a few seconds.
-- A record in two files counts once.
+- A record in two files counts once. It's found by machine, record number and event ID, with times within a second. If a copy has no record number: by machine, second, event, account, address, port and service, only between files and one for one, so two real sign-ins in the same second stay two.
+- `DC01` and `DC01.corp.example` are one machine, unless two domains here each have a DC01.
+- Files merge in an order that doesn't depend on which was opened first, so adding them one by one gives the same scores as opening them together.
 
 ## Who is who
 
@@ -40,9 +43,9 @@ Zeek kerberos.log, ntlm.log ─────────────────�
 
 ## Limits
 
-- Largest log tried: 10 GB with 14.9 million sign-in events, in 250 seconds and about 2.5 GB of memory. Memory follows the number of sign-in events, not the file's size: roughly 170 bytes each at the peak. The ceiling wasn't found.
+- Largest log tried: 10 GB with 14.9 million sign-in events, in 250 seconds and about 2.5 GB of memory. Memory follows the number of sign-in events, not the file's size: roughly 170 bytes each at the peak, plus about 100 to keep the open files ready for the next one. The ceiling wasn't found.
 - `winevtx` skips records it can't read without saying so. The page compares each chunk's own count with what came out and shows the difference.
-- Times with no zone are read as UTC, and the page says so.
+- In the hour a clock repeats when daylight saving ends, a time with no zone is taken as the first of the two.
 - Zeek doesn't record the pre-authentication type, so AS-REP roasting can't be seen in its logs.
 - When a Zeek ticket names `HTTP/web01`, it's counted as the computer's own service. Service accounts behind HTTP are missed.
 

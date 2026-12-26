@@ -9,7 +9,7 @@ import { winevtxScript } from './winevtx.mjs';
 const require = createRequire(import.meta.url);
 require('../src/bytes.js');
 new vm.Script(winevtxScript(), { filename: 'winevtx' }).runInThisContext();
-export const Fields = require('../src/fields.js'), Collect = require('../src/collect.js'), Readers = require('../src/readers.js');
+export const Fields = require('../src/fields.js'), Collect = require('../src/collect.js'), Readers = require('../src/readers.js'), Session = require('../src/session.js');
 
 // a file on disk with the parts of the browser's File the readers use, read a piece at a time
 class Piece {

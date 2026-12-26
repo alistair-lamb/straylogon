@@ -15,8 +15,9 @@
   // ---- growable columns
   class Col {
     constructor(T) { this.T = T; this.a = new T(4096); this.n = 0; }
-    push(v) { if (this.n === this.a.length) { const b = new this.T(this.n * 2); b.set(this.a); this.a = b; } this.a[this.n++] = v; }
-    done() { return this.a.slice(0, this.n); }
+    grow(n) { if (this.n + n > this.a.length) { const b = new this.T(this.n + n); b.set(this.a.subarray(0, this.n)); this.a = b; } }
+    push(v) { if (this.n === this.a.length) { const b = new this.T(Math.max(4096, this.n * 2)); b.set(this.a); this.a = b; } this.a[this.n++] = v; }
+    done() { return this.n === this.a.length ? this.a : this.a.slice(0, this.n); }
   }
   // strings to numbers and back
   class Pool {
@@ -55,20 +56,20 @@
 
   function create() {
     const C = { t: new Col(Float64Array), id: new Col(Uint16Array), kind: new Col(Uint8Array), user: new Col(Int32Array), ip: new Col(Int32Array), ws: new Col(Int32Array), svc: new Col(Int32Array), host: new Col(Int32Array),
-      status: new Col(Uint32Array), enc: new Col(Uint8Array), skey: new Col(Uint8Array), pre: new Col(Uint8Array), lt: new Col(Uint8Array), auth: new Col(Uint8Array), flags: new Col(Uint8Array), file: new Col(Uint8Array),
-      g1: new Col(Uint32Array), g2: new Col(Uint32Array), l1: new Col(Uint32Array), l2: new Col(Uint32Array), rec: new Col(Float64Array), extra: new Col(Int32Array), opts: new Col(Uint32Array) };
-    const users = new Pool(), ips = new Pool(), wss = new Pool(), svcs = new Pool(), hosts = new Pool(), extras = new Pool();
-    ips.id(''); wss.id(''); svcs.id(''); extras.id('');
+      status: new Col(Uint32Array), enc: new Col(Uint8Array), skey: new Col(Uint8Array), pre: new Col(Uint8Array), lt: new Col(Uint8Array), auth: new Col(Uint8Array), flags: new Col(Uint8Array), file: new Col(Uint16Array), port: new Col(Uint16Array), sid: new Col(Int32Array), ssid: new Col(Int32Array), bare: new Col(Uint8Array),
+      g1: new Col(Uint32Array), g2: new Col(Uint32Array), g3: new Col(Uint32Array), g4: new Col(Uint32Array), l1: new Col(Uint32Array), l2: new Col(Uint32Array), rec: new Col(Float64Array), extra: new Col(Int32Array), opts: new Col(Uint32Array) };
+    const users = new Pool(), ips = new Pool(), wss = new Pool(), svcs = new Pool(), hosts = new Pool(), extras = new Pool(), sids = new Pool();
+    ips.id(''); wss.id(''); svcs.id(''); extras.id(''); sids.id('');
     const sidNames = new Map();                              // domain SID -> the names it goes by
     const link = (sid, name) => { if (!sid || !name) return; let s = sidNames.get(sid); if (!s) sidNames.set(sid, s = new Set()); if (s.size < 20) s.add(name); };
     const hostKinds = new Map();                             // host -> does it log what only a domain controller logs
-    const priv = { host: new Col(Int32Array), l1: new Col(Uint32Array), l2: new Col(Uint32Array) };
+    const priv = { host: new Col(Int32Array), l1: new Col(Uint32Array), l2: new Col(Uint32Array), t: new Col(Float64Array), rec: new Col(Float64Array), file: new Col(Uint16Array), bare: new Col(Uint8Array) };
     const counts = {}, zeekCounts = {};
-    let guidHash = [0, 0];
+    let words = [0, 0, 0, 0];
     function guid(v) {   // the all-zero GUID means "none"
       const s = F.str(v).replace(/[{}-]/g, '');
-      if (s.length < 16 || /^0+$/.test(s)) { guidHash = [0, 0]; return false; }
-      guidHash = [parseInt(s.slice(0, 8), 16) >>> 0, (parseInt(s.slice(8, 16), 16) ^ Math.imul(parseInt(s.slice(16, 24) || '0', 16), 31) ^ Math.imul(parseInt(s.slice(24, 32) || '0', 16), 17)) >>> 0];
+      if (s.length < 16 || /^0+$/.test(s)) { words = [0, 0, 0, 0]; return false; }
+      words = [0, 8, 16, 24].map((k) => parseInt(s.slice(k, k + 8) || '0', 16) >>> 0);
       return true;
     }
     function logonId(v) {
@@ -78,12 +79,13 @@
       return /^\d+$/.test(s) ? [Math.floor(+s / 4294967296) >>> 0, +s >>> 0] : [0, 0];
     }
 
-    function add(id, t, e, file) {
+    // one event. bare: its time named no zone
+    function add(id, t, e, file, bare) {
       const f = e.f, host = hosts.id(F.str(e.host).toLowerCase() || 'unknown');
       if (e.zeek) zeekCounts[e.ap ? 'AP' : id] = (zeekCounts[e.ap ? 'AP' : id] || 0) + 1; else counts[id] = (counts[id] || 0) + 1;
       if (id === 4672) {
         const l = logonId(f.SubjectLogonId !== undefined ? f.SubjectLogonId : f.TargetLogonId);
-        if (l[0] || l[1]) { priv.host.push(host); priv.l1.push(l[0]); priv.l2.push(l[1]); }
+        if (l[0] || l[1]) { priv.host.push(host); priv.l1.push(l[0]); priv.l2.push(l[1]); priv.t.push(t); priv.rec.push(e.rec || 0); priv.file.push(file || 0); priv.bare.push(bare ? 1 : 0); }
         return;
       }
       let status = F.num(f.Status), kind, flags = e.zeek ? FLAG.ZEEK : 0, svc = '', ws = '', extra = '';
@@ -139,41 +141,153 @@
       let sk = F.num(f.SessionKeyEncryptionType); if (sk === null || sk > 254) sk = NONE;
       let pre = F.num(f.PreAuthType); if (pre === null || pre > 254) pre = NONE;
       if (status) flags |= FLAG.FAIL;
-      if (guid(f.LogonGuid) || guid(f.TargetLogonGuid)) { /* guidHash is set */ }
-      C.t.push(t); C.id.push(id); C.kind.push(kind); C.file.push(file || 0);
+      if (guid(f.LogonGuid) || guid(f.TargetLogonGuid)) { /* words are set */ }
+      C.t.push(t); C.id.push(id); C.kind.push(kind); C.file.push(file || 0); C.bare.push(bare ? 1 : 0); C.port.push(F.num(f.IpPort) || 0); C.sid.push(sids.id(sid)); C.ssid.push(sids.id(id === 4768 && F.str(f.ServiceSid).endsWith('-502') ? F.str(f.ServiceSid) : ''));
       C.user.push(users.id((sys ? '*' : '') + name.toLowerCase() + '\n' + dom)); C.ip.push(ips.id(ip)); C.ws.push(wss.id(ws.toUpperCase())); C.svc.push(svcs.id(svc)); C.host.push(host);
       C.status.push(status); C.enc.push(enc); C.skey.push(sk); C.pre.push(pre); C.lt.push(lt > 254 ? NONE : lt); C.auth.push(auth); C.flags.push(flags);
-      C.g1.push(guidHash[0]); C.g2.push(guidHash[1]); C.l1.push(l[0]); C.l2.push(l[1]); C.rec.push(e.rec || 0); C.extra.push(extras.id(extra)); C.opts.push(F.num(f.TicketOptions) || 0);
+      C.g1.push(words[0]); C.g2.push(words[1]); C.g3.push(words[2]); C.g4.push(words[3]); C.l1.push(l[0]); C.l2.push(l[1]); C.rec.push(e.rec || 0); C.extra.push(extras.id(extra)); C.opts.push(F.num(f.TicketOptions) || 0);
+    }
+
+    // What one file held, kept as it is so files can be added, taken away or given another time zone without reading any of
+    // them again. About 100 bytes an event.
+    function part() {
+      const c = {}, pv = {};
+      for (const k of Object.keys(C)) { c[k] = C[k].done(); C[k] = null; }
+      for (const k of Object.keys(priv)) pv[k] = priv[k].done();
+      const span = (t, b, a) => { for (let i = 0; i < t.length; i++) { if (t[i] < a[0]) a[0] = t[i]; if (t[i] > a[1]) a[1] = t[i]; if (b[i]) a[2]++; } return a; };
+      const at = span(pv.t, pv.bare, span(c.t, c.bare, [Infinity, -Infinity, 0]));
+      return { n: c.t.length, t0: at[0], t1: at[1], bare: at[2], cols: c, priv: pv, users: users.list, ips: ips.list, wss: wss.list, svcs: svcs.list, hosts: hosts.list, extras: extras.list, sids: sids.list,
+        sidNames: Array.from(sidNames, ([k, v]) => [k, Array.from(v)]), kinds: Array.from(hostKinds.keys()), counts, zeekCounts };
+    }
+    // Copies a file's events in after the ones already here. shift: its clock's time to UTC, for times that named no zone.
+    let files = 0;
+    function take(p, file, shift) {
+      files++;
+      const map = (list, pool) => Int32Array.from(list, (x) => pool.id(x));
+      const m = { user: map(p.users, users), ip: map(p.ips, ips), ws: map(p.wss, wss), svc: map(p.svcs, svcs), host: map(p.hosts, hosts), extra: map(p.extras, extras) }, sm = map(p.sids, sids);
+      m.sid = m.ssid = sm;
+      const copy = (from, to) => {
+        for (const k of Object.keys(to)) {
+          const src = from[k], n = src.length, col = to[k]; col.grow(n);
+          const a = col.a, o = col.n, mm = m[k];
+          if (k === 'file') a.fill(file, o, o + n); else if (mm) for (let i = 0; i < n; i++) a[o + i] = mm[src[i]]; else a.set(src, o);
+          if (k === 't' && shift) { const b = from.bare; for (let i = 0; i < n; i++) if (b[i]) a[o + i] = shift(src[i]); }
+          col.n = o + n;
+        }
+      };
+      for (const c of Object.values(C).concat(Object.values(priv))) if (!c.n) c.a = new c.T(0);
+      copy(p.cols, C); copy(p.priv, priv);
+      for (const [k, v] of p.sidNames) for (const x of v) link(k, x);
+      for (const h of p.kinds) hostKinds.set(m.host[h], true);
+      for (const [to, from] of [[counts, p.counts], [zeekCounts, p.zeekCounts]]) for (const k of Object.keys(from)) to[k] = (to[k] || 0) + from[k];
     }
 
     // ------------------------------------------------------------ once everything is read
-    function finish() {
+    // DC01 and DC01.corp.example.local are one machine, when only one domain here has a DC01
+    function sameHosts() {
+      const full = new Map(), plain = (h) => !h.includes('.') && !h.includes(':') && h !== 'unknown';
+      hosts.list.forEach((h, i) => { if (/[a-z]/.test(h) && h.includes('.') && !h.startsWith('zeek:')) { const s = h.slice(0, h.indexOf('.')); full.set(s, full.has(s) ? -1 : i); } });
+      const to = Int32Array.from(hosts.list, (h, i) => (plain(h) && full.get(h) >= 0 ? full.get(h) : i));
+      if (to.every((x, i) => x === i)) return;
+      for (const c of [C.host, priv.host]) for (let i = 0; i < c.n; i++) c.a[i] = to[c.a[i]];
+      for (const h of Array.from(hostKinds.keys())) hostKinds.set(to[h], true);
+    }
+
+    // The events as columns: in time order, whatever order the files and their rows came in (Splunk gives the newest
+    // first), and each record once.
+    // A record that's in two files is found in two ways. By its number: the same machine, record number and event ID
+    // within a second (an export may have rounded the time; the time is checked because a rebuilt machine counts from the
+    // start again). Without a number: the same machine, second, event, account, address, port and service, but only
+    // between files and one for one, because two events that look alike in one file really are two.
+    function settle() {
+      sameHosts();
       const R = {};
       for (const k of Object.keys(C)) { R[k] = C[k].done(); C[k] = null; }
       let n = R.t.length;
-      const notes = {};
-      // in time order, whatever order the files and their rows came in (Splunk gives the newest first)
+      const t = R.t, rec = R.rec, host = R.host, id = R.id, file = R.file, notes = { duplicates: 0, dupOf: {} };
       let sorted = true;
-      for (let i = 1; i < n; i++) if (R.t[i] < R.t[i - 1]) { sorted = false; break; }
+      for (let i = 1; i < n; i++) if (t[i] < t[i - 1]) { sorted = false; break; }
       let order = null;
       if (!sorted) {
+        const rank = new Int32Array(hosts.list.length); hosts.list.map((h, i) => [h, i]).sort((a, b) => (a[0] < b[0] ? -1 : 1)).forEach(([, i], r) => { rank[i] = r; });
         order = new Uint32Array(n);
         for (let i = 0; i < n; i++) order[i] = i;
-        const t = R.t, rec = R.rec;
-        order.sort((a, b) => t[a] - t[b] || rec[a] - rec[b] || a - b);
+        order.sort((a, b) => t[a] - t[b] || rec[a] - rec[b] || rank[host[a]] - rank[host[b]] || id[a] - id[b] || a - b);
       }
-      // the same record twice: overlapping exports, or a file opened twice
       const at = (i) => (order ? order[i] : i);
-      const keep = new Uint32Array(n);
-      let m = 0, dup = 0;
-      for (let i = 0; i < n; i++) {
-        const a = at(i);
-        let same = false;
-        if (R.rec[a]) for (let j = m - 1; j >= 0 && m - j < 200; j--) { const b = keep[j]; if (R.t[b] !== R.t[a]) break; if (R.rec[b] === R.rec[a] && R.host[b] === R.host[a] && R.id[b] === R.id[a] && R.user[b] === R.user[a] && R.svc[b] === R.svc[a]) { same = true; break; } }
-        if (same) dup++; else keep[m++] = a;
+      const dead = new Uint8Array(n);
+      const unknown = hosts.m.get('unknown');
+      const kill = (i) => { dead[i] = 1; notes.duplicates++; notes.dupOf[file[i]] = (notes.dupOf[file[i]] || 0) + 1; const z = R.flags[i] & FLAG.ZEEK, c = z ? zeekCounts : counts; c[id[i]]--; };
+      // of two copies, the one that says more stays
+      const says = (i) => (R.enc[i] !== NONE) + (R.pre[i] !== NONE) + (R.lt[i] !== NONE) + (R.skey[i] !== NONE) + (R.ip[i] > 0) + (R.port[i] > 0) + (R.g1[i] > 0) + (R.sid[i] > 0) + (R.extra[i] > 0) + (R.opts[i] > 0) + (rec[i] > 0) + (t[i] % 1 !== 0);
+      const alike = (a, b) => R.user[a] === R.user[b] && R.svc[a] === R.svc[b];
+      let bareRec = false;
+      if (files > 1) {
+        const seen = new Table(n);
+        for (let q = 0; q < n; q++) {
+          const i = at(q);
+          if (!rec[i]) { bareRec = true; continue; }
+          const a = rec[i] >>> 0, b = (host[i] * 65536 + id[i]) >>> 0, j = seen.get(a, b);
+          if (j >= 0 && t[i] - t[j] <= 1 && rec[j] === rec[i] && (host[i] !== unknown || alike(i, j))) {
+            if (file[i] !== file[j] && says(i) > says(j)) { kill(j); seen.set(a, b, i); } else kill(i);
+          } else seen.set(a, b, i);
+        }
+      } else {   // one file: only an export that lists a record twice, so look back over the same instant and no further
+        const live = []; let from = 0;
+        for (let q = 0; q < n; q++) {
+          const i = at(q);
+          if (live.length > from && t[live[from]] !== t[i]) { live.length = 0; from = 0; }
+          if (rec[i]) { let same = false; for (let k = live.length - 1; k >= Math.max(0, live.length - 200); k--) { const j = live[k]; if (rec[j] === rec[i] && host[j] === host[i] && id[j] === id[i] && alike(i, j)) { same = true; break; } } if (same) { kill(i); continue; } }
+          live.push(i);
+        }
       }
-      if (dup || order) { for (const k of Object.keys(R)) { const src = R[k], out = new src.constructor(m); for (let i = 0; i < m; i++) out[i] = src[keep[i]]; R[k] = out; } n = m; }
-      notes.duplicates = dup;
+      if (bareRec) {
+        const plain = Int32Array.from(users.list, (u) => names1.id(u.slice(0, u.lastIndexOf('\n')))), low = Int32Array.from(svcs.list, (x) => names1.id(x.toLowerCase()));
+        for (let q = 0; q < n;) {
+          const sec = Math.floor(t[at(q)]); let z = q, any = false;
+          while (z < n && Math.floor(t[at(z)]) === sec) { if (!rec[at(z)]) any = true; z++; }
+          if (any) {
+            const by = new Map();
+            for (const numbered of [true, false]) for (let k = q; k < z; k++) {   // records with a number first: they're known to differ
+              const i = at(k);
+              if (dead[i] || (rec[i] > 0) !== numbered) continue;
+              const key = host[i] + '|' + id[i] + '|' + plain[R.user[i]] + '|' + low[R.svc[i]] + '|' + R.ip[i] + '|' + R.ws[i] + '|' + R.status[i];
+              let l = by.get(key); if (!l) by.set(key, l = []);
+              let hit = null;
+              if (!numbered) for (const x of l) {
+                if (x.files.has(file[i])) continue;
+                const p1 = R.port[i], p2 = R.port[x.i];
+                if (p1 === p2) { hit = x; break; } else if ((!p1 || !p2) && !hit) hit = x;
+              }
+              if (!hit) { l.push({ i, files: new Set([file[i]]) }); continue; }
+              hit.files.add(file[i]);
+              if (says(i) > says(hit.i)) { if (!rec[i]) rec[i] = rec[hit.i]; kill(hit.i); hit.i = i; } else kill(i);
+            }
+          }
+          q = z;
+        }
+      }
+      if (notes.duplicates || order) {
+        const keep = new Uint32Array(n - notes.duplicates); let m = 0;
+        for (let q = 0; q < n; q++) { const i = at(q); if (!dead[i]) keep[m++] = i; }
+        for (const k of Object.keys(R)) { const src = R[k], out = new src.constructor(m); for (let i = 0; i < m; i++) out[i] = src[keep[i]]; R[k] = out; }
+        n = m;
+      }
+      const P = {}; for (const k of Object.keys(priv)) P[k] = priv[k].done();
+      if (files > 1 && P.t.length) {
+        const seen = new Table(P.t.length), left = [];
+        for (let i = 0; i < P.t.length; i++) { const a = P.rec[i] >>> 0, b = P.host[i] >>> 0, j = P.rec[i] ? seen.get(a, b) : -1; if (j >= 0 && Math.abs(P.t[i] - P.t[j]) <= 1) { counts[4672]--; continue; } if (P.rec[i]) seen.set(a, b, i); left.push(i); }
+        if (left.length < P.t.length) for (const k of Object.keys(P)) { const src = P[k]; P[k] = src.constructor.from(left, (i) => src[i]); }
+      }
+      return { R, P, n, notes };
+    }
+    const names1 = new Pool();
+
+    function finish() {
+      const { R, P, n, notes } = settle();
+      // the join key: a GUID's or a ticket hash's 128 bits in two numbers
+      for (let i = 0; i < n; i++) if (R.g3[i] || R.g4[i]) R.g2[i] = (R.g2[i] ^ Math.imul(R.g3[i], 31) ^ Math.imul(R.g4[i], 17)) >>> 0;
+      R.g3 = R.g4 = null;
 
       // ---- domains: every name a domain goes by gets one label
       const parent = new Map(), find = (d) => { let x = d; while (parent.get(x) !== x) { if (!parent.has(x)) parent.set(x, x); x = parent.get(x); } return x; };
@@ -305,7 +419,7 @@
         const k = R.kind[i], h = R.host[i];
         if (k === KIND.TGT || k === KIND.PREFAIL) svc[i] = krbtgt;
         else if (k === KIND.TICKET || k === KIND.TICKETFAIL || k === KIND.RENEW) svc[i] = service(R.svc[i], h);
-        else if (k === KIND.NTLM) svc[i] = isDC[h] ? place('NTLM@' + places.list[hostKey[h]], 4) : place(places.list[hostKey[h]], 1);
+        else if (k === KIND.NTLM) svc[i] = isDC[h] ? place('NTLM', 4) : place(places.list[hostKey[h]], 1);
         else if (k === KIND.EXPLICIT) { const s = svcs.list[R.svc[i]]; const nm = !s || /^localhost$/i.test(s) || LOCAL(s) ? places.list[hostKey[h]] : s.includes('/') ? s.split('/')[1].split(':')[0] : s; const ip = cleanIP(nm); svc[i] = place(ip ? machineAt(ips.m.get(ip), R.t[i]) || ip : machineKey(nm, null), 1); if (svc[i] === src[i]) R.flags[i] |= FLAG.SELF; }
         else svc[i] = place(places.list[hostKey[h]] !== undefined ? places.list[hostKey[h]] : short(hosts.list[h]), 1);
       }
@@ -319,6 +433,16 @@
       const common = new Set();                             // a controller whose log isn't here, software deployment and the like
       if (allMachines.size >= 10) for (const [s, a] of askers) if (!dcs.has(s) && a.size >= allMachines.size * 0.4) common.add(s);
 
+      // ---- which controller answered. A controller's own events say so; a server's sign-in takes it from the ticket or the
+      // NTLM check it's joined to, below. -1: that controller's log isn't here, or the server checked the account itself.
+      const via = new Int32Array(n).fill(-1);
+      for (let i = 0; i < n; i++) {
+        const k = R.kind[i], h = R.host[i];
+        if (!(k <= KIND.TICKETFAIL || (k === KIND.NTLM && isDC[h]))) continue;
+        if (hostKey[h] >= 0) via[i] = hostKey[h];
+        else { const ip = cleanIP(hosts.list[h].slice(5)); via[i] = places.id((ip && machineAt(ip, R.t[i])) || ip || hosts.list[h].slice(5)); }   // Zeek saw the controller's address
+      }
+
       // ---- one sign-in, one row. The server's own record of it (4624, 4625) is the one kept, because it says the ticket
       // was used and how; the domain controller's copy is absorbed into it.
       const to = new Int32Array(n).fill(-1);
@@ -326,7 +450,8 @@
       for (let i = 0; i < n; i++) if (R.kind[i] === KIND.TICKET && (R.g1[i] || R.g2[i])) gn++;
       const tickets = new Table(gn);
       for (let i = 0; i < n; i++) if (R.kind[i] === KIND.TICKET && (R.g1[i] || R.g2[i])) tickets.set(R.g1[i], R.g2[i], i);
-      const absorb = (i, j) => { R.flags[i] |= FLAG.ABSORBED; to[i] = j; };
+      const absorb = (i, j) => { R.flags[i] |= FLAG.ABSORBED; to[i] = j; if (via[j] < 0) via[j] = via[i]; };
+      const late = new Map();                               // a server's clock against the controllers', from sign-ins both logged
       const joins = { ticket: 0, ntlm: 0, fail: 0, explicit: 0 };
       const drop = new Uint8Array(n);
       for (let i = 0; i < n; i++) {
@@ -339,7 +464,12 @@
         R.flags[j] |= FLAG.USED;
         if (ap) { drop[i] = 1; joins.ticket++; continue; }
         if (svc[i] !== svc[j] && svcType[svc[j]] === 1) continue;            // the same GUID against another server: leave both
-        if (!(R.flags[j] & FLAG.ABSORBED)) { absorb(j, i); joins.ticket++; }
+        if (via[i] < 0) via[i] = via[j];
+        if (!(R.flags[j] & FLAG.ABSORBED)) {
+          absorb(j, i); joins.ticket++;
+          const d = R.t[i] - R.t[j];
+          if (R.host[i] !== R.host[j] && Math.abs(d) < 400 && !(R.flags[i] & FLAG.ZEEK)) { let l = late.get(R.host[i]); if (!l) late.set(R.host[i], l = []); if (l.length < 5000) l.push(d); }
+        }
         // the server often logs no address for a Kerberos sign-in that the DC saw coming
         if (!R.ip[i] && !R.ws[i] && R.ip[j]) src[i] = src[j];
         R.flags[i] |= R.flags[j] & FLAG.EXPLICIT;
@@ -369,7 +499,6 @@
       near((i) => R.kind[i] === KIND.EXPLICIT && free(i), (j) => free(j) && (R.kind[j] === KIND.LOGON || failOf(j) || R.kind[j] === KIND.TICKET) && ((i) => svc[i] === svc[j]), 5, 'explicit');
 
       // ---- 4672: which sign-ins got administrator rights
-      const P = { host: priv.host.done(), l1: priv.l1.done(), l2: priv.l2.done() };
       let privileged = 0;
       if (P.host.length) {
         const T = new Table(P.host.length);
@@ -401,6 +530,14 @@
       const fill = start.slice();
       for (let i = 0; i < n; i++) rows[fill[conv[i]]++] = i;
 
+      // the same again by controller: each conversation has a leg through each one that answered
+      const legs = new Map(), leg = new Int32Array(n), lc = [], lv = [];
+      for (let i = 0; i < n; i++) { const key = conv[i] * (S + 1) + via[i] + 1; let l = legs.get(key); if (l === undefined) { legs.set(key, l = lc.length); lc.push(conv[i]); lv.push(via[i]); } leg[i] = l; }
+      // was the target's own log there to confirm it, or is it only what the controller was asked for?
+      const own = new Uint8Array(cs.length);
+      for (let i = 0; i < n; i++) if ((R.kind[i] === KIND.LOGON || R.kind[i] === KIND.LOGONFAIL) && !(R.flags[i] & FLAG.ZEEK)) own[conv[i]] = 1;
+      notes.clocks = Array.from(late).filter(([, l]) => l.length >= 5).map(([h, l]) => ({ host: hostKey[h], gap: l.sort((a, b) => a - b)[l.length >> 1], n: l.length })).filter((x) => Math.abs(x.gap) >= 2);
+
       // which servers' own logs are here, and for how long: without one, nobody can say whether a ticket was used
       const logs = hosts.list.map((h, i) => ({ host: h, key: hostKey[i], dc: isDC[i], from: Infinity, to: -Infinity, logons: 0, n: 0 }));
       for (let i = 0; i < n; i++) { const l = logs[R.host[i]]; l.n++; if (R.t[i] < l.from) l.from = R.t[i]; if (R.t[i] > l.to) l.to = R.t[i]; if (R.id[i] === 4624 && !(R.flags[i] & FLAG.ZEEK)) l.logons++; }
@@ -408,14 +545,41 @@
       return {
         n, t0: n ? R.t[0] : 0, t1: n ? R.t[n - 1] : 0,
         t: R.t, id: R.id, kind: R.kind, status: R.status, enc: R.enc, skey: R.skey, pre: R.pre, lt: R.lt, auth: R.auth, flags: R.flags, host: R.host, ip: R.ip, ws: R.ws, extra: R.extra, rec: R.rec, opts: R.opts,
-        src, user, svc, hide, to, conv, rows, start, convSrc: Int32Array.from(cs), convUser: Int32Array.from(cu), convSvc: Int32Array.from(cv),
+        src, user, svc, hide, to, conv, rows, start, convSrc: Int32Array.from(cs), convUser: Int32Array.from(cu), convSvc: Int32Array.from(cv), via, leg, legConv: Int32Array.from(lc), legVia: Int32Array.from(lv), own,
         accounts: names.list, places: places.list, svcType: Uint8Array.from(places.list, (_, i) => svcType[i] || 0), hosts: hosts.list, ips: ips.list, stations: wss.list, extras: extras.list,
         isMachine: Uint8Array.from(isMachine, Number), isSystem: Uint8Array.from(isSystem, Number), dcs: Array.from(dcs), common: Array.from(common), krbtgt, logs,
         domain: mainRoot ? label.get(mainRoot).text : '', domains: Array.from(dRows.keys()).map((r) => ({ label: label.get(r).text, names: Array.from(parent.keys()).filter((d) => find(d) === r) })),
         counts, zeekCounts, joins, privileged, notes: { ...notes, named, unnamed },
       };
     }
-    return { add, finish };
+    // the merged events with every name spelled out, one object each, for the export. each(event) gets { id, t, host, rec, file, zeek, ap, fail, f }
+    function spell(each) {
+      const { R, P, n } = settle(), hex = (x) => '0x' + x.toString(16), h8 = (x) => x.toString(16).padStart(8, '0');
+      const lid = (a, b) => (a ? '0x' + a.toString(16) + h8(b) : hex(b));
+      let p = 0; const order = Uint32Array.from(P.t, (_, i) => i).sort((a, b) => P.t[a] - P.t[b] || a - b);
+      const privs = (until) => { for (; p < order.length && P.t[order[p]] <= until; p++) { const i = order[p]; each({ id: 4672, t: P.t[i], host: hosts.list[P.host[i]], rec: P.rec[i], file: P.file[i], f: { SubjectLogonId: lid(P.l1[i], P.l2[i]) } }); } };
+      for (let i = 0; i < n; i++) {
+        privs(R.t[i]);
+        const id = R.id[i], u = users.list[R.user[i]], cut = u.lastIndexOf('\n'), zeek = (R.flags[i] & FLAG.ZEEK) !== 0, ap = zeek && R.kind[i] === KIND.LOGON && !u.slice(0, cut), name = u.slice(0, cut).replace(/^\*/, ''), f = {};
+        const set = (k, v) => { if (v !== '' && v !== undefined) f[k] = v; };
+        set('TargetUserName', name === '(no name)' ? '' : name); set('TargetDomainName', u.slice(cut + 1)); set('TargetSid', sids.list[R.sid[i]]); set('ServiceSid', sids.list[R.ssid[i]]);
+        const svc = svcs.list[R.svc[i]], ws = wss.list[R.ws[i]], x = extras.list[R.extra[i]];
+        if (id === 4648) set('TargetServerName', svc); else if (id < 4776 && id > 4700) set('ServiceName', svc);
+        set(id === 4776 ? 'Workstation' : 'WorkstationName', ws); set('IpAddress', ips.list[R.ip[i]]); if (R.port[i]) f.IpPort = R.port[i];
+        const st = R.status[i], fail = (R.flags[i] & FLAG.FAIL) !== 0;
+        if (st !== 0xffffffff && (st || (id !== 4624 && id !== 4648))) f.Status = hex(st);
+        if (R.enc[i] !== NONE) f.TicketEncryptionType = hex(R.enc[i]); if (R.skey[i] !== NONE) f.SessionKeyEncryptionType = hex(R.skey[i]); if (R.pre[i] !== NONE) f.PreAuthType = R.pre[i]; if (R.opts[i]) f.TicketOptions = hex(R.opts[i]);
+        if (R.lt[i] !== NONE) f.LogonType = R.lt[i];
+        if (id < 4700 && id !== 4648 && R.auth[i]) f.AuthenticationPackageName = [, 'Kerberos', 'NTLM', 'Other'][R.auth[i]];
+        if (R.g1[i] || R.g2[i] || R.g3[i] || R.g4[i]) { const g = h8(R.g1[i]) + h8(R.g2[i]) + h8(R.g3[i]) + h8(R.g4[i]); f.LogonGuid = zeek ? g : '{' + [g.slice(0, 8), g.slice(8, 12), g.slice(12, 16), g.slice(16, 20), g.slice(20)].join('-') + '}'; }
+        if (R.l1[i] || R.l2[i]) f.TargetLogonId = lid(R.l1[i], R.l2[i]);
+        if (x) f[R.flags[i] & FLAG.DELEGATED ? 'TransmittedServices' : id < 4700 ? 'ProcessName' : zeek ? 'Spn' : 'ClientAdvertizedEncryptionTypes'] = x;
+        each({ id, t: R.t[i], host: hosts.list[R.host[i]], rec: R.rec[i], file: R.file[i], zeek, ap, fail, f });
+      }
+      privs(Infinity);
+      return n + P.t.length;
+    }
+    return { add, part, take, finish, spell };
   }
 
   const api = { create, KIND, HIDE, FLAG, NONE, cleanIP, splitAccount, HOST_CLASS };
