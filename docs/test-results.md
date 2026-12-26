@@ -92,7 +92,17 @@ The first 16 days: 14,000 accounts, 14,000 machines and 35 million sign-ins, 7 m
 - A scan with pauses in it became one lead. 111 of the 176 were one machine trying one account on thousands of others on day 15. It isn't on the red team's list, but it should be flagged.
 - Accounts that came to a machine in one big burst no longer count as its regulars, so new ones a few days later still stand out. That took 55% to 78%, for one more lead.
 
-Nothing after day 16 has been looked at.
+**The clean exam: days 17 to 30.** Run once with rc.10, after the rules were finished, and nothing was changed because of it. 30 million sign-ins, starting from no history:
+
+| | Days 17 to 30 |
+|---|---|
+| Leads of 40 or more | 85, about six a day |
+| Red team paths at 40 or more | 25 of 45 (56%); 15 more scored 10 to 39, and 5 nothing |
+| Where the red team is in the list of leads | 5 and 57 |
+| Everyone else's paths at 40 or more | 770 of 247,903 (0.3%) |
+| Longest story | 5 leads, and the red team is in none |
+
+The noise held. Finding the red team was harder: it did far less in those two weeks, 60 sign-ins against 689 in the first 16 days, and quiet work is what these rules are weakest at. With only 45 paths, a few either way move the percentage a lot. rc.8 wasn't run on these days.
 
 **What it still misses:** 28 red team paths score nothing. 15 of those are from days 2 and 3, when it's still learning what's usual, and the rest are mostly the red team going back to where it had been. Another 48 score 10 to 39, too little to be a lead of their own.
 
