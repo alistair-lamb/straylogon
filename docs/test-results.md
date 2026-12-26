@@ -158,6 +158,18 @@ What they share isn't in any one sign-in. People sign in to servers; intruders g
 
 All of that gain is `bad-company`, and nearly all of this red team's work came from a single machine. An intruder who moves around would gain less from it. The other three brought none of its other paths up to 40: only six were a first visit to somebody's computer.
 
+**Days 17 to 30**, which none of the four rules were made with. Run once with rc.11, and nothing was changed because of it:
+
+| | rc.10 | rc.11 |
+|---|---|---|
+| Red team paths at 40 or more, of 45 | 25 (56%) | 33 (73%) |
+| Red team paths with no points | 5 | 5 |
+| Leads of 40 or more | 85 | 97, about seven a day |
+| Leads with the red team in them, and their places | 2: 5, 57 | 3: 5, 28, 66 |
+| Everyone else's paths at 40 or more, of 247,903 | 770 | 808 |
+
+`bad-company` is on ten of the red team's paths and 26 of everyone else's. The other three rules are on none of the red team's, and made nine of the 97 leads. So the gain holds on days it wasn't made with, but it's the same red team, and a rule about working from one machine suits it.
+
 **So quiet intruders were planted** among the real sign-ins: made-up ones, with valid passwords and Kerberos, between machines and accounts drawn at random. Three draws, 40 of each kind in every one:
 
 | Planted | rc.10 | rc.11 |
@@ -174,7 +186,7 @@ rc.10 was run on one of the draws. Routes drawn at random are easier to spot tha
 
 **Nothing got worse elsewhere.** Of 20,609 paths in the public clips and made-up companies, these rules changed 13, and none reached 40 because of it: nine were quiet sign-ins from machines in the middle of a spraying clip (0 to 25), and four one administrator's first visits to two workstations (10 to 15), in a made-up company that's in there twice. Entra ID scores didn't change. 24 made-up ordinary companies gave no new lead.
 
-**Not tested yet:** days 17 to 30 with these rules, and any labelled Windows log that wasn't looked at while making them.
+**Not tested yet:** any labelled Windows log that wasn't looked at while making these rules.
 
 To plant them yourself, with the file that `tools/lanl.mjs pack` makes:
 

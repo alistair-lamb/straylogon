@@ -48,7 +48,7 @@ It ranks leads. It doesn't give verdicts.
 - A domain controller logs that a ticket was asked for, never that it was used. Add the server's log, or the page says "use not visible in these logs". Entra ID is the same: it gives out a token, and what was done with it is in the app's own log.
 - In a two-hour log everything is new, so nothing is called new.
 - **A patient intruder can stay under the line.** One stolen account that only goes to servers its owner always uses looks like its owner on a borrowed desk. That was tried, and it isn't found.
-- The rules were tuned on one real network, Los Alamos' published logs: about eight leads a day for 14,000 machines, with 90% of its red team's paths among them. Yours will differ. [What was tested, and what was missed](docs/test-results.md).
+- The rules were tuned on one real network, Los Alamos' published logs: about eight leads a day for 14,000 machines, with 90% of its red team's paths among them. On two more weeks that weren't used for tuning, it was 73%. Yours will differ. [What was tested, and what was missed](docs/test-results.md).
 
 ## Privacy
 
