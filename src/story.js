@@ -6,6 +6,9 @@
   'use strict';
   const { RULES, MEDIUM } = root.StraylogonRules || require('./rules.js');
   const Entra = root.StraylogonEntra || require('./entra.js');
+  const SHARED = 5;                                         // a source this many accounts use as a matter of course is shared, and so is an account with this many sources
+  const SOON = 2 * 86400, CROWD = 3;                        // a server that was reached says who came from it next only for a while, and only if few leads reached it
+  const READABLE = 30;                                      // nobody reads a story longer than this: past it, only the stronger links count
   const APART = 7 * 86400;                                  // further apart than this, sharing a name says little
   const MOST = 2000;                                        // every lead is compared with every other, so only the worst this many
   const isIP = (p) => /^[\d.]+$|^[0-9a-f:]+:[0-9a-f:]*$/i.test(p), net = (p) => (p.includes(':') ? p.split(':').slice(0, 4).join(':') + '::/64' : p.slice(0, p.lastIndexOf('.')) + '.0/24');
@@ -48,18 +51,30 @@
     return x;
   }
 
-  // why b goes with a, which came first; null when nothing says so
-  function link(a, b, L, servers) {
+  // Who uses what as a matter of course, from the paths with nothing against them. Everybody meets on a terminal server, and
+  // a shared account turns up everywhere, so neither says two leads are one person's work.
+  function usual(L, J) {
+    const on = new Map(), at = new Map(), pair = new Set(), put = (m, k, v) => { let s = m.get(k); if (!s) m.set(k, s = new Set()); s.add(v); };
+    const days = new Map(), bad = new Set(), name = (c) => L.places[L.convSrc[c]] + '\n' + L.accounts[L.convUser[c]], n = J.score.length, span = L.n ? (L.t[L.n - 1] - L.t[0]) / 86400 : 0, need = span < 3 ? 1 : 3;      // on three days, where the log is long enough to say
+    for (let c = 0; c < n; c++) if (J.score[c] >= MEDIUM) bad.add(name(c));
+    for (let c = 0; c < n; c++) if (J.score[c] < 10 && !bad.has(name(c))) { const k = name(c); for (let r = L.start[c]; r < (c + 1 < n ? L.start[c + 1] : L.rows.length); r++) put(days, k, Math.floor(L.t[L.rows[r]] / 86400)); }
+    for (const [k, d] of days) if (d.size >= need) { const [s, u] = k.split('\n'); put(on, s, u); put(at, u, s); pair.add(k); }
+    const many = (m, k) => { const s = m.get(k); return !!s && s.size >= SHARED; };
+    return { source: (s) => many(on, s), account: (u) => many(at, u), pair: (s, u) => pair.has(s + '\n' + u) };
+  }
+
+  // why b goes with a, which came first; null when nothing says so. w: { servers, usual, reached: leads that reached a server }
+  function link(a, b, w) {
     if (b.t0 - a.t1 > APART) return null;
-    for (const s of b.srcs) if (s !== '(unknown)' && a.srcs.has(s)) return { kind: 'src', name: s, says: 'from ' + s + ' as well' };
+    for (const s of b.srcs) if (s !== '(unknown)' && a.srcs.has(s) && (!w.usual.source(s) || (a.who && a.who === b.who))) return { kind: 'src', name: s, says: 'from ' + s + ' as well' };
     if (b.who && b.who !== '(no name)') {
-      if (a.who === b.who) return { kind: 'user', name: b.who, says: 'the same account, ' + b.who };
+      if (a.who === b.who && !w.usual.account(b.who)) return { kind: 'user', name: b.who, says: 'the same account, ' + b.who };
       if (a.in.has(b.who)) return { kind: 'user', name: b.who, says: b.who + ' had just been got into' };
       if (a.right.has(b.who)) return { kind: 'user', name: b.who, says: b.who + '\'s password had just been found' };
       if (a.took.has(b.who)) return { kind: 'roasted', name: b.who, says: 'a ticket to crack ' + b.who + '\'s password with had just been taken' };
       if (a.roasted.has(b.who)) return { kind: 'roasted', name: b.who, says: b.who + ' is one of the service accounts whose tickets were taken' };
     }
-    if (a.in.size === 0 || a.who) for (const s of b.srcs) if (a.svcs.has(s) && servers.has(s) && a.rule !== 'spray' && a.rule !== 'user-enum' && a.rule !== 'guessing') return { kind: 'hop', name: s, says: s + ' had just been reached' };
+    if (a.in.size === 0 || a.who) if (b.t0 - a.t1 <= SOON) for (const s of b.srcs) if (a.svcs.has(s) && w.servers.has(s) && w.reached.get(s) <= CROWD && !(b.who && w.usual.pair(s, b.who)) && a.rule !== 'spray' && a.rule !== 'user-enum' && a.rule !== 'guessing') return { kind: 'hop', name: s, says: s + ' had just been reached' };
     for (const n of b.net) if (a.net.has(n)) return { kind: 'net', name: n, says: 'from the same network, ' + n };
     return null;
   }
@@ -73,7 +88,7 @@
       guessing: () => n(d.n, 'wrong password') + ' for ' + who, kerberoast: () => who + ' asked for tickets to ' + n(d.services.size, 'service account'), 'asrep-roast': () => who + ' signed in with no pre-authentication',
       'fan-out': () => (x.who || 'it') + ' reached ' + n(d.servers.size, 'server'), sweep: () => who + ' reached ' + n(d.servers.size, 'server') + ' in seconds',
       'mfa-push': () => 'MFA prompts to ' + who + ' were turned down ' + d.n + ' times', 'mfa-probe': () => 'was stopped as ' + who + ', then tried ' + n(d.apps, 'app'), 'device-code': () => 'signed in as ' + who + ' with a device code', 'session-moved': () => who + '\'s session was used here too',
-      'new-machine': () => who + ' signed in from here for the first time', 'ntlm-switch': () => who + ' used NTLM instead of Kerberos', 'rc4-change': () => who + ' got an RC4 ticket where AES is normal', 'entra-risk': () => 'Entra ID called ' + who + '\'s sign-in risky',
+      'many-accounts': () => n(d.accounts.size, 'account') + ' signed in from here for the first time, one after another', 'new-machine': () => who + ' signed in from here for the first time', 'ntlm-switch': () => who + ' used NTLM instead of Kerberos', 'rc4-change': () => who + ' got an RC4 ticket where AES is normal', 'entra-risk': () => 'Entra ID called ' + who + '\'s sign-in risky',
     }[x.rule];
     return (s ? s() : who + ': ' + RULES[x.rule].name.toLowerCase()) + (x.in.size ? ', then got in' + (x.who && x.in.has(x.who) ? '' : ' as ' + list(x.in)) : '') + (x.right.size ? (x.in.size ? ' and' : ', and') + ' had the right password for ' + list(x.right) : '') + (x.took.size && x.rule !== 'asrep-roast' ? ', and took a ticket to crack for ' + list(x.took) : '');
   }
@@ -82,15 +97,22 @@
   function stories(all, L, J, min) {
     const servers = new Set(); L.places.forEach((p, i) => { if (L.svcType[i] === 1 && !L.dcs.includes(i)) servers.add(p); });   // controllers are where everyone goes, so meeting there says nothing
     const big = all.filter((l) => l.score >= (min === undefined ? MEDIUM : min)).slice(0, MOST).map((l) => facts(l, L, J)).sort((a, b) => a.t0 - b.t0 || b.l.score - a.l.score);
-    const up = big.map((_, i) => i), root1 = (i) => { while (up[i] !== i) i = up[i]; return i; }, why = big.map(() => null);
-    for (let j = 1; j < big.length; j++) for (let i = j - 1; i >= 0; i--) {
-      if (root1(i) === root1(j) && why[j]) continue;
-      const y = link(big[i], big[j], L, servers); if (!y) continue;
-      if (!why[j]) why[j] = y; up[root1(j)] = root1(i);
-    }
-    const by = new Map(); big.forEach((x, i) => { const r = root1(i); if (!by.has(r)) by.set(r, []); by.get(r).push([x, why[i]]); });
+    const reached = new Map(); for (const x of big) for (const s of x.svcs) reached.set(s, (reached.get(s) || 0) + 1);
+    const w = { servers, reached, usual: usual(L, J) };
+    // what's left out, from the weakest link up, when a story gets too long to read
+    const drop = [[], ['hop', 'net'], ['hop', 'net', 'user']];
+    const group = (xs, step) => {
+      const up = xs.map((_, i) => i), top = (i) => { while (up[i] !== i) i = up[i] = up[up[i]]; return i; }, why = xs.map(() => null), g = new Map(), no = new Set(drop[step]);
+      for (let j = 1; j < xs.length; j++) for (let i = j - 1; i >= 0; i--) {
+        if (why[j] && top(i) === top(j)) continue;
+        const y = link(xs[i], xs[j], w); if (!y || no.has(y.kind)) continue;
+        if (!why[j]) why[j] = y; up[top(j)] = top(i);
+      }
+      xs.forEach((x, i) => { const r = top(i); if (!g.has(r)) g.set(r, []); g.get(r).push([x, why[i]]); });
+      return Array.from(g.values()).flatMap((l) => (l.length > READABLE && step + 1 < drop.length ? group(l.map(([x]) => x), step + 1) : [l]));
+    };
     const out = [], used = new Set();
-    for (const g of by.values()) {
+    for (const g of group(big, 0)) {
       if (g.length < 2) continue;
       const from = []; for (const [x] of g) { const nets = new Set(x.net), s = nets.size === 1 && x.srcs.size > 1 ? nets : x.srcs.size > 3 ? [x.srcs.size + ' sources'] : x.srcs; for (const v of s) if (!from.includes(v) && !(isIP(v) && from.includes(net(v)))) from.push(v); }
       for (const [x] of g) used.add(x.l);

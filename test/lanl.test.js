@@ -26,7 +26,7 @@ test('2017: tickets keep the name of the machine that asked, and read into the l
 });
 
 test('the whole test in one command: reads the zipped file, finds the red team, names nobody', async () => {
-  const { test2015, thin, redRows } = await load, fs = require('node:fs'), os = require('node:os'), path = require('node:path'), zlib = require('node:zlib');
+  const { test2015, thin, redRows, readDays, readRed, pack, unpack } = await load, fs = require('node:fs'), os = require('node:os'), path = require('node:path'), zlib = require('node:zlib');
   const rows = [], day = 86400;
   for (let d = 0; d < 9; d++) for (let u = 0; u < 30; u++) for (let h = 0; h < 6; h++) {
     const t = d * day + 30000 + h * 3000 + u * 7, who = 'U' + u + '@DOM1';
@@ -40,14 +40,19 @@ test('the whole test in one command: reads the zipped file, finds the red team, 
   rows.sort((a, b) => a[0] - b[0]);
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'lanl-')), a = path.join(dir, 'auth.txt.gz'), r = path.join(dir, 'redteam.txt.gz');
   fs.writeFileSync(a, zlib.gzipSync(rows.map((x) => x[1]).join('\n') + '\n')); fs.writeFileSync(r, zlib.gzipSync(red.join('\n') + '\n'));
-  const out = await test2015(a, r);
-  assert.deepStrictEqual([out.days, out.red.sign_ins, out.red.paths, out.red.not_in_what_was_read, out.red_team_rows_by_day], ['3 to 9', 25, 25, 0, { 2: 1, 9: 25 }]);
+  const all = await test2015(a, r), out = all.runs[0];
+  assert.deepStrictEqual([all.runs.map((x) => x.days), out.red.sign_ins, out.red.paths, out.red.not_in_what_was_read, all.red_team_rows_by_day], [['1 to 9', '1 to 16'], 26, 25, 1, { 2: 1, 9: 25 }]);
   assert.strictEqual(out.red.high + out.red.medium, 25, JSON.stringify(out));
   assert.strictEqual(out.ordinary.high + out.ordinary.medium, 0);
-  assert.strictEqual(out.leads_40_or_more.first_red_team_one_is_number, 1);
-  assert.ok(out.kept < out.sign_ins / 3, 'repeats are kept once an hour');
-  assert.doesNotMatch(JSON.stringify(out), /U\d|C\d/);
-  assert.deepStrictEqual({ ...(await test2015(a, r, { gap: 0 })), kept: 0, seconds: 0, memory_mb: 0 }, { ...out, kept: 0, seconds: 0, memory_mb: 0 }, 'thinning changes no score');
+  assert.deepStrictEqual([out.leads_40_or_more.first_red_team_one_is_number, out.leads_40_or_more.red_team_ones_are_numbers], [1, [1]]);
+  assert.ok(out.kept < all.sign_ins / 3, 'repeats are kept once an hour');
+  assert.doesNotMatch(JSON.stringify(all), /U\d|C\d/);
+  const plain = (x) => x.runs.map((y) => ({ ...y, kept: 0, seconds: 0 }));
+  assert.deepStrictEqual(plain(await test2015(a, r, { gap: 0 })), plain(all), 'thinning changes no score');
+  const small = path.join(dir, 'days.bin.gz'); fs.writeFileSync(small, pack(await readDays(a, 1, 16), readRed(r)));
+  assert.deepStrictEqual(plain(await test2015(small)), plain(all), 'packed, it gives the same');
+  assert.throws(() => unpack(Buffer.from('{"format":"x"}\n')), /not a packed file/);
+  assert.deepStrictEqual((await test2015(a, r, { from: 3, to: 9 })).runs.map((x) => x.days), ['3 to 9']);
   await assert.rejects(test2015(a, r, { from: 20, to: 21 }), /no sign-ins/);
   await assert.rejects(test2015(path.join(dir, 'nope.gz'), r), /ENOENT/);
   fs.rmSync(dir, { recursive: true });

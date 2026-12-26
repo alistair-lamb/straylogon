@@ -202,3 +202,39 @@ test('sweep: ten servers in ten seconds', async () => {
   r = await run(reach('ana', '10.0.0.66', 40, 0, 0.5));
   assert.deepStrictEqual([r.tags(), r.score('ana')], [['sweep'], 40], 'one burst is counted once, not as fan-out too');
 });
+
+// ---- what's new to an account, not only what's a lot; and one machine with many accounts
+const known = (who, n) => who.flatMap((u, i) => usual(u, '10.0.1.' + (i + 1), n || 9));
+const team = many(8, (u) => u);
+test('many-accounts: five accounts that belong elsewhere, one machine, one day', async () => {
+  const hop = (n, t, gap) => team.slice(0, n).map((u, i) => ticket(u, '10.9.9.9', 'SRV0' + i + '$', t + i * (gap || 600))), owner = usual('owen', '10.9.9.9', 9);
+  let r = await run(known(team).concat(owner, hop(6, 5 * DAY)));
+  assert.ok(r.tags('10.9.9.9').includes('many-accounts') && r.score('10.9.9.9') >= 40, r.tags('10.9.9.9') + ' ' + r.score('10.9.9.9'));
+  assert.deepStrictEqual([r.J.findings.length, r.J.findings[0].d.accounts.size, r.score('10.0.1.')], [1, 6, 0]);
+  assert.ok((await run(known(team).concat(hop(6, 5 * DAY)))).score('10.9.9.9') < 40, 'a machine the log had never seen: maybe it\'s a new terminal server');
+  assert.ok(!(await run(known(team).concat(hop(4, 5 * DAY)))).tags().includes('many-accounts'), 'four');
+  assert.ok(!(await run(known(team).concat(hop(6, 5 * DAY, 10 * HOUR)))).tags().includes('many-accounts'), 'one every ten hours');
+  assert.ok(!(await run(known(team).concat(hop(6, DAY)))).tags().includes('many-accounts'), 'on day two everything is new');
+  r = await run(known(team).concat(days(9, (d) => Array.from({ length: 12 }, (_, i) => ticket('office' + i, '10.9.9.9', 'FILE01$', d + i * 60))), hop(6, 5 * DAY)));
+  assert.ok(!r.tags().includes('many-accounts'), 'a terminal server that twelve others use');
+});
+test('what began in a burst of new accounts doesn\'t become normal by lasting', async () => {
+  const hop = (t, svc) => team.map((u, i) => ticket(u, '10.9.9.9', svc + i + '$', t + i * 600));
+  const r = await run(known(team).concat(hop(5 * DAY, 'SRV0'), hop(8 * DAY, 'APPX')));
+  assert.ok(r.tags('10.9.9.9 > user3 > APPX3').includes('many-accounts'), r.tags('10.9.9.9 > user3 > APPX3') + '');
+});
+test('a burst over the servers an account always uses counts for less than one over new ones', async () => {
+  const slow = days(6, (d) => reach('ana', '10.0.0.5', 12, d, 4000)), at = 6 * DAY;
+  let r = await run(slow.concat(reach('ana', '10.0.0.5', 12, at, 0.5)));
+  assert.ok(!r.tags().includes('sweep'), 'its own twelve, only quickly');
+  r = await run(slow.concat(Array.from({ length: 12 }, (_, i) => ticket('ana', '10.0.0.5', 'NEW' + i + '$', at + i * 0.5))));
+  assert.ok(r.tags('NEW1').includes('sweep'), 'twelve it had never used');
+});
+test('first times say nothing for an account that has them every other day', async () => {
+  const roam = (d) => [tgt('ana', '10.' + (d / DAY + 1) + '.0.7', d + 60), ticket('ana', '10.' + (d / DAY + 1) + '.0.7', 'SRV' + d / DAY + '$', d + 90)];
+  const r = await run(usual('ana', '10.200.0.5', 9).concat(days(9, roam))); assert.deepStrictEqual(r.tags('ana'), []);
+  const once = await run(usual('ana', '10.200.0.5', 9).concat(roam(6 * DAY))); assert.deepStrictEqual(once.tags('ana').sort(), ['new-machine', 'new-service']);
+});
+test('guessing from the account\'s own machine counts for half', async () => {
+  const r = await run(usual('ana', '10.0.0.5').concat(wrong('ana', '10.0.0.5', 15, 5 * DAY))); assert.deepStrictEqual([r.tags('ana'), r.score('ana')], [['guessing'], 20]);
+});

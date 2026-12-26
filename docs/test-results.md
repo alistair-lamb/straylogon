@@ -71,15 +71,43 @@ A 445 MB portal export (100,000 sign-ins on one line, the most it gives) opens i
 
 The map's guess was right for every one of about 235 machines in two made-up companies. Real networks are messier, so expect it to be wrong more often there. No score uses it.
 
-## Real logs, still to do
+## A real network: Los Alamos
 
-Los Alamos National Laboratory has published real, anonymised sign-in logs ([2015](https://csr.lanl.gov/data/cyber1/), with a list of red team sign-ins, and [2017](https://csr.lanl.gov/data/2017/)). They haven't been tried yet, because downloading them takes a form. Once `auth.txt.gz` and `redteam.txt.gz` are here, it's one command:
+Los Alamos National Laboratory published 58 days of its own sign-ins, anonymised, with a list of what its red team did ([2015](https://csr.lanl.gov/data/cyber1/)). It has no ticket encryption, no reasons for failures and no event numbers, so it tests first times, bursts and NTLM, not roasting.
+
+**0.1.0-rc.8**, on days 3 to 9 (15 million sign-ins, 3 million after leaving out repeats within the hour):
+
+| | High | Medium | Some | Nothing |
+|---|---|---|---|---|
+| The red team's 223 paths | 51 | 113 | 51 | 8 |
+| Everyone else's 189,686 | 417 | 5,441 | 43,730 | 140,098 |
+
+It found the red team: 164 of 223 paths scored 40 or more, and the first lead with them in it was number 4. It was also far too noisy: 1,321 leads in a week, and one story of 1,124 of them, because everybody meets on shared machines.
+
+**0.1.0-rc.9** is the answer to that. It hasn't been run on the real days yet. It was tuned on a made-up network about as big and as messy, two seeds, sixteen days, with a red team on the same days:
+
+| | rc.8 | rc.9 |
+|---|---|---|
+| Leads of 40 or more | 1,098 and 1,064 | 57 and 78 |
+| Longest story | 363 and 341 | 4 and 3 |
+| Red team paths at 40 or more, of about 620 | 199 and 204 | 359 and 356 |
+| First lead with the red team in it | number 51 and 54 | number 1 |
+
+The same person wrote that network and the rules, so only the real days can say whether it holds. What changed:
+
+- **What's new, not only what's a lot.** A burst over servers an account always uses counts for less, or not at all.
+- **Many accounts, one machine** is a new rule. A machine that works through dozens of stolen accounts used to stay under 40, because each account did little. It counts for less on a machine the log has hardly seen: with one controller's log missing, a terminal server looks like that.
+- **A burst doesn't become normal by lasting.** After one busy day, the attacker's second round used to score nothing.
+- **What half the network does is worth less:** NTLM where pairs go back and forth all the time, and first times for accounts that have them every other day.
+
+On the 12,353 paths of the earlier tests, 82 changed: administrators who are on a new server every other day lost the 10 points for it. No public attack sample changed.
+
+To run it, and to pack those days into one small file for trying other thresholds:
 
 ```
 node tools/lanl.mjs test auth.txt.gz redteam.txt.gz
+node tools/lanl.mjs pack auth.txt.gz redteam.txt.gz lanl-days.bin.gz
 ```
-
-It reads the week that ends on the red team's busiest day and prints how the red team's sign-ins scored beside everybody else's, which rules did it, and how far down the list the first one is. Counts only, no names. So far it has only been run on made-up rows in the same format: 81 million of them took three and a half minutes and 5.2 GB of memory on 2 cores.
 
 ## Browsers
 
@@ -103,7 +131,3 @@ Chrome on Linux, 2 cores, 8 GB of memory, synthetic logs from `tools/make_evtx.m
 Two thirds of the records in these are other events, as on a real controller. Files that are open stay parsed in memory, so adding one doesn't read the others again. An earlier version, which didn't keep them, opened 10 GB of nothing but sign-ins (14.9 million) with a peak of 2.5 GB; that hasn't been repeated.
 
 10 GB is the largest tried, not the ceiling. Made-up logs have fewer different names than a big company's, so expect more memory on real ones.
-
-## Browsers
-
-Chrome, with the scripts in `test/browser/`. Firefox and Safari haven't been tried.

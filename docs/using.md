@@ -67,13 +67,13 @@ It steps aside when your filter asks for something by name, so `user:lgrove` sho
 
 Under **Worth a look**, leads that look like one person's work are one card, in the order they happened. Click it to see every step, and why each one is in it. Two leads scoring 40 or more, at most seven days apart, go together when the later one:
 
-- comes from **the same source**
-- is by **the same account**, or one that had just been got into or whose password had just been found
+- comes from **the same source**, unless five or more others use that machine as a matter of course
+- is by **the same account**, unless it's one that's used from five or more machines; or by one that had just been got into or whose password had just been found
 - is by **a service account whose ticket had just been taken**
-- comes from **a server that had just been reached** (never a domain controller, which everyone reaches)
+- comes from **a server that had just been reached**, within two days and by an account that doesn't normally work from there (never a domain controller, which everyone reaches)
 - comes from **the same network** (a /24 or /64), in Entra ID
 
-It's a way to read the leads, not another finding. A story has the score of its worst lead and adds nothing to any of them. Two people behind one shared server or VPN address can end up in one story, which is why each step shows its reason. An account that was only aimed at, and didn't open, ties nothing together.
+It's a way to read the leads, not another finding. A story has the score of its worst lead and adds nothing to any of them. Two people behind one address can still end up in one story, which is why each step shows its reason. When a story passes 30 leads, only its stronger links are kept. An account that was only aimed at, and didn't open, ties nothing together.
 
 **Show only these sources** writes them into the filter. **Copy as text** gives you the steps for a ticket, with the real names in it.
 

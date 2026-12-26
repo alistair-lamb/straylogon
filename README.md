@@ -35,7 +35,7 @@ It reads **`Security.evtx`**, **event XML, JSON lines and CSV** from Splunk or S
 
 ## What it looks for
 
-**Windows:** AS-REP roasting, Kerberoasting, RC4 where an account normally gets AES, password spraying and guessing, and whether either worked, user enumeration, first-time machines and services, one account reaching ten servers in seconds or far more in an hour than it ever does, NTLM where Kerberos is normal, and service tickets with no ticket-granting ticket.
+**Windows:** AS-REP roasting, Kerberoasting, RC4 where an account normally gets AES, password spraying and guessing, and whether either worked, user enumeration, first-time machines and services, one machine working through many accounts, one account reaching ten servers in seconds or far more in an hour than it ever does, NTLM where Kerberos is normal, and service tickets with no ticket-granting ticket.
 
 **Entra ID:** spraying from one address or many, password guessing, MFA prompts turned down and then approved, device code sign-ins, one session in two places, trying other apps after being stopped, password-only protocols, and first-time countries and networks.
 
@@ -57,4 +57,4 @@ It's the sign-in counterpart to [strayflow](https://github.com/alistair-lamb/str
 
 [Using it](docs/using.md) · [How it works](docs/how-it-works.md) · Build: `npm run build`, test: `npm test` (Node 20 or later, nothing to install)
 
-*Prototype, 0.1.0-rc.8.* MIT License. EVTX reading by [winevtx](vendor/winevtx/README.md) (MIT), diagrams by [d3](vendor/d3/LICENSE) (ISC) and [d3-sankey](vendor/d3-sankey/LICENSE) (BSD).
+*Prototype, 0.1.0-rc.9.* MIT License. EVTX reading by [winevtx](vendor/winevtx/README.md) (MIT), diagrams by [d3](vendor/d3/LICENSE) (ISC) and [d3-sankey](vendor/d3-sankey/LICENSE) (BSD).
