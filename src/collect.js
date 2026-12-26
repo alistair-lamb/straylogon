@@ -1,0 +1,424 @@
+/* straylogon collect — keeps the events that are about signing in as columns of numbers, then works out who, from where
+ * and to what: one account per person whichever way it was written, a machine's name behind its address at the time, one
+ * sign-in when a domain controller and the server both logged it, and which rows are Windows' own machinery.
+ * Copyright (c) 2026 Alistair Lamb · MIT License */
+(function (root) {
+  'use strict';
+  const F = root.StraylogonFields || require('./fields.js');
+
+  // What a row is. The event ID stays alongside.
+  const KIND = { TGT: 1, TICKET: 2, RENEW: 3, PREFAIL: 4, TICKETFAIL: 5, NTLM: 6, LOGON: 7, LOGONFAIL: 8, EXPLICIT: 9 };
+  const HIDE = { TGT: 1, MACHINE: 2, NEVER: 3 };             // why a row isn't drawn by default (NEVER: details only)
+  const FLAG = { PRIV: 1, EXPLICIT: 2, DELEGATED: 4, USED: 8, ZEEK: 16, ABSORBED: 32, SELF: 64, FAIL: 128 };
+  const NONE = 255;
+
+  // ---- growable columns
+  class Col {
+    constructor(T) { this.T = T; this.a = new T(4096); this.n = 0; }
+    push(v) { if (this.n === this.a.length) { const b = new this.T(this.n * 2); b.set(this.a); this.a = b; } this.a[this.n++] = v; }
+    done() { return this.a.slice(0, this.n); }
+  }
+  // strings to numbers and back
+  class Pool {
+    constructor() { this.m = new Map(); this.list = []; }
+    id(s) { let i = this.m.get(s); if (i === undefined) { i = this.list.length; this.list.push(s); this.m.set(s, i); } return i; }
+  }
+  // 64-bit keys (a GUID's or a ticket hash's first half, a host and logon ID) to a row number, without a string per event
+  class Table {
+    constructor(n) { let c = 16; while (c < n * 2) c *= 2; this.mask = c - 1; this.a = new Uint32Array(c); this.b = new Uint32Array(c); this.v = new Int32Array(c).fill(-1); }
+    at(a, b) { let i = (Math.imul(a, 0x9e3779b1) ^ Math.imul(b, 0x85ebca6b)) >>> 0 & this.mask; while (this.v[i] >= 0 && (this.a[i] !== a || this.b[i] !== b)) i = (i + 1) & this.mask; return i; }
+    set(a, b, v) { const i = this.at(a, b); this.a[i] = a; this.b[i] = b; this.v[i] = v; }
+    get(a, b) { return this.v[this.at(a, b)]; }
+  }
+
+  const LOCAL = (ip) => ip === '::1' || ip.startsWith('127.') || ip === '0.0.0.0' || ip === '::' || /^local$/i.test(ip);
+  function cleanIP(v) {
+    let s = F.str(v).toLowerCase();
+    if (s.startsWith('::ffff:')) s = s.slice(7);
+    const z = s.indexOf('%'); if (z > 0) s = s.slice(0, z);
+    if (/^\d+\.\d+\.\d+\.\d+:\d+$/.test(s)) s = s.slice(0, s.indexOf(':'));
+    if (!s || LOCAL(s)) return '';
+    return /^[0-9a-f:.]+$/.test(s) ? s : '';
+  }
+  // DOMAIN\name, name@domain or a bare name with its domain beside it
+  function splitAccount(name, dom) {
+    let n = F.str(name), d = F.str(dom);
+    const b = n.indexOf('\\'), a = n.lastIndexOf('@');
+    if (b > 0) { d = n.slice(0, b); n = n.slice(b + 1); } else if (a > 0) { d = d && !d.includes('.') && n.slice(a + 1).includes('.') ? n.slice(a + 1) : d || n.slice(a + 1); n = n.slice(0, a); }
+    return [n, d.toUpperCase().replace(/\.$/, '')];
+  }
+  const SYSTEM = /^(system|local service|network service|anonymous logon|dwm-\d+|umfd-\d+)$/i;
+  const SYSTEM_SID = /^S-1-5-(18|19|20|90-|96-)/;
+  const domSid = (sid) => { const m = /^(S-1-5-21-\d+-\d+-\d+)-(\d+)$/.exec(F.str(sid)); return m ? m[1] : ''; };
+  // services any machine offers under its own account; another class usually runs under a service account
+  const HOST_CLASS = new Set(['host', 'cifs', 'ldap', 'gc', 'dns', 'rpc', 'rpcss', 'termsrv', 'wsman', 'http', 'www', 'restrictedkrbhost', 'krbtgt', 'dhcpserver', 'spooler', 'time', 'w3svc', 'netlogon', 'protectedstorage', 'alerter', 'schedule', 'eventlog', 'msserverclustermgmtapi', 'msserverclustermgt', 'hyper-v replica service', 'microsoft virtual console service', 'microsoft virtual system migration service', 'smtpsvc', 'exchangemdb', 'exchangerfr', 'exchangeab', 'kadmin']);
+
+  function create() {
+    const C = { t: new Col(Float64Array), id: new Col(Uint16Array), kind: new Col(Uint8Array), user: new Col(Int32Array), ip: new Col(Int32Array), ws: new Col(Int32Array), svc: new Col(Int32Array), host: new Col(Int32Array),
+      status: new Col(Uint32Array), enc: new Col(Uint8Array), skey: new Col(Uint8Array), pre: new Col(Uint8Array), lt: new Col(Uint8Array), auth: new Col(Uint8Array), flags: new Col(Uint8Array), file: new Col(Uint8Array),
+      g1: new Col(Uint32Array), g2: new Col(Uint32Array), l1: new Col(Uint32Array), l2: new Col(Uint32Array), rec: new Col(Float64Array), extra: new Col(Int32Array), opts: new Col(Uint32Array) };
+    const users = new Pool(), ips = new Pool(), wss = new Pool(), svcs = new Pool(), hosts = new Pool(), extras = new Pool();
+    ips.id(''); wss.id(''); svcs.id(''); extras.id('');
+    const sidNames = new Map();                              // domain SID -> the names it goes by
+    const link = (sid, name) => { if (!sid || !name) return; let s = sidNames.get(sid); if (!s) sidNames.set(sid, s = new Set()); if (s.size < 20) s.add(name); };
+    const hostKinds = new Map();                             // host -> does it log what only a domain controller logs
+    const priv = { host: new Col(Int32Array), l1: new Col(Uint32Array), l2: new Col(Uint32Array) };
+    const counts = {}, zeekCounts = {};
+    let guidHash = [0, 0];
+    function guid(v) {   // the all-zero GUID means "none"
+      const s = F.str(v).replace(/[{}-]/g, '');
+      if (s.length < 16 || /^0+$/.test(s)) { guidHash = [0, 0]; return false; }
+      guidHash = [parseInt(s.slice(0, 8), 16) >>> 0, (parseInt(s.slice(8, 16), 16) ^ Math.imul(parseInt(s.slice(16, 24) || '0', 16), 31) ^ Math.imul(parseInt(s.slice(24, 32) || '0', 16), 17)) >>> 0];
+      return true;
+    }
+    function logonId(v) {
+      if (typeof v === 'number') return [Math.floor(v / 4294967296) >>> 0, v >>> 0];
+      const s = F.str(v);
+      if (/^0x[0-9a-f]+$/i.test(s)) { const h = s.slice(2).padStart(16, '0'); return [parseInt(h.slice(-16, -8), 16) >>> 0, parseInt(h.slice(-8), 16) >>> 0]; }
+      return /^\d+$/.test(s) ? [Math.floor(+s / 4294967296) >>> 0, +s >>> 0] : [0, 0];
+    }
+
+    function add(id, t, e, file) {
+      const f = e.f, host = hosts.id(F.str(e.host).toLowerCase() || 'unknown');
+      if (e.zeek) zeekCounts[e.ap ? 'AP' : id] = (zeekCounts[e.ap ? 'AP' : id] || 0) + 1; else counts[id] = (counts[id] || 0) + 1;
+      if (id === 4672) {
+        const l = logonId(f.SubjectLogonId !== undefined ? f.SubjectLogonId : f.TargetLogonId);
+        if (l[0] || l[1]) { priv.host.push(host); priv.l1.push(l[0]); priv.l2.push(l[1]); }
+        return;
+      }
+      let status = F.num(f.Status), kind, flags = e.zeek ? FLAG.ZEEK : 0, svc = '', ws = '', extra = '';
+      if (status === null) status = e.fail ? 0xffffffff : 0;
+      let [name, dom] = splitAccount(f.TargetUserName, f.TargetDomainName);
+      const sid = F.str(f.TargetSid || f.TargetUserSid);
+      let ip = cleanIP(f.IpAddress), auth = 0, lt = NONE, l = [0, 0];
+      switch (id) {
+        case 4768: kind = status ? KIND.PREFAIL : KIND.TGT; svc = 'krbtgt'; hostKinds.set(host, true); break;
+        case 4769: kind = status ? KIND.TICKETFAIL : KIND.TICKET; svc = F.str(f.ServiceName); hostKinds.set(host, true); break;
+        case 4770: kind = KIND.RENEW; svc = F.str(f.ServiceName) || 'krbtgt'; hostKinds.set(host, true); break;
+        case 4771: kind = KIND.PREFAIL; svc = 'krbtgt'; if (!status) status = 0xffffffff; hostKinds.set(host, true); break;
+        case 4776: kind = KIND.NTLM; auth = 2; ws = F.str(f.Workstation || f.WorkstationName); break;
+        case 4624: case 4625: {
+          kind = id === 4625 || e.fail ? KIND.LOGONFAIL : KIND.LOGON;
+          ws = F.str(f.WorkstationName || f.Workstation);
+          lt = F.num(f.LogonType); if (lt === null) lt = NONE;
+          const p = F.str(f.AuthenticationPackageName).toLowerCase();
+          auth = p.startsWith('kerb') ? 1 : /ntlm|msv|microsoft_auth/.test(p) ? 2 : p ? 3 : 0;
+          l = logonId(f.TargetLogonId);
+          extra = F.str(f.ProcessName);
+          if (kind === KIND.LOGONFAIL) { const sub = F.num(f.SubStatus); if (sub) status = sub; if (!status) status = 0xffffffff; } else status = 0;
+          break;
+        }
+        case 4648: {
+          kind = KIND.EXPLICIT; status = 0;
+          svc = F.str(f.TargetServerName);
+          extra = F.str(f.ProcessName);
+          // logged on the machine the account was used from; the address, when there is one, is where the caller sat
+          ip = ''; ws = '';
+          break;
+        }
+        default: return;
+      }
+      if (id >= 4768 && id <= 4771) { auth = 1; if (!ip) ws = F.str(f.WorkstationName); }   // Windows only gives an address; anonymised logs give a name
+      if (e.ap) { kind = KIND.LOGON; name = ''; }
+      if (!name && !e.ap) { if (kind !== KIND.LOGONFAIL && kind !== KIND.NTLM && kind !== KIND.PREFAIL && kind !== KIND.TICKETFAIL) return; name = '(no name)'; }
+      const sys = SYSTEM.test(name) || SYSTEM_SID.test(sid);
+      if (sys) dom = '';
+      // who is who: names that share a domain's SID are the same domain
+      const ds = domSid(sid);
+      if (ds) link(ds, dom);
+      if (id === 4768) { const s = F.str(f.ServiceSid), k = domSid(s); if (k && s.endsWith('-502')) { const h = hosts.list[host], i = h.indexOf('.'); if (i > 0) link(k, h.slice(i + 1).toUpperCase()); } }
+      const spn = F.str(f.Spn);
+      if (spn) extra = spn;
+      if (id === 4768 || id === 4769) { const adv = F.str(f.ClientAdvertizedEncryptionTypes); if (adv) extra = adv.replace(/\s+/g, ' '); }
+      const tr = F.str(f.TransmittedServices);
+      if (tr) { flags |= FLAG.DELEGATED; extra = tr.replace(/\s+/g, ' '); }
+      if (/^(winlogon|user32|seclogo)/i.test(ws) === false) ws = ws.replace(/^\\+/, '');
+      let enc = F.num(f.TicketEncryptionType);
+      if (enc === null || enc > 254) enc = NONE;            // 0xffffffff on a failed request is "no ticket", not a weak cipher
+      if (kind === KIND.PREFAIL || kind === KIND.TICKETFAIL) enc = NONE;
+      let sk = F.num(f.SessionKeyEncryptionType); if (sk === null || sk > 254) sk = NONE;
+      let pre = F.num(f.PreAuthType); if (pre === null || pre > 254) pre = NONE;
+      if (status) flags |= FLAG.FAIL;
+      if (guid(f.LogonGuid) || guid(f.TargetLogonGuid)) { /* guidHash is set */ }
+      C.t.push(t); C.id.push(id); C.kind.push(kind); C.file.push(file || 0);
+      C.user.push(users.id((sys ? '*' : '') + name.toLowerCase() + '\n' + dom)); C.ip.push(ips.id(ip)); C.ws.push(wss.id(ws.toUpperCase())); C.svc.push(svcs.id(svc)); C.host.push(host);
+      C.status.push(status); C.enc.push(enc); C.skey.push(sk); C.pre.push(pre); C.lt.push(lt > 254 ? NONE : lt); C.auth.push(auth); C.flags.push(flags);
+      C.g1.push(guidHash[0]); C.g2.push(guidHash[1]); C.l1.push(l[0]); C.l2.push(l[1]); C.rec.push(e.rec || 0); C.extra.push(extras.id(extra)); C.opts.push(F.num(f.TicketOptions) || 0);
+    }
+
+    // ------------------------------------------------------------ once everything is read
+    function finish() {
+      const R = {};
+      for (const k of Object.keys(C)) { R[k] = C[k].done(); C[k] = null; }
+      let n = R.t.length;
+      const notes = {};
+      // in time order, whatever order the files and their rows came in (Splunk gives the newest first)
+      let sorted = true;
+      for (let i = 1; i < n; i++) if (R.t[i] < R.t[i - 1]) { sorted = false; break; }
+      let order = null;
+      if (!sorted) {
+        order = new Uint32Array(n);
+        for (let i = 0; i < n; i++) order[i] = i;
+        const t = R.t, rec = R.rec;
+        order.sort((a, b) => t[a] - t[b] || rec[a] - rec[b] || a - b);
+      }
+      // the same record twice: overlapping exports, or a file opened twice
+      const at = (i) => (order ? order[i] : i);
+      const keep = new Uint32Array(n);
+      let m = 0, dup = 0;
+      for (let i = 0; i < n; i++) {
+        const a = at(i);
+        let same = false;
+        if (R.rec[a]) for (let j = m - 1; j >= 0 && m - j < 200; j--) { const b = keep[j]; if (R.t[b] !== R.t[a]) break; if (R.rec[b] === R.rec[a] && R.host[b] === R.host[a] && R.id[b] === R.id[a] && R.user[b] === R.user[a] && R.svc[b] === R.svc[a]) { same = true; break; } }
+        if (same) dup++; else keep[m++] = a;
+      }
+      if (dup || order) { for (const k of Object.keys(R)) { const src = R[k], out = new src.constructor(m); for (let i = 0; i < m; i++) out[i] = src[keep[i]]; R[k] = out; } n = m; }
+      notes.duplicates = dup;
+
+      // ---- domains: every name a domain goes by gets one label
+      const parent = new Map(), find = (d) => { let x = d; while (parent.get(x) !== x) { if (!parent.has(x)) parent.set(x, x); x = parent.get(x); } return x; };
+      const union = (a, b) => { const x = find(a), y = find(b); if (x !== y) parent.set(x, y); };
+      const hostDom = hosts.list.map((h) => { const i = h.indexOf('.'); return /^[\d.:]+$/.test(h) || h.startsWith('zeek:') || i < 0 ? '' : h.slice(i + 1).toUpperCase(); });
+      const sidOf = new Map();
+      for (const [sid, names] of sidNames) { const l = Array.from(names); l.forEach((x) => { union(l[0], x); }); sidOf.set(sid, l[0]); }
+      const rawUsers = users.list.map((s) => { const i = s.lastIndexOf('\n'); return { name: s.slice(0, i), dom: s.slice(i + 1) }; });
+      for (const u of rawUsers) if (u.dom) find(u.dom);
+      hostDom.forEach((d) => d && find(d));
+      // with no SID to go by: CORP is CORP.EXAMPLE.LOCAL when that is the only DNS domain that starts with it, and
+      // the SIDs seen don't say otherwise
+      const sidRoots = new Map();
+      for (const [sid, names] of sidNames) for (const x of names) { const r = find(x); if (!sidRoots.has(r)) sidRoots.set(r, new Set()); sidRoots.get(r).add(sid); }
+      const byLabel = new Map();
+      for (const d of parent.keys()) if (d.includes('.')) { const l = d.split('.')[0]; if (!byLabel.has(l)) byLabel.set(l, new Set()); byLabel.get(l).add(find(d)); }
+      for (const d of Array.from(parent.keys())) {
+        if (d.includes('.') || !byLabel.has(d) || byLabel.get(d).size !== 1) continue;
+        const r = Array.from(byLabel.get(d))[0], a = sidRoots.get(find(d)), b = sidRoots.get(find(r));
+        if (a && b && !Array.from(a).some((s) => b.has(s))) continue;
+        union(d, r);
+      }
+      const label = new Map();                              // root -> the short name shown
+      for (const d of parent.keys()) { const r = find(d), now = label.get(r); const cand = d.includes('.') ? d.split('.')[0] : d; if (now === undefined || (!d.includes('.') && !now.nb)) label.set(r, { text: cand, nb: !d.includes('.') }); }
+
+      // ---- the accounts. A bare name belongs to the domain that has it, if only one does.
+      const uRows = new Uint32Array(rawUsers.length), dRows = new Map();
+      for (let i = 0; i < n; i++) uRows[R.user[i]]++;
+      rawUsers.forEach((u, i) => { if (u.dom) { const r = find(u.dom); dRows.set(r, (dRows.get(r) || 0) + uRows[i]); } });
+      const isDC = hosts.list.map((_, i) => hostKinds.get(i) === true);
+      hostDom.forEach((d, i) => { if (d && isDC[i]) { const r = find(d); dRows.set(r, (dRows.get(r) || 0) + 1); } });
+      const short = (h) => { const i = h.indexOf('.'); return (/^[\d.:]+$/.test(h) || i < 0 ? h : h.slice(0, i)).toUpperCase(); };
+      const hostNames = new Set(hosts.list.map(short));
+      const main = Array.from(dRows).filter(([r]) => !hostNames.has(label.get(r).text)).sort((a, b) => b[1] - a[1])[0];
+      const mainRoot = main ? main[0] : null;
+      const homes = new Map();
+      rawUsers.forEach((u) => { if (u.dom) { if (!homes.has(u.name)) homes.set(u.name, new Set()); homes.get(u.name).add(find(u.dom)); } });
+      const names = new Pool();                             // accounts as shown
+      const show = (name, r) => {
+        if (name[0] === '*') return name.slice(1).toUpperCase();
+        const nm = name.endsWith('$') ? name.toUpperCase() : name;
+        return r == null || r === mainRoot ? nm : label.get(r).text + '\\' + nm;
+      };
+      const fixed = rawUsers.map((u) => (u.name[0] === '*' ? names.id(show(u.name)) : u.dom ? names.id(show(u.name, find(u.dom))) : -1));
+      const bareAt = new Map();
+      function bareUser(ui, hi) {                           // depends on who logged it
+        const k = ui + '|' + hi; let v = bareAt.get(k);
+        if (v !== undefined) return v;
+        const u = rawUsers[ui], h = homes.get(u.name);
+        let r = mainRoot;
+        if (isDC[hi] && hostDom[hi]) r = find(hostDom[hi]);
+        else if (h && h.size === 1) r = Array.from(h)[0];
+        else if (h && h.size > 1 && !h.has(mainRoot)) r = Array.from(h)[0];
+        bareAt.set(k, v = names.id(show(u.name, r)));
+        return v;
+      }
+
+      // ---- machines. FILE01 and FILE01.corp.example.local are one, unless two domains each have a FILE01.
+      const suffixes = new Map();
+      hosts.list.forEach((h, i) => { if (hostDom[i]) { const s = short(h); if (!suffixes.has(s)) suffixes.set(s, new Set()); suffixes.get(s).add(find(hostDom[i])); } });
+      const machineKey = (name, r) => { const s = short(name); const x = suffixes.get(s); return x && x.size > 1 && r != null && r !== mainRoot ? label.get(r).text + '\\' + s : s; };
+      const places = new Pool();                            // machines, addresses and services as shown
+      const hostKey = hosts.list.map((h, i) => (h.startsWith('zeek:') ? -1 : places.id(machineKey(h, hostDom[i] ? find(hostDom[i]) : null))));
+
+      const user = new Int32Array(n);
+      for (let i = 0; i < n; i++) user[i] = fixed[R.user[i]] >= 0 ? fixed[R.user[i]] : bareUser(R.user[i], R.host[i]);
+      const isMachine = names.list.map((x) => x.endsWith('$')), isSystem = names.list.map((x) => SYSTEM.test(x));
+
+      // ---- names for addresses, from what the machines themselves asked for: WS01$ asking from 10.0.0.5 makes 10.0.0.5
+      // WS01 around that time. Between two different machines, or long after the last sight of one, it stays an address.
+      const sight = new Map();
+      const see = (ip, t, name) => { let s = sight.get(ip); if (!s) sight.set(ip, s = { t: [], m: [] }); const k = s.t.length - 1; if (k >= 1 && s.m[k] === name && s.m[k - 1] === name) { s.t[k] = t; return; } s.t.push(t); s.m.push(name); };
+      for (let i = 0; i < n; i++) {
+        const ip = R.ip[i], k = R.kind[i];
+        if (!ip) continue;
+        if (isMachine[user[i]] && (k === KIND.TGT || k === KIND.TICKET || (k === KIND.LOGON && R.auth[i] === 1))) see(ip, R.t[i], names.list[user[i]].slice(0, -1));
+        else if (R.ws[i] && R.auth[i] === 2 && (k === KIND.LOGON)) see(ip, R.t[i], short(wss.list[R.ws[i]]));
+      }
+      const HOLD = 10 * 3600, CLOSE = 300;
+      function machineAt(ip, t) {
+        const s = sight.get(ip);
+        if (!s) return null;
+        let lo = 0, hi = s.t.length;
+        while (lo < hi) { const mid = (lo + hi) >> 1; if (s.t[mid] <= t) lo = mid + 1; else hi = mid; }
+        const b = lo - 1, a = lo, tb = b >= 0 ? t - s.t[b] : Infinity, ta = a < s.t.length ? s.t[a] - t : Infinity;
+        if (b >= 0 && a < s.t.length && s.m[a] === s.m[b]) return s.m[a];     // seen before and after: the same machine
+        if (Math.min(ta, tb) > HOLD) return null;
+        if (tb < Infinity && ta < Infinity) return tb < CLOSE && ta > CLOSE ? s.m[b] : ta < CLOSE && tb > CLOSE ? s.m[a] : null;
+        return tb <= ta ? s.m[b] : s.m[a];
+      }
+      // NetBIOS cuts a machine's name at 15 letters; give it back its whole name when only one machine fits
+      const known = new Set(hosts.list.map(short)); for (const x of names.list) if (x.endsWith('$') && !x.includes('\\')) known.add(x.slice(0, -1));
+      const longer = new Map(); for (const k of known) if (k.length > 15) { const c = k.slice(0, 15); longer.set(c, longer.has(c) || known.has(c) ? null : k); }
+      const station = wss.list.map((w) => { const s = short(w); return longer.get(s) || s; });
+      const src = new Int32Array(n), svc = new Int32Array(n), hide = new Uint8Array(n);
+      let named = 0, unnamed = 0;
+      const nameAt = new Map();
+      for (let i = 0; i < n; i++) {
+        const ip = R.ip[i];
+        let s;
+        if (ip) {
+          const nm = machineAt(ip, R.t[i]);
+          if (nm) { named++; let pid = nameAt.get(nm); if (pid === undefined) nameAt.set(nm, pid = places.id(nm)); s = pid; } else { unnamed++; s = places.id(ips.list[ip]); }
+        } else if (R.ws[i]) s = places.id(station[R.ws[i]]);
+        else s = hostKey[R.host[i]] >= 0 ? hostKey[R.host[i]] : places.id('(unknown)');
+        src[i] = s;
+      }
+
+      // ---- what each row asked for or reached. svcType: 1 a machine, 2 a service account, 3 krbtgt, 4 a check by a DC
+      const svcType = [], svcAt = new Map();
+      const place = (name, type) => { const p = places.id(name); if (!svcType[p] || type < svcType[p]) svcType[p] = type; return p; };
+      const krbtgt = place('krbtgt', 3);
+      function service(si, hi) {
+        const k = si + '|' + (hostDom[hi] ? find(hostDom[hi]) : ''); let v = svcAt.get(k);
+        if (v !== undefined) return v;
+        const raw = svcs.list[si], r = hostDom[hi] ? find(hostDom[hi]) : null, [nm] = splitAccount(raw, '');
+        const sl = raw.indexOf('/');
+        if (!raw) v = place('(not named)', 2);
+        else if (/^krbtgt(\/|$)/i.test(raw)) v = krbtgt;
+        else if (sl > 0) {                                   // an SPN: on failed requests, and in Zeek's log
+          const cls = raw.slice(0, sl).toLowerCase(), h = raw.slice(sl + 1).split(/[/:@]/)[0];
+          v = HOST_CLASS.has(cls) ? place(machineKey(h, r), 1) : place(cls + '/' + short(h), 2);
+        } else if (nm.endsWith('$')) v = place(machineKey(nm.slice(0, -1), r), 1);
+        else v = place(r == null || r === mainRoot ? nm.toLowerCase() : label.get(r).text + '\\' + nm.toLowerCase(), 2);
+        svcAt.set(k, v);
+        return v;
+      }
+      for (let i = 0; i < n; i++) {
+        const k = R.kind[i], h = R.host[i];
+        if (k === KIND.TGT || k === KIND.PREFAIL) svc[i] = krbtgt;
+        else if (k === KIND.TICKET || k === KIND.TICKETFAIL || k === KIND.RENEW) svc[i] = service(R.svc[i], h);
+        else if (k === KIND.NTLM) svc[i] = isDC[h] ? place('NTLM@' + places.list[hostKey[h]], 4) : place(places.list[hostKey[h]], 1);
+        else if (k === KIND.EXPLICIT) { const s = svcs.list[R.svc[i]]; const nm = !s || /^localhost$/i.test(s) || LOCAL(s) ? places.list[hostKey[h]] : s.includes('/') ? s.split('/')[1].split(':')[0] : s; const ip = cleanIP(nm); svc[i] = place(ip ? machineAt(ips.m.get(ip), R.t[i]) || ip : machineKey(nm, null), 1); if (svc[i] === src[i]) R.flags[i] |= FLAG.SELF; }
+        else svc[i] = place(places.list[hostKey[h]] !== undefined ? places.list[hostKey[h]] : short(hosts.list[h]), 1);
+      }
+
+      // ---- domain controllers are the machines that logged Kerberos. Servers that most machines sign in to by themselves
+      // are kept apart: that traffic is machinery too
+      const dcs = new Set();
+      hosts.list.forEach((_, i) => { if (isDC[i] && hostKey[i] >= 0) dcs.add(hostKey[i]); });
+      const askers = new Map(), allMachines = new Set();
+      for (let i = 0; i < n; i++) if (R.kind[i] === KIND.TICKET && isMachine[user[i]]) { allMachines.add(user[i]); if (svcType[svc[i]] === 1) { if (!askers.has(svc[i])) askers.set(svc[i], new Set()); askers.get(svc[i]).add(user[i]); } }
+      const common = new Set();                             // a controller whose log isn't here, software deployment and the like
+      if (allMachines.size >= 10) for (const [s, a] of askers) if (!dcs.has(s) && a.size >= allMachines.size * 0.4) common.add(s);
+
+      // ---- one sign-in, one row. The server's own record of it (4624, 4625) is the one kept, because it says the ticket
+      // was used and how; the domain controller's copy is absorbed into it.
+      const to = new Int32Array(n).fill(-1);
+      let gn = 0;
+      for (let i = 0; i < n; i++) if (R.kind[i] === KIND.TICKET && (R.g1[i] || R.g2[i])) gn++;
+      const tickets = new Table(gn);
+      for (let i = 0; i < n; i++) if (R.kind[i] === KIND.TICKET && (R.g1[i] || R.g2[i])) tickets.set(R.g1[i], R.g2[i], i);
+      const absorb = (i, j) => { R.flags[i] |= FLAG.ABSORBED; to[i] = j; };
+      const joins = { ticket: 0, ntlm: 0, fail: 0, explicit: 0 };
+      const drop = new Uint8Array(n);
+      for (let i = 0; i < n; i++) {
+        const k = R.kind[i];
+        if ((k !== KIND.LOGON && k !== KIND.EXPLICIT) || !(R.g1[i] || R.g2[i])) continue;
+        const j = gn ? tickets.get(R.g1[i], R.g2[i]) : -1;
+        const ap = k === KIND.LOGON && rawUsers[R.user[i]].name === '';
+        if (j < 0) { if (ap) drop[i] = 1; continue; }        // Zeek saw a ticket used but not issued: it can't say whose
+        if (k === KIND.EXPLICIT) { absorb(i, j); R.flags[j] |= FLAG.EXPLICIT; joins.explicit++; continue; }
+        R.flags[j] |= FLAG.USED;
+        if (ap) { drop[i] = 1; joins.ticket++; continue; }
+        if (svc[i] !== svc[j] && svcType[svc[j]] === 1) continue;            // the same GUID against another server: leave both
+        if (!(R.flags[j] & FLAG.ABSORBED)) { absorb(j, i); joins.ticket++; }
+        // the server often logs no address for a Kerberos sign-in that the DC saw coming
+        if (!R.ip[i] && !R.ws[i] && R.ip[j]) src[i] = src[j];
+        R.flags[i] |= R.flags[j] & FLAG.EXPLICIT;
+        R.flags[i] |= FLAG.USED;
+      }
+      // NTLM: the DC's 4776 and the server's 4624 or 4625. Failures: the DC's 4771 or 4768 and the machine's 4625.
+      // Explicit credentials: the 4648 beside the sign-in it caused. Matched on account and a few seconds.
+      const near = (from, accept, span, count) => {
+        const by = new Map();
+        for (let i = 0; i < n; i++) if (from(i)) { let l = by.get(user[i]); if (!l) by.set(user[i], l = []); l.push(i); }
+        for (let j = 0; j < n; j++) {
+          const l = by.get(user[j]);
+          if (!l || !l.length) continue;
+          const r = accept(j);
+          if (!r) continue;
+          while (l.length && R.t[l[0]] < R.t[j] - span) l.shift();
+          let best = -1;
+          for (let q = 0; q < l.length && R.t[l[q]] <= R.t[j] + span; q++) if (r(l[q])) { best = q; break; }
+          if (best >= 0) { const i = l.splice(best, 1)[0]; absorb(i, j); joins[count]++; if (R.kind[i] === KIND.EXPLICIT) { R.flags[j] |= FLAG.EXPLICIT; } }
+        }
+      };
+      const free = (i) => !(R.flags[i] & FLAG.ABSORBED) && !drop[i];
+      const sameWs = (i, j) => !R.ws[i] || src[i] === src[j] || (R.ws[j] && station[R.ws[i]] === station[R.ws[j]]);
+      const failOf = (i) => R.kind[i] === KIND.LOGONFAIL;
+      near((i) => R.kind[i] === KIND.NTLM && free(i), (j) => (R.kind[j] === KIND.LOGON || failOf(j)) && R.auth[j] !== 1 && ((i) => !!R.status[i] === failOf(j) && sameWs(i, j)), 3, 'ntlm');
+      near((i) => R.kind[i] === KIND.PREFAIL && free(i), (j) => failOf(j) && ((i) => src[i] === src[j] || !R.ip[j]), 3, 'fail');
+      near((i) => R.kind[i] === KIND.EXPLICIT && free(i), (j) => free(j) && (R.kind[j] === KIND.LOGON || failOf(j) || R.kind[j] === KIND.TICKET) && ((i) => svc[i] === svc[j]), 5, 'explicit');
+
+      // ---- 4672: which sign-ins got administrator rights
+      const P = { host: priv.host.done(), l1: priv.l1.done(), l2: priv.l2.done() };
+      let privileged = 0;
+      if (P.host.length) {
+        const T = new Table(P.host.length);
+        for (let i = 0; i < P.host.length; i++) T.set(P.l1[i] ^ Math.imul(P.host[i] + 1, 0x9e3779b1) >>> 0, P.l2[i], i);
+        for (let i = 0; i < n; i++) if (R.kind[i] === KIND.LOGON && (R.l1[i] || R.l2[i]) && T.get((R.l1[i] ^ Math.imul(R.host[i] + 1, 0x9e3779b1) >>> 0) >>> 0, R.l2[i]) >= 0) { R.flags[i] |= FLAG.PRIV; privileged++; }
+      }
+
+      // ---- Windows talking to itself, hidden by default
+      for (let i = 0; i < n; i++) {
+        const k = R.kind[i], u = user[i];
+        if (k === KIND.RENEW || drop[i]) hide[i] = HIDE.NEVER;
+        else if (isSystem[u] && names.list[u] !== 'ANONYMOUS LOGON') hide[i] = HIDE.MACHINE;
+        else if (k === KIND.LOGON && (R.lt[i] === 5 || R.lt[i] === 0)) hide[i] = HIDE.MACHINE;
+        else if (isMachine[u] && (dcs.has(svc[i]) || common.has(svc[i]) || svcType[svc[i]] >= 3 || names.list[u].slice(0, -1) === places.list[svc[i]] || svc[i] === src[i])) hide[i] = HIDE.MACHINE;
+        else if (k === KIND.TGT || (k === KIND.TICKET && svc[i] === krbtgt)) hide[i] = HIDE.TGT;
+      }
+
+      // ---- conversations: one source, one account, one service. The rows of each, in time order, in one long list.
+      const S = places.list.length, U = names.list.length, map = new Map();
+      const conv = new Int32Array(n).fill(-1), cs = [], cu = [], cv = [], cn = [];
+      for (let i = 0; i < n; i++) {
+        const key = (src[i] * U + user[i]) * S + svc[i];
+        let c = map.get(key);
+        if (c === undefined) { map.set(key, c = cs.length); cs.push(src[i]); cu.push(user[i]); cv.push(svc[i]); cn.push(0); }
+        conv[i] = c; cn[c]++;
+      }
+      const start = new Uint32Array(cs.length + 1), rows = new Uint32Array(n);
+      for (let c = 0; c < cs.length; c++) start[c + 1] = start[c] + cn[c];
+      const fill = start.slice();
+      for (let i = 0; i < n; i++) rows[fill[conv[i]]++] = i;
+
+      // which servers' own logs are here, and for how long: without one, nobody can say whether a ticket was used
+      const logs = hosts.list.map((h, i) => ({ host: h, key: hostKey[i], dc: isDC[i], from: Infinity, to: -Infinity, logons: 0, n: 0 }));
+      for (let i = 0; i < n; i++) { const l = logs[R.host[i]]; l.n++; if (R.t[i] < l.from) l.from = R.t[i]; if (R.t[i] > l.to) l.to = R.t[i]; if (R.id[i] === 4624 && !(R.flags[i] & FLAG.ZEEK)) l.logons++; }
+
+      return {
+        n, t0: n ? R.t[0] : 0, t1: n ? R.t[n - 1] : 0,
+        t: R.t, id: R.id, kind: R.kind, status: R.status, enc: R.enc, skey: R.skey, pre: R.pre, lt: R.lt, auth: R.auth, flags: R.flags, host: R.host, ip: R.ip, ws: R.ws, extra: R.extra, rec: R.rec, opts: R.opts,
+        src, user, svc, hide, to, conv, rows, start, convSrc: Int32Array.from(cs), convUser: Int32Array.from(cu), convSvc: Int32Array.from(cv),
+        accounts: names.list, places: places.list, svcType: Uint8Array.from(places.list, (_, i) => svcType[i] || 0), hosts: hosts.list, ips: ips.list, stations: wss.list, extras: extras.list,
+        isMachine: Uint8Array.from(isMachine, Number), isSystem: Uint8Array.from(isSystem, Number), dcs: Array.from(dcs), common: Array.from(common), krbtgt, logs,
+        domain: mainRoot ? label.get(mainRoot).text : '', domains: Array.from(dRows.keys()).map((r) => ({ label: label.get(r).text, names: Array.from(parent.keys()).filter((d) => find(d) === r) })),
+        counts, zeekCounts, joins, privileged, notes: { ...notes, named, unnamed },
+      };
+    }
+    return { add, finish };
+  }
+
+  const api = { create, KIND, HIDE, FLAG, NONE, cleanIP, splitAccount, HOST_CLASS };
+  if (typeof module !== 'undefined' && module.exports) module.exports = api;
+  root.StraylogonCollect = api;
+})(typeof self !== 'undefined' ? self : typeof globalThis !== 'undefined' ? globalThis : this);

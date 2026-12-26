@@ -1,0 +1,297 @@
+/* straylogon rules — reads the sign-ins once, in time order, remembering what each account and machine usually does, and
+ * tags the ones that look odd. Tags add up to a score, capped at 100: 60 and up is high, 40 and up is medium. It ranks
+ * leads; it doesn't give verdicts. An older log can be read first, so "usual" starts from there.
+ * Copyright (c) 2026 Alistair Lamb · MIT License */
+(function (root) {
+  'use strict';
+  const { KIND, HIDE, FLAG, NONE } = root.StraylogonCollect || require('./collect.js');
+  const HIGH = 60, MEDIUM = 40;
+  const HOUR = 3600, DAY = 86400;
+  // Every threshold, in one place
+  const T = {
+    HISTORY: 3 * DAY, KNOWN_DAYS: 3,                        // before "first time" or "suddenly" means anything
+    ROAST_WINDOW: 300, ROAST_RC4: 3, ROAST_ANY: 6,          // service accounts asked for, in five minutes
+    SPRAY_WINDOW: 1800, SPRAY: 10, SPRAY_SHARE: 0.5,        // accounts failing from one source, in half an hour
+    FAST_WINDOW: 10, FAST: 5,                               // or this many in ten seconds, which nobody types
+    FAN_WINDOW: HOUR, FAN: 10, FAN_TIMES: 3, FAN_NEW: 20,   // servers reached in an hour
+    REGULAR_DAYS: 3,                                        // the same burst on this many days is a routine
+    AES_BEFORE: 10, RC4_SHARE: 0.05, RARE_TICKETS: 300, RARE_SHARE: 0.02,
+    NTLM_KERB: 5, NTLM_DAYS: 2, NTLM_SHARE: 0.05,
+    TICKET_LIFE: 10 * HOUR + 300, TGT_MISSING: 0.1,
+  };
+
+  const RULES = {
+    'asrep-roast': { points: 40, name: 'AS-REP roasting', why: 'The account signed in without proving it knows its password first (pre-authentication type 0). Anyone can ask for such an account\'s ticket and crack its password offline.', limit: 'Accounts with pre-authentication switched off do this every time they sign in. List the ones you know under Settings. When the same account does it from the same place on four or more days, it only gets no-preauth.' },
+    'no-preauth': { points: 10, name: 'No pre-authentication, as usual', why: 'Pre-authentication is switched off for this account, and it signs in this way from here regularly. It can still be AS-REP roasted, so it\'s worth fixing.', limit: 'An attacker who asks from the same machine on four or more days would look the same.' },
+    kerberoast: { points: 45, name: 'Kerberoasting', why: 'One account asked for tickets to many service accounts in a few minutes. Each ticket can be cracked offline for that service account\'s password.', limit: 'Needs 3 service accounts with RC4, or 6 with any encryption, within five minutes. Slow or picky roasting stays under that. A routine that does it on three or more days isn\'t tagged. Tickets for computer accounts don\'t count, because their passwords can\'t be cracked.' },
+    'roast-rc4': { points: 15, name: 'RC4 ticket to crack', why: 'The ticket came encrypted with RC4, which is much quicker to crack than AES.', limit: 'Some old service accounts have no AES keys and always get RC4.' },
+    'rc4-change': { points: 30, name: 'RC4 where it normally gets AES', why: 'This account\'s tickets are normally AES, and this one was RC4. Roasting tools ask for RC4 on purpose. On domain controllers with Microsoft\'s 2026 updates, AES is the default, so RC4 means more.', limit: 'Needs at least 10 earlier tickets for the service (5 sign-ins for a user), 95% of them AES. The event shows the ticket the service got, not why.' },
+    'rc4-rare': { points: 15, name: 'RC4 in a log that\'s nearly all AES', why: 'Almost every ticket in this log is AES. There isn\'t enough history for this service to say what it normally gets.', limit: 'An old service that\'s rarely used looks the same.' },
+    spray: { points: 45, name: 'Password spraying', why: 'One source failed to sign in to many different accounts that exist. Trying one password on everyone avoids locking anyone out.', limit: 'Needs 10 accounts in half an hour, or 5 in ten seconds, and at least half of the accounts active from that source failing. Slower spraying, or spraying from many addresses, stays under that. A broken app or an expired password on a shared machine can look similar.' },
+    'user-enum': { points: 45, name: 'User enumeration', why: 'One source tried many account names that don\'t exist. That\'s guessing at usernames.', limit: 'Needs 10 names in half an hour, or 5 failures in ten seconds. A script with an old staff list looks the same.' },
+    'spray-hit': { points: 30, name: 'Signed in during the guessing', why: 'An account that had never signed in from this source did so while it was spraying passwords or trying names. One of the guesses may have worked.', limit: 'If the log starts just before the guessing, someone\'s ordinary sign-in from there can look new.' },
+    'new-machine': { points: 15, name: 'First time on this machine', why: 'The account had never signed in from here before.', limit: 'People do get new laptops. Only judged after three days of history, for accounts seen on three earlier days. For an address with no machine name, only a new network (/24) counts, since addresses move.' },
+    'new-service': { points: 10, name: 'First time to this service', why: 'The account had never asked for this server or service before.', limit: 'Only judged after three days of history, for accounts seen on three earlier days. A new project looks the same.' },
+    'fan-out': { points: 30, name: 'Suddenly reaching many servers', why: 'Many different servers in one hour, at least three times this account\'s or machine\'s busiest hour on earlier days.', limit: 'Admins do this on patch day. Without three days of history it takes 20 servers and only adds 20 points. Domain controllers, and servers most machines talk to, don\'t count.' },
+    'ntlm-switch': { points: 25, name: 'NTLM where it normally uses Kerberos', why: 'This pair normally signs in with Kerberos. A stolen password hash only works with NTLM (pass the hash).', limit: 'Connecting by IP address instead of by name also falls back to NTLM. A domain controller\'s 4776 names the workstation, not the server.' },
+    'no-tgt': { points: 15, name: 'Service ticket with no ticket-granting ticket', why: 'No ticket-granting ticket for this account from this machine in the ten hours before. A forged one (a golden ticket) never shows up in the log.', limit: 'Another domain controller may have issued it. Not judged in the first ten hours of the log, with fewer than ten accounts to compare, or when more than one in ten sign-ins lack one, which means a controller\'s log is missing.' },
+    privileged: { points: 5, name: 'Privileged sign-in', context: true, why: 'Signed in with administrator rights (4672). Context, not an alarm.', limit: 'Only seen in the log of the server that was signed in to.' },
+    'explicit-creds': { points: 5, name: 'Explicit credentials', context: true, why: 'Someone typed or stored this account\'s password to use it from another session (4648). Context, not an alarm.', limit: 'Logged on the machine it was done from, so it needs that machine\'s log.' },
+    delegation: { points: 5, name: 'Delegation', context: true, why: 'A service asked for this ticket on the user\'s behalf (constrained delegation). Context, not an alarm.', limit: 'Unconstrained delegation leaves nothing in this field.' },
+  };
+  const POINTS = Object.fromEntries(Object.entries(RULES).map(([k, r]) => [k, r.points]));
+  const level = (score) => (score >= HIGH ? 'high' : score >= MEDIUM ? 'medium' : score > 0 ? 'low' : 'none');
+
+  // ---- failure codes: a wrong password, no such account, or an account that can't sign in just now
+  const NO_USER = new Set([0x6, 0xC0000064]);
+  const BAD_PASSWORD = new Set([0x18, 0xC000006A, 0xC000006D, 0xC000006E]);
+  const BLOCKED = new Set([0x12, 0x17, 0xC0000072, 0xC0000234, 0xC0000071, 0xC0000193, 0xC0000224, 0xC000015B, 0xC0000070, 0xC000006F]);
+  function failure(status) { return NO_USER.has(status) ? 'nouser' : BAD_PASSWORD.has(status) ? 'password' : BLOCKED.has(status) ? 'blocked' : null; }
+  const isRC4 = (e) => e === 23 || e === 24, isAES = (e) => e >= 17 && e <= 20;
+
+  // What is remembered between logs. Plain maps of plain objects, so it can be copied.
+  function newState() { return { span: 0, from: 0, to: 0, ent: new Map(), pair: new Map(), svc: new Map(), g: { tickets: 0, rc4: 0 } }; }
+  const copyState = (s) => (typeof structuredClone === 'function' ? structuredClone(s) : JSON.parse(JSON.stringify(s)));
+  const get = (map, key, make) => { let v = map.get(key); if (!v) map.set(key, v = make()); return v; };
+  const newEnt = () => ({ days: 0, day: -1, aes: 0, rc4: 0, max: 0, today: 0, fanDays: 0 });
+  const newPair = () => ({ seen: 0, kerb: 0, kerbDays: 0, kerbDay: -1, ntlm: 0, pre: 0, preDay: -1, roast: 0, roastDay: -1, tgt: -1e18, fresh: -1e18 });
+
+  // log: what collect.js made. opt: { expected: accounts with pre-authentication off (lower case), state: from an older
+  // log, until: ignore rows from this time on }. -> { tags: [per conversation], findings, state, info }
+  function judge(log, opt) {
+    opt = opt || {};
+    const st = opt.state ? copyState(opt.state) : newState();
+    const expected = opt.expected || new Set();
+    const { n, t, kind, status, enc, pre, auth, flags, src, user, svc, conv, hide, ip } = log;
+    const A = log.accounts, P = log.places, dcs = new Set(log.dcs.concat(log.common)), nC = log.convSrc.length;
+    const until = opt.until === undefined ? Infinity : opt.until;
+    const tags = new Array(nC).fill(null), findings = [];
+    const tag = (c, id, data, f, points) => {
+      const m = tags[c] || (tags[c] = new Map()), was = m.get(id), p = points === undefined ? RULES[id].points : points;
+      if (was) { was.n++; if (p > was.points) was.points = p; if (was.f < 0 && f >= 0) { was.f = f; was.d = data || was.d; } return; }
+      m.set(id, { id, points: p, n: 1, d: data || {}, f: f === undefined ? -1 : f });
+    };
+    const find = (rule, i, data) => { findings.push({ rule, t0: t[i], t1: t[i], src: src[i], user: user[i], convs: new Set(), d: data || {} }); return findings.length - 1; };
+    const touch = (f, i, c) => { const x = findings[f]; if (t[i] > x.t1) x.t1 = t[i]; if (t[i] < x.t0) x.t0 = t[i]; x.convs.add(c === undefined ? conv[i] : c); };
+
+    // each conversation's memory, looked up once
+    const isIP = P.map((p) => /^[\d.]+$|:/.test(p));
+    const net = (p) => (p.includes(':') ? p.split(':').slice(0, 4).join(':') : p.slice(0, p.lastIndexOf('.')));
+    const M = new Array(nC);
+    const mem = (c) => M[c] || (M[c] = {
+      u: get(st.ent, 'u|' + A[log.convUser[c]], newEnt), s: get(st.ent, 's|' + P[log.convSrc[c]], newEnt), v: get(st.svc, P[log.convSvc[c]], () => ({ aes: 0, rc4: 0 })),
+      su: get(st.pair, 'su|' + P[log.convSrc[c]] + '|' + A[log.convUser[c]], newPair), uv: get(st.pair, 'uv|' + A[log.convUser[c]] + '|' + P[log.convSvc[c]], newPair),
+      un: isIP[log.convSrc[c]] ? get(st.pair, 'un|' + A[log.convUser[c]] + '|' + net(P[log.convSrc[c]]), newPair) : null,
+    });
+    const before = st.span, t0 = n ? t[0] : 0;
+    const history = (i) => before + (t[i] - t0);
+
+    // sliding windows, per source or account, made when first needed
+    const fails = new Map(), roasts = new Map(), fans = new Map();
+    const asrep = [], noTgt = [], roastBursts = [], fanBursts = [];
+    const tgtIP = new Map(), fwd = new Map(), checked = new Set(), missing = new Set();
+    const ipKey = (i) => user[i] * log.ips.length + log.ip[i];
+
+    function fanOut(ent, key, i, who) {
+      let w = fans.get(key);
+      if (!w) fans.set(key, w = { q: [], h: 0, in: new Map(), burst: null });
+      const x = svc[i];
+      w.q.push(i);
+      w.in.set(x, (w.in.get(x) || 0) + 1);
+      while (t[w.q[w.h]] < t[i] - T.FAN_WINDOW) { const o = svc[w.q[w.h++]], k = w.in.get(o) - 1; if (k) w.in.set(o, k); else w.in.delete(o); }
+      if (w.h > 4096 && w.h * 2 > w.q.length) { w.q = w.q.slice(w.h); w.h = 0; }
+      const m = w.in.size;
+      if (m > ent.today) ent.today = m;
+      const knows = history(i) >= T.HISTORY && ent.days > T.KNOWN_DAYS;       // days counts today
+      const need = knows ? Math.max(T.FAN, T.FAN_TIMES * ent.max) : T.FAN_NEW;
+      if (w.burst && t[i] - w.burst.last > T.FAN_WINDOW) w.burst = null;
+      if (m >= need && !w.burst) { w.burst = { who, ent, knows, last: t[i], servers: m, usual: ent.max, rows: w.q.slice(w.h), day: Math.floor(t[i] / DAY), i }; fanBursts.push(w.burst); } else if (w.burst) { w.burst.last = t[i]; if (m > w.burst.servers) w.burst.servers = m; w.burst.rows.push(i); }
+    }
+
+    let last = 0;
+    for (let i = 0; i < n; i++) {
+      if (t[i] >= until) break;
+      last = i;
+      const k = kind[i], c = conv[i], u = user[i], s = src[i], v = svc[i], fl = flags[i];
+      if (hide[i] === HIDE.NEVER && k !== KIND.RENEW) continue;
+      const m = mem(c), day = Math.floor(t[i] / DAY), machine = log.isMachine[u] === 1, system = log.isSystem[u] === 1, named = A[u] !== '(no name)';
+      for (const e of [m.u, m.s]) if (e.day !== day) { if (e.today > e.max) e.max = e.today; e.today = 0; e.day = day; e.days++; }
+
+      if (k === KIND.RENEW || k === KIND.TGT) { m.su.tgt = t[i]; if (ip[i]) tgtIP.set(ipKey(i), t[i]); }
+      if (k === KIND.RENEW) continue;
+
+      // ---- encryption: what this service's tickets, or this user's sign-ins, normally get
+      if (k === KIND.TICKET && enc[i] !== NONE && v !== log.krbtgt) {
+        const rc4 = isRC4(enc[i]), all = m.v.aes + m.v.rc4, g = st.g;
+        if (rc4) {
+          if (m.v.aes >= T.AES_BEFORE && m.v.rc4 <= T.RC4_SHARE * all) tag(c, 'rc4-change', { aes: m.v.aes, rc4: m.v.rc4, what: P[v] });
+          else if (all < T.AES_BEFORE && m.v.rc4 < 3 && g.tickets >= T.RARE_TICKETS && g.rc4 <= T.RARE_SHARE * g.tickets) tag(c, 'rc4-rare', { share: g.rc4 / g.tickets, of: g.tickets });
+          m.v.rc4++; g.rc4++;
+        } else if (isAES(enc[i])) m.v.aes++;
+        g.tickets++;
+      }
+      if (k === KIND.TGT && enc[i] !== NONE && !machine) {
+        if (isRC4(enc[i])) { if (m.u.aes >= 5 && m.u.rc4 <= T.RC4_SHARE * (m.u.aes + m.u.rc4)) tag(c, 'rc4-change', { aes: m.u.aes, rc4: m.u.rc4, what: A[u] }); m.u.rc4++; } else if (isAES(enc[i])) m.u.aes++;
+      }
+      if (system) continue;
+
+      // ---- no pre-authentication
+      if (k === KIND.TGT && pre[i] === 0 && !machine) {
+        if (m.su.preDay !== day) { m.su.preDay = day; m.su.pre++; }
+        const plain = A[u].slice(A[u].lastIndexOf('\\') + 1).toLowerCase();
+        if (!expected.has(plain) && !expected.has(A[u].toLowerCase())) asrep.push([c, i, m.su, isRC4(enc[i])]);
+      }
+
+      // ---- failures from one source, over many accounts
+      const why = fl & FLAG.FAIL ? failure(status[i]) : null;
+      if ((why || !(fl & FLAG.FAIL)) && !machine && named && k !== KIND.TICKETFAIL && k !== KIND.EXPLICIT) {
+        let w = fails.get(s);
+        if (!w) fails.set(s, w = { q: [], h: 0, burst: null, wrong: new Map(), none: new Map(), active: new Map() });
+        const count = (x, d) => { for (const m2 of [w.active, x.why === 'nouser' ? w.none : x.why ? w.wrong : null]) if (m2) { const v2 = (m2.get(x.u) || 0) + d; if (v2) m2.set(x.u, v2); else m2.delete(x.u); } };
+        const me = { i, u, why, fresh: !why && !m.su.seen };
+        w.q.push(me); count(me, 1);
+        while (t[w.q[w.h].i] < t[i] - T.SPRAY_WINDOW) count(w.q[w.h++], -1);
+        if (w.h > 1024 && w.h * 2 > w.q.length) { w.q = w.q.slice(w.h); w.h = 0; }
+        if (w.burst && t[i] - w.burst.last > T.SPRAY_WINDOW) w.burst = null;
+        if (why || w.burst) {
+          if (why && (w.wrong.size + w.none.size) / w.active.size >= T.SPRAY_SHARE) {
+            // the last ten seconds on their own: a script gives itself away by its speed
+            const quick = { spray: new Set(), 'user-enum': new Set() };
+            for (let j = w.q.length - 1; j >= w.h && t[w.q[j].i] >= t[i] - T.FAST_WINDOW && w.q.length - j < 200; j--) { const x = w.q[j]; if (x.why) quick[x.why === 'nouser' ? 'user-enum' : 'spray'].add(x.u); }
+            const fast = quick.spray.size + quick['user-enum'].size >= T.FAST;
+            for (const [rule, set, key, test] of [['spray', w.wrong, 'spray', (x) => x.why && x.why !== 'nouser'], ['user-enum', w.none, 'enum', (x) => x.why === 'nouser']]) {
+              if ((set.size < T.SPRAY && !(fast && quick[rule].size >= 2)) || (w.burst && w.burst[key])) continue;
+              w.burst = w.burst || { last: t[i] };
+              const f = w.burst[key] = { f: find(rule, i, { accounts: new Set() }), test };
+              let began = false;                            // someone who signed in before the first wrong guess was there already
+              for (let j = w.h; j < w.q.length; j++) {
+                const x = w.q[j];
+                if (test(x)) began = true;
+                if (test(x)) { touch(f.f, x.i); findings[f.f].d.accounts.add(x.u); tag(conv[x.i], rule, null, f.f); } else if (x.fresh && began) { tag(conv[x.i], 'spray-hit', {}, f.f); touch(f.f, x.i); }
+              }
+            }
+          }
+          if (w.burst) {
+            for (const [rule, key] of [['spray', 'spray'], ['user-enum', 'enum']]) { const b = w.burst[key]; if (b && b.test(me)) { w.burst.last = t[i]; touch(b.f, i); findings[b.f].d.accounts.add(u); tag(c, rule, null, b.f); } }
+            const b = w.burst.spray || w.burst.enum;
+            if (me.fresh) { tag(c, 'spray-hit', {}, b.f); touch(b.f, i); }
+          }
+        }
+      }
+      if (fl & FLAG.ABSORBED) {                             // counted once, below, as the server's own record
+        if (k === KIND.TICKET) kerberos(i, m, day);
+        continue;
+      }
+      if (k === KIND.TICKET) kerberos(i, m, day);
+      const ok = !(fl & FLAG.FAIL);
+
+      // ---- context
+      if (fl & FLAG.PRIV && !hide[i]) tag(c, 'privileged');
+      if ((fl & FLAG.EXPLICIT || k === KIND.EXPLICIT) && !hide[i]) tag(c, 'explicit-creds', { by: log.extras[log.extra[i]] });
+      if (fl & FLAG.DELEGATED) tag(c, 'delegation', { by: log.extras[log.extra[i]] });
+      if (machine) { if (ok) { m.su.seen++; m.uv.seen++; } continue; }
+
+      // ---- never before
+      if (ok && named) {
+        if (history(i) >= T.HISTORY && m.u.days > T.KNOWN_DAYS) {
+          if (!m.su.seen && s !== v && (!m.un || !m.un.seen)) m.su.fresh = t[i];
+          if (!m.uv.seen && v !== log.krbtgt && !dcs.has(v) && log.svcType[v] <= 2 && s !== v) tag(c, 'new-service', { t: t[i] });
+        }
+        if (t[i] - m.su.fresh < DAY) tag(c, 'new-machine', { t: m.su.fresh });      // everything it did there on the first day
+        m.su.seen++; m.uv.seen++; if (m.un) m.un.seen++;
+      }
+      if (!dcs.has(v) && log.svcType[v] === 1 && s !== v) {
+        fanOut(m.u, u, i, 'account');
+        fanOut(m.s, -1 - s, i, 'machine');
+      }
+
+      // ---- NTLM or Kerberos
+      if (ok && (auth[i] === 1 || auth[i] === 2) && s !== v) {
+        const p = k === KIND.NTLM && log.svcType[v] === 4 ? m.su : m.uv;
+        if (auth[i] === 2) {
+          if (p.kerb >= T.NTLM_KERB && p.kerbDays >= T.NTLM_DAYS && p.ntlm <= T.NTLM_SHARE * p.kerb) tag(c, 'ntlm-switch', { kerb: p.kerb, byServer: p === m.uv });
+          p.ntlm++;
+        } else for (const q of [m.su, m.uv]) { q.kerb++; if (q.kerbDay !== day) { q.kerbDay = day; q.kerbDays++; } }
+      }
+    }
+
+    // a service ticket, whether or not the server logged its use as well
+    function kerberos(i, m, day) {
+      const u = user[i], s = src[i], v = svc[i], c = conv[i];
+      if (log.isMachine[u] || log.isSystem[u]) return;
+      if (v === log.krbtgt) { fwd.set(u, t[i]); return; }   // a ticket forwarded to a server, which then asks as this user
+      // ---- roasting
+      if (log.svcType[v] === 2 && P[v] !== '(not named)') {
+        const key = s * A.length + u;
+        let w = roasts.get(key);
+        if (!w) roasts.set(key, w = { q: [], burst: null });
+        w.q.push(i);
+        while (t[w.q[0]] < t[i] - T.ROAST_WINDOW) w.q.shift();
+        const any = new Set(), weak = new Set();
+        for (const x of w.q) { any.add(svc[x]); if (isRC4(enc[x]) || enc[x] === 1 || enc[x] === 3) weak.add(svc[x]); }
+        if (w.burst && t[i] - w.burst.last > T.ROAST_WINDOW) w.burst = null;
+        if (weak.size >= T.ROAST_RC4 || any.size >= T.ROAST_ANY) {
+          if (!w.burst) { w.burst = { rows: w.q.slice(), last: t[i], su: m.su, i }; roastBursts.push(w.burst); if (m.su.roastDay !== day) { m.su.roastDay = day; m.su.roast++; } } else { w.burst.rows.push(i); w.burst.last = t[i]; }
+        } else if (w.burst) { w.burst.rows.push(i); w.burst.last = t[i]; }
+      }
+      // ---- a ticket that came from nowhere
+      if (t[i] - t0 >= T.TICKET_LIFE) {
+        const since = t[i] - T.TICKET_LIFE, key = s * A.length + u;
+        checked.add(key);
+        if (m.su.tgt < since && !(log.ip[i] && tgtIP.get(ipKey(i)) >= since) && !(fwd.get(u) >= since)) { missing.add(key); noTgt.push([c, i, m.u]); }
+      }
+    }
+
+    // ---- what only makes sense once the whole log is read: a routine isn't a burst
+    for (const [c, i, su, weak] of asrep) {
+      if (su.pre > T.REGULAR_DAYS) { tag(c, 'no-preauth', { days: su.pre }); continue; }
+      tag(c, 'asrep-roast', { days: su.pre });
+      if (weak) { const m = tags[c]; if (!m.has('rc4-change')) tag(c, 'roast-rc4'); }
+    }
+    for (const b of roastBursts) {
+      if (b.su.roast >= T.REGULAR_DAYS) continue;
+      const services = new Set(b.rows.map((x) => svc[x])), weak = new Set(b.rows.filter((x) => isRC4(enc[x])).map((x) => svc[x]));
+      const f = find('kerberoast', b.i, { services, rc4: weak.size, used: b.rows.filter((x) => flags[x] & FLAG.USED).length });
+      for (const x of b.rows) { touch(f, x); tag(conv[x], 'kerberoast', null, f); if (isRC4(enc[x]) && !(tags[conv[x]] && tags[conv[x]].has('rc4-change'))) tag(conv[x], 'roast-rc4'); }
+    }
+    for (const b of fanBursts) {
+      if (!b.knows) {   // no history: a routine shows as the same entity doing about the same on other days
+        const ent = b.ent; if (ent.today > ent.max) ent.max = ent.today;
+        const other = fanBursts.filter((x) => x.ent === ent && x.day !== b.day && x.servers >= b.servers / 2);
+        if (new Set(other.map((x) => x.day)).size >= T.REGULAR_DAYS - 1) continue;
+      }
+      const servers = new Set(b.rows.map((x) => svc[x]));
+      if (b.who === 'machine') {                            // one account's burst already tells most of this machine's story
+        const per = new Map(); for (const x of b.rows) { if (!per.has(user[x])) per.set(user[x], new Set()); per.get(user[x]).add(svc[x]); }
+        const [top, reached] = Array.from(per).sort((p, q) => q[1].size - p[1].size)[0];
+        if (reached.size >= servers.size * 0.7 && fanBursts.some((x) => x.who === 'account' && user[x.i] === top && Math.abs(t[x.i] - t[b.i]) < T.FAN_WINDOW)) continue;
+      }
+      const f = find('fan-out', b.i, { who: b.who, servers, peak: b.servers, usual: b.usual, knows: b.knows });
+      let added = 0;
+      for (const x of b.rows) { const m = tags[conv[x]]; const had = m && m.get('fan-out'); if (had && had.f !== f) continue; touch(f, x); tag(conv[x], 'fan-out', null, f, b.knows ? undefined : 20); added++; }
+      if (!added) findings[f].gone = true;
+      for (const x of b.rows) { const m = tags[conv[x]]; if (m) m.delete('new-service'); }        // new servers are what a fan-out is
+    }
+    const gaps = checked.size ? missing.size / checked.size : 0;
+    const tgtLog = checked.size < 10 ? 'short' : gaps > T.TGT_MISSING && missing.size > 3 ? 'gaps' : 'ok';
+    if (tgtLog === 'ok') for (const [c] of noTgt) tag(c, 'no-tgt');
+
+    // ---- scores
+    const score = new Uint8Array(nC), out = new Array(nC);
+    for (let c = 0; c < nC; c++) {
+      const l = tags[c] ? Array.from(tags[c].values()).sort((a, b) => b.points - a.points) : [];
+      score[c] = Math.min(100, l.reduce((a, x) => a + x.points, 0));
+      out[c] = l;
+    }
+    for (const e of st.ent.values()) { if (e.today > e.max) e.max = e.today; e.today = 0; }
+    for (const f of findings) f.convs = Array.from(f.convs);
+    st.span = before + (n ? Math.min(t[last], until) - t0 : 0);
+    if (!st.from) st.from = t0; st.to = n ? t[last] : st.to;
+    const starts = t0 + Math.max(0, T.HISTORY - before);
+    return { tags: out, score, findings, state: st, info: { history: before, starts: n && starts <= t[n - 1] ? Math.max(t0, starts) : null, tgtLog, tgtGaps: gaps, tickets: st.g.tickets, rc4: st.g.rc4 } };
+  }
+
+  const api = { RULES, POINTS, T, HIGH, MEDIUM, level, failure, judge, newState, isRC4, isAES };
+  if (typeof module !== 'undefined' && module.exports) module.exports = api;
+  root.StraylogonRules = api;
+})(typeof self !== 'undefined' ? self : typeof globalThis !== 'undefined' ? globalThis : this);

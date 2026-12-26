@@ -1,0 +1,149 @@
+  /* straylogon viewer: From the filter to a view: the paths to draw, and the Sankey's graph.
+   * Part of one block: build.mjs joins src/app/*.js in name order, so names declared in one part are seen by all.
+   * Copyright (c) 2026 Alistair Lamb · MIT License */
+  // ------------------------------------------------------------ query language (src/query.js)
+  const FE = StraylogonFilterEdit;
+  const ALIAS = FE.ALIAS;
+  const FIELDS = StraylogonQuery.FIELDS;
+  const queryCtx = () => (D ? { log: D.log, domain: D.log.domain, domains: D.log.domains, tags: (i) => D.J.tags[i], score: (i) => D.J.score[i], t0: D.t0, t1: D.t1, utc: isUTC() } : {});
+  const compileQuery = (q) => StraylogonQuery.compile(q, queryCtx());
+
+  // ------------------------------------------------------------ compute a view
+  function lowerBound(t) {
+    const ts = D.log.t;
+    let lo = 0, hi = D.n;
+    while (lo < hi) { const mid = (lo + hi) >> 1; if (ts[mid] < t) lo = mid + 1; else hi = mid; }
+    return lo;
+  }
+  const metricOf = (c) => (S.metric === 'failures' ? c.fail : c.n);
+  const fmtMetric = (v) => (S.metric === 'failures' ? fmtInt(v) + ' failed' : plural(v, 'sign-in'));
+
+  // Which events the filter and the two "hidden" switches keep. It doesn't depend on the time, so a drag or play reuses
+  // it (never change it in place). A path that scores medium or more is never hidden, whatever kind it is.
+  function eventMask(Q) {
+    const key = nonTime(S.query) + '|' + S.machine + '|' + S.tgt;
+    if (D.mask && D.mask.key === key) return D.mask;
+    const L = D.log, n = D.n, bits = new Uint8Array(n), { conv, hide, flags } = L, score = D.J.score;
+    const show = new Uint8Array(L.convSrc.length).fill(1);
+    if (Q.path) for (let c = 0; c < show.length; c++) show[c] = Q.path(c) ? 1 : 0;
+    const machine = S.machine || Q.wants.machine, tgt = S.tgt || Q.wants.tgt;
+    const total = new Uint8Array(show.length);
+    for (let i = 0; i < n; i++) {
+      if (flags[i] & FLAG.ABSORBED) continue;
+      const h = hide[i], c = conv[i];
+      if (h && (h === HIDE.NEVER || !((h === HIDE.TGT ? tgt : machine) || score[c] >= StraylogonRules.MEDIUM))) continue;
+      total[c] = 1;
+      if (show[c] && (!Q.row || Q.row(i))) bits[i] = 1;
+    }
+    D.convTotal = d3.sum(total);
+    return (D.mask = { key, bits });
+  }
+
+  function computeView(opt) {
+    const win = opt && opt.allTime ? null : S.win;
+    const Q = compileQuery(S.query);
+    $('#qbox').classList.toggle('bad', Q.errors.length > 0);
+    $('#qbox').title = Q.errors.join('\n');
+    const L = D.log, mask = eventMask(Q).bits, nC = D.convs.length;
+    const ok = new Uint32Array(nC), bad = new Uint32Array(nC);
+    const a = win ? lowerBound(win[0]) : 0, z = win ? lowerBound(win[1]) : D.n;
+    for (let i = a; i < z; i++) if (mask[i]) { if (L.flags[i] & FLAG.FAIL) bad[L.conv[i]]++; else ok[L.conv[i]]++; }
+    const convMap = new Map(), convs = [];
+    for (let i = 0; i < nC; i++) {
+      const n = ok[i] + bad[i];
+      if (!n) continue;
+      const c = { ...D.convs[i], n, fail: bad[i], v: 0 };
+      c.v = metricOf(c);
+      if (c.v <= 0 || (Q.conv && !Q.conv(c))) continue;
+      convs.push(c);
+      convMap.set(c.key, c);
+    }
+    convs.sort((x, y) => y.v - x.v);
+    return { convs, convMap, mask, total: D.convTotal };
+  }
+
+  // ------------------------------------------------------------ graph
+  function scaleFn() {
+    if (S.scale === 'sqrt') return Math.sqrt;
+    if (S.scale === 'log') return (v) => Math.log1p(v) + 0.2;
+    return (v) => v;
+  }
+
+  const COLS = [
+    { k: 's', key: (c) => c.src },
+    { k: 'u', key: (c) => c.user },
+    { k: 'v', key: (c) => c.svc },
+  ];
+  const scoreOf = (c) => D.J.score[c.i];
+  const OTHER_OF = { s: 'sources', u: 'accounts', v: 'services' };
+
+  // Everything on one screen: each column's top N, the rest folded into Other. If anything has to be folded, the chart
+  // goes to pages instead (see render).
+  function buildGraph(view, H, trim) {
+    const auto = Math.max(5, Math.floor(H / 21));
+    const keep = {}, counts = {};
+    for (const col of COLS) {
+      const tot = new Map();
+      for (const c of view.convs) tot.set(col.key(c), (tot.get(col.key(c)) || 0) + c.v);
+      const ranked = Array.from(tot).sort((a, b) => b[1] - a[1]);
+      let lim = auto;
+      if (ranked.length <= lim + 1) lim = ranked.length;
+      if (trim && trim[col.k]) lim = Math.max(1, lim - trim[col.k]);   // labels didn't fit: fold the smallest into Other
+      keep[col.k] = new Set(ranked.slice(0, lim).map((r) => r[0]));
+      counts[col.k] = { all: ranked.length, shown: Math.min(lim, ranked.length), other: ranked.length - lim };
+    }
+    return assemble(view.convs, keep, counts, 900);
+  }
+
+  // One page: all of its sources, accounts and services, unless it has more of them than fit.
+  function buildPage(page, cap) {
+    const keep = {}, counts = {};
+    for (const col of COLS) {
+      const k = page.fold ? StraylogonPager.keepTop(page.convs, cap, col.key, scoreOf) : null;
+      const all = new Set(page.convs.map(col.key)).size;
+      keep[col.k] = k;
+      counts[col.k] = { all, shown: k ? k.size : all, other: k ? all - k.size : 0 };
+    }
+    return assemble(page.convs, keep, counts, 6000);
+  }
+
+  // keep[col]: the keys that get their own node, or null for all of them. The rest share that column's Other node.
+  function assemble(convs, keep, counts, maxPaths) {
+    const sc = scaleFn();
+    const paths = new Map();
+    for (const c of convs) {
+      const ids = COLS.map((col) => { const k = col.key(c); return col.k + ':' + (!keep[col.k] || keep[col.k].has(k) ? k : '*'); });
+      const pk = ids.join('>');
+      let p = paths.get(pk);
+      if (!p) { p = { key: pk, ids, v: 0, convs: [], score: 0 }; paths.set(pk, p); }
+      p.v += c.v;
+      p.convs.push(c);
+      p.score = Math.max(p.score, scoreOf(c));
+    }
+    // guard against pathological fan-out
+    let plist = Array.from(paths.values()).sort((a, b) => b.v - a.v);
+    if (plist.length > maxPaths) plist = plist.sort((a, b) => b.score - a.score || b.v - a.v).slice(0, maxPaths);
+    const nodes = new Map();
+    const node = (id) => {
+      let nd = nodes.get(id);
+      if (!nd) {
+        const col = id[0], key = id.slice(2), other = key === '*';
+        nd = { id, col, key, other, raw: 0, paths: [], convN: 0, score: 0 };
+        if (other) nd.count = counts[col].other;
+        nodes.set(id, nd);
+      }
+      return nd;
+    };
+    const links = [];
+    for (const p of plist) {
+      const [a, b, z] = p.ids.map(node);
+      const w = sc(p.v);
+      a.raw += p.v; b.raw += p.v; z.raw += p.v;
+      for (const nd of [a, b, z]) { nd.paths.push(p.key); nd.convN += p.convs.length; nd.score = Math.max(nd.score, p.score); }
+      if (S.colorBy === 'score') [p.color, p.opacity] = shadeOf(p.score);
+      else { p.color = 'var(--c' + (S.colorBy === 'src' ? (a.other ? 0 : D.colSrc.get(a.key) || 0) : (b.other ? 0 : D.colUser.get(b.key) || 0)) + ')'; p.opacity = 0.45; }
+      links.push({ key: p.key + '#1', path: p, source: a.id, target: b.id, value: w });
+      links.push({ key: p.key + '#2', path: p, source: b.id, target: z.id, value: w });
+    }
+    return { nodes: Array.from(nodes.values()), links, counts, paths: new Map(plist.map((p) => [p.key, p])) };
+  }

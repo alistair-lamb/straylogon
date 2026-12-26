@@ -1,0 +1,13 @@
+node_modules/
+.DS_Store
+__pycache__/
+
+# keep real logs out of the repo
+*.evtx
+*.xml
+*.jsonl
+*.csv
+*.csv.gz
+*.log
+!demo/demo.csv.gz
+!test/data/**

@@ -1,0 +1,371 @@
+  /* straylogon viewer: The side panel: what a log, account, machine, band or path is, and why it scores.
+   * Part of one block: build.mjs joins src/app/*.js in name order, so names declared in one part are seen by all.
+   * Copyright (c) 2026 Alistair Lamb · MIT License */
+  // ------------------------------------------------------------ analysis helpers
+  // what each tag says about this path, with its numbers
+  const TAG_TEXT = {
+    'asrep-roast': () => 'AS-REP roasting: signed in with no pre-authentication',
+    'no-preauth': (d) => 'no pre-authentication, as on ' + d.days + ' days',
+    kerberoast: (d, f) => 'Kerberoasting: tickets for ' + f.d.services.size + ' service accounts in ' + fmtDur(Math.max(1, f.t1 - f.t0)) + (f.d.rc4 ? ', ' + f.d.rc4 + ' with RC4' : ''),
+    'roast-rc4': () => 'RC4 ticket to crack',
+    'rc4-change': (d) => 'RC4, after ' + plural(d.aes, 'AES ticket') + ' for ' + d.what,
+    'rc4-rare': (d) => 'RC4, when ' + (100 - 100 * d.share).toFixed(d.share < 0.01 && d.share > 0 ? 1 : 0) + '% of tickets are AES',
+    spray: (d, f) => 'password spraying: ' + f.d.accounts.size + ' accounts from ' + D.log.places[f.src],
+    'user-enum': (d, f) => 'user enumeration: ' + f.d.accounts.size + ' names that don\'t exist, from ' + D.log.places[f.src],
+    'spray-hit': (d, f) => 'signed in while ' + D.log.places[f.src] + ' was guessing',
+    'new-machine': (d) => 'first time on this machine' + (d.t ? ', ' + fmtWhen(d.t) : ''),
+    'new-service': (d) => 'first time to this service' + (d.t ? ', ' + fmtWhen(d.t) : ''),
+    'fan-out': (d, f) => (f.d.who === 'machine' ? 'this machine' : 'this account') + ' reached ' + f.d.servers.size + ' servers in ' + fmtDur(Math.max(1, f.t1 - f.t0)) + (f.d.knows ? ', ' + (f.d.usual ? 'never more than ' + f.d.usual + ' in an hour before' : 'none before') : ''),
+    'ntlm-switch': (d) => 'NTLM, after ' + plural(d.kerb, 'Kerberos sign-in') + (d.byServer ? ' to this server' : ' from this machine'),
+    'no-tgt': () => 'no ticket-granting ticket in the 10 hours before',
+    privileged: () => 'privileged sign-in',
+    'explicit-creds': (d) => 'explicit credentials' + (d.by ? ' (' + d.by.split('\\').pop() + ')' : ''),
+    delegation: (d) => 'delegated' + (d.by ? ' by ' + d.by : ''),
+  };
+  function tagText(g) { return TAG_TEXT[g.id](g.d || {}, g.f >= 0 ? D.J.findings[g.f] : null); }
+  const tagsFor = (c, but) => D.J.tags[c.i].filter((g) => but === undefined || g.f !== but).map((g) => [RULES[g.id].context ? '' : 'w', tagText(g)]);
+  const tagHTML = (t) => t.map(([k, s]) => '<span class="tag ' + k + '">' + esc(s) + '</span>').join('');
+  const pill = (score) => (score ? '<span class="tag s ' + StraylogonRules.level(score) + '" title="Score out of 100">' + score + '</span>' : '');
+  const scorePill = (c) => pill(scoreOf(c));
+  function scoreHTML(c) {
+    const tags = D.J.tags[c.i], score = scoreOf(c);
+    if (!tags.length) return '';
+    const sum = d3.sum(tags, (g) => g.points);
+    return '<h3>Score</h3><div class="score"><b class="' + StraylogonRules.level(score) + '">' + score + '</b><dl>' +
+      tags.map((g) => '<dt>+' + g.points + '</dt><dd>' + esc(cap(tagText(g))) + '<span>' + esc(RULES[g.id].why) + '</span><details><summary>Limits</summary>' + esc(RULES[g.id].limit) + '</details></dd>').join('') + '</dl></div>' +
+      (sum > 100 ? '<p class="note">Adds up to ' + sum + ', capped at 100.</p>' : '');
+  }
+  const cap = (s) => s.charAt(0).toUpperCase() + s.slice(1);
+  const pathLabel = (c) => c.src + ' → ' + c.user + ' → ' + c.svc;
+  function bandColour(c) { return S.colorBy === 'score' ? shadeOf(scoreOf(c))[0] : 'var(--c' + (S.colorBy === 'src' ? D.colSrc.get(c.src) || 0 : D.colUser.get(c.user) || 0) + ')'; }
+  function convRow(c, but) {   // but: a finding the panel already names
+    return '<div class="row" data-conv="' + esc(c.key) + '" tabindex="0"><span class="sw" style="background:' + bandColour(c) + '"></span>' +
+      '<div class="m"><div title="' + esc(pathLabel(c)) + '">' + esc(pathLabel(c)) + '</div><div>' + plural(c.n, 'sign-in') + (c.fail ? ' · ' + fmtInt(c.fail) + ' failed' : '') + ' · ' + (c.last - c.first < 60 ? fmtWhen(c.first) : fmtWhen(c.first) + ' to ' + fmtWhen(c.last)) + '</div>' +
+      '<div class="tags">' + scorePill(c) + tagHTML(tagsFor(c, but)) + '</div></div></div>';
+  }
+
+  // One burst can touch a hundred paths. "Worth a look" lists it once, by its worst path, with the rest a click away.
+  function leads(convs) {
+    const by = new Map();
+    for (const c of convs) {
+      const s = scoreOf(c);
+      if (s < 10) continue;
+      const g = D.J.tags[c.i].find((x) => x.f >= 0 && x.points === d3.max(D.J.tags[c.i], (y) => (y.f >= 0 ? y.points : 0)));
+      const k = g ? 'f' + g.f : 'p' + c.src + '\n' + c.user;     // with no burst to share, one source and account are one lead
+      let l = by.get(k);
+      if (!l) by.set(k, l = { f: g ? g.f : -1, convs: [], score: 0, top: c });
+      l.convs.push(c);
+      if (s > l.score) { l.score = s; l.top = c; }
+    }
+    return Array.from(by.values()).sort((a, b) => b.score - a.score || b.convs.length - a.convs.length || a.top.first - b.top.first);
+  }
+  const some = (set, names, many) => { const l = Array.from(set); return l.length === 1 ? names[l[0]] : fmtInt(l.length) + ' ' + many; };
+  function leadRow(l) {
+    if (l.convs.length === 1) return convRow(l.top);
+    const L = D.log, u = new Set(l.convs.map((c) => L.convUser[c.i])), s = new Set(l.convs.map((c) => L.convSrc[c.i])), v = new Set(l.convs.map((c) => L.convSvc[c.i]));
+    const ids = new Map(); for (const c of l.convs) for (const g of D.J.tags[c.i]) if (!RULES[g.id].context && (!ids.has(g.id) || g.points > ids.get(g.id).points)) ids.set(g.id, g);
+    const t = d3.extent(l.convs.flatMap((c) => [c.first, c.last])), f = l.f < 0 ? { t0: t[0], t1: t[1] } : D.J.findings[l.f];
+    const says = Array.from(ids.values()).sort((a, b) => b.points - a.points).map((g) => ['w', g.f === l.f || g.f < 0 ? (g.id.startsWith('new-') ? RULES[g.id].name.toLowerCase() : tagText(g)) : RULES[g.id].name.toLowerCase()]);
+    return '<div class="row" ' + (l.f < 0 ? 'data-pair="' + esc(l.top.src + '\n' + l.top.user) + '"' : 'data-find="' + l.f + '"') + ' tabindex="0"><span class="sw" style="background:' + (S.colorBy === 'score' ? shadeOf(l.score)[0] : bandColour(l.top)) + '"></span>' +
+      '<div class="m"><div>' + esc(some(s, L.places, 'sources') + ' → ' + some(u, L.accounts, 'accounts') + ' → ' + some(v, L.places, 'services')) + '</div><div>' + plural(l.convs.length, 'path') + ' · ' + fmtWhen(f.t0) + (f.t1 - f.t0 > 60 ? ' to ' + fmtWhen(f.t1) : '') + '</div>' +
+      '<div class="tags">' + pill(l.score) + tagHTML(says.slice(0, 3)) + (says.length > 3 ? '<span class="tag">+' + (says.length - 3) + ' more</span>' : '') + '</div></div></div>';
+  }
+
+  // ------------------------------------------------------------ detail panel
+  const detail = $('#detail');
+  function select(sel) {
+    S.sel = sel;
+    if (sel.type === 'conv' && VIEW && VIEW.pages && !HG.on) {
+      const c = VIEW.convMap.get(sel.key);
+      const i = VIEW.pages[S.page] && VIEW.pages[S.page].convs.includes(c) ? S.page : StraylogonPager.pageOf(VIEW.pages, c);
+      if (i >= 0 && i !== S.page) { S.page = i; detail.classList.add('open'); render({ anim: 300 }); return; }
+    }
+    if (sel.type === 'finding' && VIEW && VIEW.pages && !HG.on) {        // go to the page that shows the most of it
+      const mine = new Set(D.J.findings[+sel.key].convs), on = VIEW.pages.map((p) => p.convs.filter((c) => mine.has(c.i)).length), i = on.indexOf(d3.max(on));
+      if (on[i] > on[S.page]) { S.page = i; detail.classList.add('open'); render({ anim: 300 }); return; }
+    }
+    applyFocus();
+    refreshDetail();
+    detail.classList.add('open');
+  }
+  function setDetail(sel) { S.sel = sel; refreshDetail(); }
+
+  let shownFor = '';
+  function refreshDetail() {
+    if (!D || !VIEW) return;
+    const s = S.sel;
+    let html;
+    if (!s) html = overviewHTML();
+    else if (s.type === 'help') html = helpHTML();
+    else if (s.type === 'rules') html = rulesHTML();
+    else if (s.type === 'finding') html = findingHTML(+s.key);
+    else if (s.type === 'pair') html = pairHTML(s.key);
+    else if (s.type === 'conv') html = convHTML((HG.on ? HG.view : VIEW).convMap.get(s.key));
+    else if (s.type === 'hnode') html = hostHTML(s.key);
+    else if (s.type === 'hedge') html = edgeHTML(HG.edges.get(s.key));
+    else if (s.type === 'path') html = pathHTML(VIEW.graph.paths.get(s.key));
+    else if (s.type === 'node') html = nodeHTML(VIEW.graph.nodes.find((n) => n.id === s.key));
+    detail.innerHTML = html || overviewHTML();
+    const now = s ? s.type + s.key : ''; if (now !== shownFor) { detail.scrollTop = 0; shownFor = now; }
+  }
+
+  function overviewHTML() {
+    const v = VIEW, list = leads(v.convs), top = list.filter((l) => l.score >= 15).slice(0, 9), J = D.J;
+    const n = d3.sum(v.convs, (c) => c.n), bad = d3.sum(v.convs, (c) => c.fail);
+    let h = '<h2>' + (S.win ? 'Time window' : 'Log overview') + '</h2>' +
+      '<div class="kicker">' + (S.query ? 'Filtered: <code>' + esc(S.query) + '</code>' : 'All sign-ins') + (S.win ? ' · ' + fmtWhen(S.win[0]) + ' to ' + fmtWhen(S.win[1]) : '') + '</div>' +
+      '<div class="grid">' +
+      '<div class="stat"><div>Sign-ins</div><b>' + fmtInt(n) + '</b></div>' +
+      '<div class="stat"><div>Failed</div><b>' + fmtInt(bad) + '</b></div>' +
+      '<div class="stat"><div>Accounts</div><b>' + fmtInt(new Set(v.convs.map((c) => c.user)).size) + '</b></div>' +
+      '<div class="stat"><div>Machines and addresses</div><b>' + fmtInt(new Set(v.convs.map((c) => c.src)).size) + '</b></div></div>';
+    if (D.demo) h += '<p class="note demo">This is a made-up company, written by a script: nine days, about 200 people, and one intrusion in the last two days. Open your own logs, or drop them here.</p>';
+    h += '<h3>Worth a look</h3>';
+    h += top.length ? top.map(leadRow).join('') : '<p class="note">Nothing in this view looks unusual.</p>';
+    const more = list.length - top.length;
+    if (more > 0 && top.length) h += '<p class="note">' + fmtInt(more) + ' more that scored lower. <a href="#" data-act="more">Show only paths that score 15 or higher</a></p>';
+    h += coverageHTML();
+    h += '<h3>Busiest paths</h3>' + v.convs.slice(0, 8).map((c) => convRow(c)).join('');
+    h += '<p class="note" style="margin-top:16px">Hover a band to trace it, click for details. Drag across the timeline to replay a slice of time. <a href="#" data-act="help">Filter syntax</a> · <a href="#" data-act="rules">What the rules look for</a></p>';
+    h += '<p class="note credit">straylogon ' + esc(VERSION) + ' · MIT License · runs entirely in this browser, and the page is not allowed to use the network</p>';
+    return h;
+  }
+  // What these logs can and can't show. Most wrong conclusions from sign-in logs start here.
+  function coverageHTML() {
+    const L = D.log, J = D.J, logs = L.logs.filter((x) => x.n).sort((a, b) => b.dc - a.dc || b.n - a.n), dcs = logs.filter((x) => x.dc), rest = logs.filter((x) => !x.dc && x.logons);
+    const line = (dt, dd) => '<dt>' + dt + '</dt><dd>' + dd + '</dd>';
+    const nm = (x) => esc((x.key >= 0 ? L.places[x.key] : x.host.replace(/^zeek:/, 'Zeek at ')));
+    const few = (l) => l.slice(0, 5).map(nm).join(', ') + (l.length > 5 ? ' and ' + (l.length - 5) + ' more' : '');
+    let h = '<h3>What these logs cover</h3><dl class="kv">';
+    h += line('Controllers', dcs.length ? few(dcs) : 'none, so no Kerberos tickets');
+    h += line('Servers', rest.length ? few(rest) : 'none, so nobody can say if a ticket was used');
+    const hist = J.info.history + (D.t1 - D.t0);
+    h += line('History', fmtDur(hist) + (D.ready ? ', ' + fmtDur(D.ready.span) + ' of it from the baseline' : '') + '. ' + (J.info.starts == null ? 'Too short to say what is new or sudden: that takes 3 days. Add an older log as the baseline.' : J.info.starts <= D.t0 + 1 ? 'First-time rules cover the whole log.' : 'First-time rules start ' + fmtWhen(J.info.starts) + '.'));
+    if (J.info.tickets) h += line('RC4', (J.info.rc4 ? fmtInt(J.info.rc4) + ' of ' : 'none of ') + plural(J.info.tickets, 'service ticket'));
+    if (dcs.length) h += line('Missing logs', J.info.tgtLog === 'gaps' ? Math.round(J.info.tgtGaps * 100) + '% of sign-ins have no ticket-granting ticket here, so another controller\'s log is probably missing. The no-tgt rule is off.' : J.info.tgtLog === 'short' ? 'Can\'t tell: that takes over 10 hours of log and 10 accounts.' : 'No sign of any.');
+    if (L.notes.duplicates) h += line('Duplicates', fmtInt(L.notes.duplicates) + ' records were in more than one file and counted once');
+    const j = L.joins.ticket + L.joins.ntlm + L.joins.fail + L.joins.explicit;
+    if (j) h += line('Joined', plural(j, 'sign-in') + ' logged by both a controller and the machine, counted once');
+    return h + '</dl>';
+  }
+
+  const kindOf = (k) => { const t = D.type.get(k); return t === 3 ? 'signing in to the domain itself' : t === 4 ? 'an NTLM check. The controller\'s log names the workstation, not the server that was being reached' : D.dcs.has(k) ? 'domain controller' : t === 2 ? 'service account' : 'machine'; };
+
+  function pathHTML(p) {
+    if (!p) return null;
+    if (p.convs.length === 1) return convHTML(p.convs[0], true);
+    return '<button class="back" data-act="overview">← Overview</button>' +
+      '<h2 class="mono" style="font-size:14px">' + esc(pathTitle(p)) + '</h2>' +
+      '<div class="kicker">' + p.convs.length + ' paths grouped into this band</div>' + sums(p.convs) +
+      '<h3>Paths</h3>' + byScore(p.convs).slice(0, 200).map((c) => convRow(c)).join('');
+  }
+  const byScore = (l) => l.slice().sort((a, b) => scoreOf(b) - scoreOf(a) || b.v - a.v);
+  const sums = (convs) => '<div class="grid" style="margin-top:10px"><div class="stat"><div>Sign-ins</div><b>' + fmtInt(d3.sum(convs, (c) => c.n)) + '</b></div><div class="stat"><div>Failed</div><b>' + fmtInt(d3.sum(convs, (c) => c.fail)) + '</b></div></div>';
+
+  function findingHTML(i) {
+    const f = D.J.findings[i], L = D.log;
+    if (!f) return null;
+    const mine = new Set(f.convs), convs = byScore(VIEW.convs.filter((c) => mine.has(c.i)));
+    if (!convs.length) return null;
+    const r = RULES[f.rule], g = D.J.tags[convs[0].i].find((x) => x.f === i) || D.J.tags[convs[0].i][0];
+    const src = new Set(convs.map((c) => c.src)), user = new Set(convs.map((c) => c.user));
+    let h = '<button class="back" data-act="overview">← Overview</button><h2>' + esc(r.name) + '</h2><div class="kicker">' + fmtStamp(f.t0) + ' to ' + fmtStamp(f.t1) + (isUTC() ? ' UTC' : '') + ' · ' + plural(convs.length, 'path') + '</div>';
+    h += '<p style="margin:0">' + esc(cap(tagText(g).replace(/^[^:]+: /, ''))) + '.</p><p class="note">' + esc(r.why) + '</p><p class="note"><b>Limits.</b> ' + esc(r.limit) + '</p>';
+    if (f.rule === 'kerberoast') h += '<p class="note"><b>Were the tickets used?</b> ' + (f.d.used ? fmtInt(f.d.used) + ' of them, going by the servers\' own logs.' : 'Use not visible in these logs. A cracked ticket is never used at all, so that wouldn\'t clear it.') + '</p>';
+    h += '<div class="acts"><button data-act="only-find" data-v="' + i + '">Show only this</button>' + (user.size === 1 ? graphButton('a:' + convs[0].user, 'Graph: account') : '') + (src.size === 1 ? graphButton('m:' + convs[0].src, 'Graph: source') : '') + '</div>';
+    return h + '<h3>Paths</h3>' + convs.slice(0, 300).map((c) => convRow(c, i)).join('');
+  }
+  const graphButton = (k, text) => '<button data-act="graph" data-v="' + esc(k) + '" title="Everything it dealt with, as a graph">' + text + '</button>';
+
+  // one account from one source, whatever it signed in to
+  function pairHTML(key) {
+    const [src, user] = key.split('\n'), convs = byScore(VIEW.convs.filter((c) => c.src === src && c.user === user));
+    if (!convs.length) return null;
+    return '<button class="back" data-act="overview">← Overview</button><h2 class="mono" style="font-size:14px">' + esc(src + ' → ' + user) + '</h2><div class="kicker">' + esc(user) + ' signed in from ' + esc(src) + ' to ' + plural(convs.length, 'service') + '</div>' + sums(convs) +
+      '<div class="acts">' + graphButton('a:' + user, 'Graph: account') + graphButton('m:' + src, 'Graph: source') + '</div><h3>Paths</h3>' + convs.slice(0, 200).map((c) => convRow(c)).join('');
+  }
+
+  function nodeHTML(nd) {
+    if (!nd) return null;
+    const col = COLS.find((x) => x.k === nd.col);
+    const convs = byScore(nd.other ? nd.paths.flatMap((pk) => VIEW.graph.paths.get(pk).convs) : VIEW.convs.filter((c) => col.key(c) === nd.key));
+    const field = FIELD_OF[nd.col];
+    let h = '<button class="back" data-act="overview">← Overview</button><h2 class="mono">' + esc(nd.other ? nodeLabel(nd).main : nd.key) + '</h2><div class="kicker">' + (nd.other ? '' : nd.col === 'u' ? 'Account' : nd.col === 's' ? 'Signed in from here' : cap(kindOf(nd.key))) + '</div>';
+    if (!nd.other) h += entityHTML((nd.col === 'u' ? 'a:' : 'm:') + nd.key);
+    h += sums(convs);
+    if (!nd.other) h += '<div class="acts">' + graphButton((nd.col === 'u' ? 'a:' : 'm:') + nd.key, 'Graph') + partButtons(field, nd.key) + '</div>';
+    h += '<h3>Paths (' + fmtInt(convs.length) + ')</h3>' + convs.slice(0, 200).map((c) => convRow(c)).join('');
+    return h;
+  }
+  // what the whole log knows about one account or machine
+  function entityHTML(key) {
+    const L = D.log, name = key.slice(2), acct = key[0] === 'a', id = (acct ? L.accounts : L.places).indexOf(name);
+    if (id < 0) return '';
+    const ips = new Map(), tgt = [0, 0], mine = acct ? L.convUser : L.convSrc;
+    let first = Infinity, last = -Infinity, priv = 0;
+    for (let c = 0; c < mine.length; c++) {
+      if (mine[c] !== id) continue;
+      for (let q = L.start[c]; q < L.start[c + 1]; q++) {
+        const i = L.rows[q];
+        if (L.t[i] < first) first = L.t[i]; if (L.t[i] > last) last = L.t[i];
+        if (L.kind[i] === KIND.TGT) tgt[0]++; else if (L.kind[i] === KIND.RENEW) tgt[1]++;
+        if (L.flags[i] & FLAG.PRIV) priv++;
+        if (!acct && L.ip[i]) { const p = L.ips[L.ip[i]]; ips.set(p, (ips.get(p) || 0) + 1); }
+      }
+    }
+    if (first === Infinity) return '';
+    const line = (dt, dd) => '<dt>' + dt + '</dt><dd>' + dd + '</dd>', list = Array.from(ips).sort((a, b) => b[1] - a[1]).map(([p]) => p);
+    return '<dl class="kv">' + (!acct && list.length && !(list.length === 1 && list[0] === name) ? line('Addresses', '<span class="mono">' + list.slice(0, 6).map(esc).join('<br>') + '</span>' + (list.length > 6 ? '<br>and ' + (list.length - 6) + ' more' : '')) : '') +
+      (!acct && list.length === 1 && list[0] === name ? line('Name', 'unknown. No machine account asked for tickets from this address near these times') : '') +
+      line('First seen', fmtStamp(first)) + line('Last seen', fmtStamp(last)) + (tgt[0] ? line('Domain sign-ins', plural(tgt[0], 'ticket-granting ticket') + (tgt[1] ? ', ' + plural(tgt[1], 'renewal') : '')) : '') + (priv ? line('Privileged', plural(priv, 'sign-in')) : '') + '</dl>';
+  }
+
+  // Everything the log holds for one path, whatever the time window
+  function factsOf(c) {
+    const L = D.log, count = () => new Map(), up = (m, k) => m.set(k, (m.get(k) || 0) + 1);
+    const ev = count(), enc = count(), sk = count(), why = count(), lt = count(), ips = count(), adv = count(), pre = count(), auth = count();
+    let tickets = 0, used = 0, zeek = 0;
+    for (let q = L.start[c]; q < L.start[c + 1]; q++) {
+      const i = L.rows[q], k = L.kind[i];
+      up(ev, (L.flags[i] & FLAG.ZEEK ? 'Zeek ' : '') + L.id[i]);
+      if (L.enc[i] !== 255) up(enc, L.enc[i]);
+      if (L.skey[i] !== 255 && !(L.flags[i] & FLAG.FAIL)) up(sk, L.skey[i]);
+      if (L.flags[i] & FLAG.FAIL) up(why, L.status[i]);
+      if (L.lt[i] !== 255) up(lt, L.lt[i]);
+      if (L.ip[i]) up(ips, L.ips[L.ip[i]]);
+      if (L.auth[i] === 1 || L.auth[i] === 2) up(auth, L.auth[i] === 1 ? 'Kerberos' : 'NTLM');
+      if (k === KIND.TGT && L.pre[i] !== 255) up(pre, L.pre[i]);
+      if ((k === KIND.TICKET || k === KIND.TGT) && L.extra[i] && !(L.flags[i] & FLAG.DELEGATED) && !(L.flags[i] & FLAG.ZEEK)) up(adv, L.extras[L.extra[i]]);
+      if (k === KIND.TICKET) { tickets++; if (L.flags[i] & FLAG.USED) used++; if (L.flags[i] & FLAG.ZEEK) zeek++; }
+    }
+    const l = (m) => Array.from(m).sort((a, b) => b[1] - a[1]);
+    const svc = L.convSvc[c], own = L.logs.filter((x) => x.key === svc && x.logons > 0);
+    return { events: l(ev), enc: l(enc), sk: l(sk), why: l(why), lt: l(lt), addresses: l(ips).map(([p]) => p), adv: l(adv), pre: l(pre), auth: l(auth), tickets, used, visible: own.length > 0 || (zeek > 0 && D.stats.ap > 0), own };
+  }
+  function useText(f, svc) {
+    if (!f.tickets) return '';
+    if (f.visible) {
+      const rest = f.tickets - f.used;
+      return (f.used ? fmtInt(f.used) + ' of ' + plural(f.tickets, 'ticket') + ' seen used' : 'asked for, but no matching sign-in') + (f.own.length ? ' in ' + esc(svc) + '\'s own log' : ', by ticket hash') + (rest && f.used ? '. The rest have no matching sign-in there' : '') + '.';
+    }
+    return 'Use not visible in these logs. ' + (D.type.get(svc) === 2 ? 'A ticket names the service account, not the server it runs on.' : 'Add ' + esc(svc) + '\'s Security log to see it.');
+  }
+
+  function convHTML(c, fromPath) {
+    if (!c) return null;
+    const L = D.log, f = factsOf(c.i), line = (dt, dd) => (dd ? '<dt>' + dt + '</dt><dd>' + dd + '</dd>' : '');
+    const times = (l, name) => l.map(([k, n]) => esc(name(k)) + (l.length > 1 ? ' <span class="n">×' + fmtInt(n) + '</span>' : '')).join('<br>');
+    let h = '<button class="back" data-act="overview">← Overview</button>';
+    h += '<h2 class="mono" style="font-size:14px">' + esc(pathLabel(c)) + '</h2>';
+    h += '<div class="kicker">' + esc(c.user) + ' signed in from ' + esc(c.src) + (c.svc === 'krbtgt' ? ' to the domain' : D.type.get(c.svc) === 4 ? ' with NTLM' : ' to ' + esc(c.svc)) + '</div>';
+    h += '<div>' + scorePill(c) + tagHTML(tagsFor(c)) + '</div>' + sums([c]);
+    h += scoreHTML(c);
+    h += '<h3>Details</h3><dl class="kv">' +
+      line('Account', '<span class="mono">' + esc(c.user) + '</span>') + line('From', '<span class="mono">' + esc(c.src) + '</span>' + (f.addresses.length && f.addresses.some((x) => x !== c.src) ? '<br><span class="n mono">' + f.addresses.slice(0, 4).map(esc).join(', ') + (f.addresses.length > 4 ? ' and ' + (f.addresses.length - 4) + ' more' : '') + '</span>' : '')) +
+      line('Service', '<span class="mono">' + esc(c.svc) + '</span><br><span class="n">' + kindOf(c.svc) + '</span>') +
+      line('Signed in with', times(f.auth, (x) => x)) + line('Sign-in type', times(f.lt, (x) => LOGON[x] || 'type ' + x)) +
+      line('Encryption', times(f.enc, encName)) + line('Session key', f.sk.length && (f.sk.length !== f.enc.length || f.sk.some(([k]) => !f.enc.some(([e]) => e === k))) ? times(f.sk, encName) : '') + line('Client offered', times(f.adv.slice(0, 3), (x) => x.replace(/-CTS-HMAC-SHA1-96/g, '').replace(/-HMAC/g, ''))) + line('Pre-authentication', times(f.pre, (x) => PREAUTH[x] || 'type ' + x)) +
+      line('Failures', times(f.why, statusText)) + line('Tickets', useText(f, c.svc)) +
+      line('First seen', fmtStamp(c.first)) + line('Last seen', fmtStamp(c.last)) + '</dl>';
+    const inQ = [['src', c.src], ['user', c.user], ['svc', c.svc]].some(([k, v]) => { const x = FE.has(S.query, k, v); return x.shown || x.hidden; });
+    h += '<div class="acts">' + graphButton('a:' + c.user, 'Graph: account') + graphButton('m:' + c.src, 'Graph: source') + (D.type.get(c.svc) <= 2 ? graphButton('m:' + c.svc, 'Graph: service') : '') +
+      '<button data-act="only-conv" data-k="' + esc(c.key) + '">Show only this</button><button data-act="hide" data-f="svc" data-v="' + esc(c.svc) + '" title="Add !svc:' + esc(c.svc) + ' to the filter">Hide service</button>' +
+      '<button data-act="clear-conv" data-k="' + esc(c.key) + '"' + (inQ ? '' : ' disabled') + ' title="' + (inQ ? 'Take its source, account and service out of the filter' : 'The filter doesn\'t name it') + '">Clear filter</button>' +
+      '<button data-act="copy-conv" data-k="' + esc(c.key) + '">Copy as JSON</button></div>';
+    h += eventsHTML(c.i);
+    return h;
+  }
+  function eventsHTML(ci) {
+    const L = D.log, all = Array.from(L.rows.subarray(L.start[ci], L.start[ci + 1])), win = S.win, rows = win ? all.filter((i) => L.t[i] >= win[0] && L.t[i] <= win[1]) : all, MOST = 300;
+    const what = (i) => {
+      const x = [], fl = L.flags[i];
+      if (fl & FLAG.FAIL) x.push('<b class="bad">' + esc(statusText(L.status[i])) + '</b>');
+      if (L.enc[i] !== 255) x.push(encName(L.enc[i]));
+      if (L.lt[i] !== 255) x.push(LOGON[L.lt[i]] || 'type ' + L.lt[i]);
+      if (L.auth[i] === 2 && L.id[i] !== 4776) x.push('NTLM');
+      if (L.pre[i] === 0) x.push('<b class="bad">no pre-authentication</b>');
+      if (fl & FLAG.PRIV) x.push('privileged');
+      if (fl & FLAG.EXPLICIT) x.push('explicit credentials');
+      if (L.kind[i] === KIND.TICKET && fl & FLAG.USED) x.push('used');
+      return x.join(', ');
+    };
+    return '<h3>Events (' + fmtInt(rows.length) + (win && rows.length !== all.length ? ' of ' + fmtInt(all.length) + ', in this window' : '') + ')</h3><div class="scroll"><table><tr><th>Time</th><th>Event</th><th>What</th><th>Log</th></tr>' +
+      rows.slice(0, MOST).map((i) => '<tr><td>' + (long() ? fmtStamp(L.t[i]) : fmtClock(L.t[i])) + '</td><td title="' + esc(EVENT[L.id[i]]) + '">' + (L.flags[i] & FLAG.ZEEK ? 'Zeek' : L.id[i]) + '</td><td class="wrap">' + what(i) + '</td><td title="' + esc(L.hosts[L.host[i]]) + '">' + esc(L.hosts[L.host[i]].replace(/^zeek:.*/, 'Zeek').split('.')[0]) + '</td></tr>').join('') +
+      '</table></div>' + (rows.length > MOST ? '<p class="note">First ' + MOST + ' of ' + fmtInt(rows.length) + '.</p>' : '') +
+      (rows.some((i) => L.flags[i] & FLAG.ABSORBED) ? '<p class="note">The controller and the server both logged some of these. They count once.</p>' : '');
+  }
+
+  // "Hide this" adds !field:value to the filter bar; "Clear filter" takes out only what the filter says about this one
+  function partButtons(field, v) {
+    const x = FE.has(S.query, field, v);
+    return '<button data-act="hide" data-f="' + field + '" data-v="' + esc(v) + '" title="Add !' + field + ':' + esc(v) + ' to the filter">Hide this</button>' +
+      '<button data-act="clear-part" data-f="' + field + '" data-v="' + esc(v) + '"' + (x.shown || x.hidden ? '' : ' disabled') + ' title="' + (x.shown || x.hidden ? 'Take ' + field + ':' + esc(v) + ' out of the filter, and nothing else' : 'The filter doesn\'t name it') + '">Clear filter</button>';
+  }
+
+  function rulesHTML() {
+    return '<button class="back" data-act="overview">← Overview</button><h2>What the rules look for</h2><p class="note">Points add up along a path and stop at 100. 60 and up is high, 40 and up is medium. Nothing but a combination reaches high. It ranks leads; it doesn\'t give verdicts.</p>' +
+      Object.entries(RULES).map(([id, r]) => '<h3>+' + r.points + ' · ' + esc(r.name) + ' <a href="#" data-act="try" data-q="tag:' + id + '"><code>tag:' + id + '</code></a></h3><p style="margin:0">' + esc(r.why) + '</p><p class="note" style="margin:4px 0 0">' + esc(r.limit) + '</p>').join('');
+  }
+  function helpHTML() {
+    return '<button class="back" data-act="overview">← Overview</button><h2>Filter syntax</h2><div class="help">' +
+      '<p>Type <code>field:value</code> pairs. Different fields must all match; repeating a field, or a comma between values, means either value. Put <code>!</code> in front to exclude.</p>' +
+      '<p><code>user:lgrove</code> <code>user:CORP\\lgrove</code> <code>user:lgrove@corp.example</code> <code>user:svc_*</code></p>' +
+      '<p><code>src:WS-104</code> <code>src:10.20.0.0/16</code> <code>svc:FILE01,FILE02</code> <code>log:DC01</code></p>' +
+      '<p><code>event:4769</code> <code>enc:rc4</code> <code>logon:rdp</code> <code>auth:ntlm</code></p>' +
+      '<p><code>status:fail</code> <code>status:ok</code> <code>status:password</code> <code>status:nouser</code> <code>status:blocked</code> <code>status:0x18</code></p>' +
+      '<p><code>time:03:04:01Z-03:09:01Z</code> (the timeline writes this one for you)</p>' +
+      '<p>These test a whole path, one source, account and service: <code>score&gt;=60</code> <code>score:high</code> <code>signins&gt;100</code> <code>failures&gt;=5</code> <code>tag:kerberoast</code> <code>!tag:privileged</code>. <a href="#" data-act="rules">All the tags</a></p>' +
+      '<p>A bare word searches every account, machine and service name.</p>' +
+      '<h3>Try on the demo</h3>' +
+      ['score>=40', 'tag:kerberoast', 'enc:rc4', 'status:fail', 'auth:ntlm', 'user:svc_* !src:MON01,SCAN01,BACKUP01'].map((q) => '<p><a href="#" data-act="try" data-q="' + esc(q) + '"><code>' + esc(q) + '</code></a></p>').join('') +
+      '<h3>Clicks</h3><p>The filter bar holds the whole filter, and clicks edit it. Click a source, account or service to put it in the filter, replacing only that part. Hold Shift and click several to have any of them; they apply when you let go of Shift. Click it again, or press Esc, to take it back out. ↶ undoes the last change; it\'s the same as the browser\'s Back. Clicking a band only opens its details.</p>' +
+      '<h3>What\'s hidden</h3><p>Windows signs in to itself all day. <b>Machinery</b> is computer accounts talking to domain controllers, SYSTEM, the desktop window and font sessions, and service sign-ins. <b>Ticket-granting</b> is event 4768, which would send every band to krbtgt. The buttons at the top show them. Anything that scores 40 or more is never hidden, and naming them in the filter (<code>event:4768</code>, <code>user:WS-104$</code>) shows them too.</p>' +
+      '<h3>Time</h3><p>The time window is part of the filter: dragging on the timeline writes <code>time:…</code>, and typing one moves the timeline. Times are in UTC (the <code>Z</code>) unless you switch the button under ▶ to <b>Local</b>. A time can name its own zone: <code>time:19:04-19:09-08:00</code>. When the log runs past midnight the term has dates. Delete the term, or double-click the timeline, for the whole log.</p>' +
+      '<h3>Links</h3><p><b>Copy link</b> (🔗 by the filter) gives an address that opens this view. It all sits after the <code>#</code>, which browsers never send to a server. Names you clicked are written as numbers that mean nothing without the same log. Names you typed go in as you typed them, and the page tells you so. Whoever opens it loads the same log to see the view.</p>' +
+      '<h3>Pages</h3><p>When there is more than one screen holds, the diagram splits into pages. The first is what stands out: every path that scores 40 or more. The rest hold everything, a share of the services each. Turn pages with the arrows under the diagram, or ← and →.</p></div>';
+  }
+
+  detail.addEventListener('keydown', (e) => { if (e.key === 'Enter' && e.target.matches('.row')) e.target.click(); });
+  detail.addEventListener('click', (e) => {
+    if (e.target.closest('summary')) return;
+    const a = e.target.closest('[data-act],[data-conv],[data-find],[data-pair]');
+    if (!a) return;
+    e.preventDefault();
+    if (a.dataset.conv) { select({ type: 'conv', key: a.dataset.conv }); return; }
+    if (a.dataset.pair) { select({ type: 'pair', key: a.dataset.pair }); return; }
+    if (a.dataset.find) { select({ type: 'finding', key: a.dataset.find }); return; }
+    const act = a.dataset.act, find = (k) => (HG.on ? HG.view : VIEW).convMap.get(k);
+    const clicked = (f, v) => S.clicked.add(f + ':' + v);
+    if (act === 'overview') { S.sel = null; applyFocus(); refreshDetail(); drawHostGraph(); }
+    else if (act === 'help' || act === 'rules') select({ type: act });
+    else if (act === 'try') setQuery(a.dataset.q);
+    else if (act === 'more') addToken('score>=15');
+    else if (act === 'graph') openHostGraph(a.dataset.v);
+    else if (act === 'hg-center') recenter(a.dataset.v);
+    else if (act === 'hg-sankey') { const f = a.dataset.v[0] === 'a' ? 'user' : a.dataset.f || 'src', v = a.dataset.v.slice(2); closeHostGraph(true); S.lastClick = null; clicked(f, v); setQuery(FE.set(qEl.value.trim(), f, v)); }
+    else if (act === 'hide') { S.lastClick = null; clicked(a.dataset.f, a.dataset.v); setQuery(FE.hide(qEl.value.trim(), a.dataset.f, a.dataset.v)); }
+    else if (act === 'clear-part') { S.lastClick = null; setQuery(FE.clear(qEl.value.trim(), a.dataset.f, a.dataset.v)); }
+    else if (act === 'only-find') {
+      // the shortest filter that says it: its tag, plus the source or account when there is just one
+      const f = D.J.findings[+a.dataset.v], convs = VIEW.convs.filter((c) => f.convs.includes(c.i));
+      let q = FE.set(qEl.value.trim(), 'tag', f.rule);
+      for (const [k, g] of [['src', (c) => c.src], ['user', (c) => c.user]]) { const s = new Set(convs.map(g)); if (s.size === 1) { const v = Array.from(s)[0]; clicked(k, v); q = FE.set(q, k, v); } }
+      if (HG.on) closeHostGraph(true);
+      S.lastClick = null; setQuery(q);
+    } else if (act === 'only-conv' || act === 'clear-conv') {
+      const c = find(a.dataset.k);
+      if (!c) return;
+      S.lastClick = null;
+      const only = act === 'only-conv';
+      if (only && HG.on) closeHostGraph(true);
+      setQuery([['src', c.src], ['user', c.user], ['svc', c.svc]].reduce((q, [f, v]) => { if (only) clicked(f, v); return only ? FE.set(q, f, v) : FE.clear(q, f, v); }, qEl.value.trim()));
+      if (only) select({ type: 'conv', key: c.key });
+    } else if (act === 'copy-conv') { const c = find(a.dataset.k); if (c) copyText(JSON.stringify(convJSON(c), null, 2), 'Path copied as JSON. It names the account and machines'); }
+  });
+
+  $('#sub').addEventListener('click', (e) => {
+    const flip = (k) => { S[k] = !S[k]; resetPages(); if (HG.on) hgRefilter(); else render({ timeline: true }); renderSub(VIEW); syncURL(true); };
+    if (e.target.closest('#machine')) flip('machine');
+    if (e.target.closest('#tgt')) flip('tgt');
+    if (e.target.closest('#baseline')) { if (BASE.state) { dropBaseline(); rejudge(); } else $('#basefile').click(); }
+  });

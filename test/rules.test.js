@@ -1,0 +1,171 @@
+// Every rule: a case where it fires, and the ordinary case beside it where it must not.
+const test = require('node:test'), assert = require('node:assert');
+const { load, data, build, tgt, ticket, logon, badPassword, tagsOf, T0, HOUR, DAY } = require('./help.js');
+const run = async (events, opt) => { const { Collect, Rules } = await load(), L = build(Collect, events), J = Rules.judge(L, opt || {}); return { L, J, tags: (like) => tagsOf(L, J, like), score: (like) => Math.max(0, ...Array.from(J.score).filter((_, c) => (L.places[L.convSrc[c]] + ' > ' + L.accounts[L.convUser[c]] + ' > ' + L.places[L.convSvc[c]]).includes(like))) }; };
+const days = (n, f) => Array.from({ length: n }, (_, d) => f(d * DAY, d)).flat();
+// an ordinary person: signs in each morning, and uses two servers and a service
+const usual = (u, ip, n) => days(n || 5, (d) => [tgt(u, ip, d), ticket(u, ip, 'FILE01$', d + 5), ticket(u, ip, 'APP01$', d + 9), ticket(u, ip, 'svc_sql', d + 60)]);
+const RC4 = { TicketEncryptionType: '0x17' };
+
+test('asrep-roast fires on pre-authentication type 0, more with RC4', async () => {
+  const r = await run([tgt('kiosk', '10.0.0.66', 0, { PreAuthType: '0', ...RC4 })]);
+  assert.deepStrictEqual(r.tags(), ['asrep-roast', 'roast-rc4']);
+  const { openPaths, Rules } = await load(), { log } = await openPaths([data('asrep-roast.evtx')]);
+  assert.deepStrictEqual(tagsOf(log, Rules.judge(log, {})), ['asrep-roast', 'roast-rc4']);
+});
+test('asrep-roast stays quiet for ordinary sign-ins, computers, and accounts you listed', async () => {
+  assert.deepStrictEqual((await run([tgt('ana', '10.0.0.5', 0), tgt('WS1$', '10.0.0.5', 0, { PreAuthType: '0' }), tgt('ana', '10.0.0.5', 3, { PreAuthType: '15' })])).tags(), []);
+  assert.deepStrictEqual((await run([tgt('Kiosk', '10.0.0.66', 0, { PreAuthType: '0' })], { expected: new Set(['kiosk']) })).tags(), []);
+});
+test('an old printer that does it every day is a note, not an alarm', async () => {
+  const r = await run(days(6, (d) => [tgt('mfp', '10.0.0.50', d, { PreAuthType: '0' })]).concat([tgt('mfp', '10.0.0.66', 5 * DAY + 100, { PreAuthType: '0' })]));
+  assert.deepStrictEqual(r.tags('10.0.0.50'), ['no-preauth']);
+  assert.ok(r.tags('10.0.0.66').includes('asrep-roast'), 'from anywhere else it still counts');
+});
+
+const roast = (u, ip, n, t, x) => Array.from({ length: n }, (_, i) => ticket(u, ip, 'svc_' + i, t + i * 2, x));
+test('kerberoast fires on 3 service accounts with RC4, or 6 with AES, in five minutes', async () => {
+  assert.deepStrictEqual((await run(roast('ana', '10.0.0.5', 3, 0, RC4))).tags(), ['kerberoast', 'roast-rc4']);
+  assert.deepStrictEqual((await run(roast('ana', '10.0.0.5', 6, 0))).tags(), ['kerberoast']);
+});
+test('kerberoast ignores fewer, slower, computer accounts, computers\' services, and one service many times', async () => {
+  assert.deepStrictEqual((await run(roast('ana', '10.0.0.5', 2, 0, RC4))).tags(), []);
+  assert.deepStrictEqual((await run(roast('ana', '10.0.0.5', 5, 0))).tags(), []);
+  assert.deepStrictEqual((await run(Array.from({ length: 8 }, (_, i) => ticket('ana', '10.0.0.5', 'svc_' + i, i * 400, RC4)))).tags(), []);
+  assert.deepStrictEqual((await run(roast('WS1$', '10.0.0.5', 9, 0, RC4))).tags(), []);
+  assert.deepStrictEqual((await run(Array.from({ length: 9 }, (_, i) => ticket('ana', '10.0.0.5', 'APP' + i + '$', i, RC4)))).tags(), []);
+  assert.deepStrictEqual((await run(Array.from({ length: 9 }, (_, i) => ticket('ana', '10.0.0.5', 'svc_a', i, RC4)))).tags(), []);
+});
+test('kerberoast ignores monitoring that does it every day', async () => {
+  const r = await run(days(4, (d) => roast('svc_mon', '10.0.0.9', 8, d)).concat(roast('ana', '10.0.0.5', 8, 3 * DAY + 60)));
+  assert.ok(!r.tags('svc_mon').includes('kerberoast')); assert.ok(r.tags('ana').includes('kerberoast'));
+});
+
+const aes = (n, svc) => Array.from({ length: n }, (_, i) => ticket('u' + (i % 7), '10.0.1.' + (i % 7 + 1), svc, i * 900));
+test('rc4-change needs a history of AES for that service', async () => {
+  assert.ok((await run(aes(12, 'svc_sql').concat([ticket('ana', '10.0.0.5', 'svc_sql', 12000, RC4)]))).tags('ana').includes('rc4-change'));
+  assert.ok(!(await run(aes(5, 'svc_sql').concat([ticket('ana', '10.0.0.5', 'svc_sql', 12000, RC4)]))).tags('ana').includes('rc4-change'), 'too little history');
+  const old = await run(Array.from({ length: 30 }, (_, i) => ticket('u' + i % 5, '10.0.1.1', 'svc_old', i * 900, RC4)));
+  assert.deepStrictEqual(old.tags(), [], 'a service that always gets RC4 is only old');
+});
+test('rc4-change also covers a person\'s own sign-in', async () => {
+  const r = await run(days(6, (d) => [tgt('ana', '10.0.0.5', d)]).concat([tgt('ana', '10.0.0.5', 5 * DAY + 50, RC4)]));
+  assert.deepStrictEqual(r.tags(), ['rc4-change']);
+});
+test('rc4-rare: a little-used service, in a log that is nearly all AES', async () => {
+  assert.ok((await run(aes(320, 'svc_sql').concat([ticket('ana', '10.0.0.5', 'svc_rare', 400 * 900, RC4)]))).tags('svc_rare').includes('rc4-rare'));
+  assert.ok(!(await run(aes(100, 'svc_sql').concat([ticket('ana', '10.0.0.5', 'svc_rare', 400 * 900, RC4)]))).tags('svc_rare').includes('rc4-rare'));
+});
+
+const many = (n, f) => Array.from({ length: n }, (_, i) => f('user' + i, i));
+test('spray and user-enum are told apart by the failure code, whatever event carries it', async () => {
+  assert.deepStrictEqual((await run(many(12, (u, i) => badPassword(u, '10.0.0.66', i * 5)))).tags(), ['spray']);
+  assert.deepStrictEqual((await run(many(12, (u, i) => tgt(u, '10.0.0.66', i * 5, { Status: '0x6', PreAuthType: '-' })))).tags(), ['user-enum']);
+  assert.deepStrictEqual((await run(many(12, (u, i) => tgt(u, '10.0.0.66', i * 5, { Status: '0x12', PreAuthType: '-' })))).tags(), ['spray'], 'disabled accounts exist');
+  for (const [sub, want] of [['0xc000006a', 'spray'], ['0xc0000064', 'user-enum']]) {
+    assert.deepStrictEqual((await run(many(12, (u, i) => [4625, i * 5, { TargetUserName: u, TargetDomainName: 'CORP', Status: '0xc000006d', SubStatus: sub, LogonType: 3, IpAddress: '10.0.0.66' }, 'file01.corp.example.local']))).tags(), [want]);
+    assert.deepStrictEqual((await run(many(12, (u, i) => [4776, i * 5, { TargetUserName: u, Workstation: 'KALI', Status: sub }]))).tags(), [want]);
+  }
+});
+test('spray ignores a few typos, slow failures, one account over and over, and a busy shared server', async () => {
+  assert.deepStrictEqual((await run(many(9, (u, i) => badPassword(u, '10.0.0.66', i * 5)))).tags(), []);
+  assert.deepStrictEqual((await run(many(4, (u, i) => badPassword(u, '10.0.0.66', i)))).tags(), []);
+  assert.deepStrictEqual((await run(many(30, (u, i) => badPassword(u, '10.0.0.66', i * 600)))).tags(), []);
+  assert.deepStrictEqual((await run(Array.from({ length: 60 }, (_, i) => badPassword('ana', '10.0.0.66', i * 5)))).tags(), []);
+  const ts = await run(many(60, (u, i) => tgt(u, '10.0.0.40', i * 10)).concat(many(12, (u, i) => badPassword(u, '10.0.0.40', 605 + i * 10))));
+  assert.ok(!ts.tags().includes('spray'), 'a terminal server where 12 of 60 people mistyped');
+});
+test('five accounts in ten seconds is a script, whatever mix of wrong and unknown', async () => {
+  assert.deepStrictEqual((await run(many(5, (u, i) => badPassword(u, '10.0.0.66', i)))).tags(), ['spray']);
+  const r = await run(many(7, (u, i) => tgt(u, '10.0.0.66', i * 0.1, { Status: '0x6', PreAuthType: '-' })).concat([badPassword('adm', '10.0.0.66', 1), badPassword('bob', '10.0.0.66', 1.1), tgt('mira', '10.0.0.66', 1.2)]));
+  assert.deepStrictEqual([r.tags('user1'), r.tags('adm'), r.tags('mira')], [['user-enum'], ['spray'], ['spray-hit']]);
+});
+test('spray-hit marks the account that got in, not the machine\'s own user', async () => {
+  const r = await run([tgt('owner', '10.0.0.66', 0)].concat(many(14, (u, i) => badPassword(u, '10.0.0.66', 600 + i * 5)), [tgt('mira', '10.0.0.66', 640), tgt('owner', '10.0.0.66', 660), tgt('late', '10.0.0.66', 700), tgt('elsewhere', '10.0.0.7', 650)]));
+  assert.ok(r.tags('mira').includes('spray-hit')); assert.ok(r.tags('late').includes('spray-hit'));
+  assert.ok(!r.tags('owner').includes('spray-hit')); assert.deepStrictEqual(r.tags('elsewhere'), []);
+});
+test('the kerbrute sample: names tried, and the ones that got in', async () => {
+  const { openPaths, Rules } = await load(), { log } = await openPaths([data('kerbrute.evtx')]), t = tagsOf(log, Rules.judge(log, {}));
+  assert.ok(t.includes('spray') && t.includes('asrep-roast'), t.join());
+  const { log: L2 } = await openPaths([data('no-such-users.evtx')]);
+  assert.ok(tagsOf(L2, Rules.judge(L2, {})).includes('user-enum'));
+});
+
+test('first-time rules need three days of history, and an account seen on three earlier days', async () => {
+  const fresh = (d) => [tgt('ana', '10.0.9.9', d), ticket('ana', '10.0.9.9', 'HR01$', d + 5)];
+  let r = await run(usual('ana', '10.0.0.5', 5).concat(fresh(4 * DAY + 100)));
+  assert.deepStrictEqual(r.tags('10.0.9.9 > ana > HR01'), ['new-machine', 'new-service']);
+  assert.deepStrictEqual(r.tags('10.0.0.5'), [], 'nothing about what it always does');
+  r = await run(usual('ana', '10.0.0.5', 2).concat(fresh(DAY + 100)));
+  assert.deepStrictEqual(r.tags(), [], 'in a short log everything is new, so nothing is');
+  assert.strictEqual(r.J.info.starts, null);
+  r = await run(usual('ana', '10.0.0.5', 5).concat([tgt('newhire', '10.0.0.8', 4 * DAY), ticket('newhire', '10.0.0.8', 'FILE01$', 4 * DAY + 3)]));
+  assert.deepStrictEqual(r.tags('newhire'), [], 'someone who just started');
+});
+test('an address with no name in a network the account already uses isn\'t new', async () => {
+  const r = await run(usual('ana', '10.0.0.5', 5).concat([tgt('ana', '10.0.0.77', 4 * DAY + 100)]));
+  assert.ok(!r.tags('10.0.0.77').includes('new-machine'));
+});
+test('an older log as the baseline gives a short one its history', async () => {
+  const { Collect, Rules } = await load(), old = build(Collect, usual('ana', '10.0.0.5', 6)), state = Rules.judge(old, {}).state;
+  const now = build(Collect, [ticket('ana', '10.0.0.5', 'FILE01$', 6 * DAY), tgt('ana', '10.0.9.9', 6 * DAY + 5), ticket('ana', '10.0.9.9', 'HR01$', 6 * DAY + 9)]);
+  assert.deepStrictEqual(tagsOf(now, Rules.judge(now, {})), []);
+  const J = Rules.judge(now, { state });
+  assert.deepStrictEqual(tagsOf(now, J, '10.0.9.9 > ana > HR01'), ['new-machine', 'new-service']); assert.deepStrictEqual(tagsOf(now, J, 'FILE01'), []);
+  assert.ok(J.info.history > 4 * DAY);
+  assert.deepStrictEqual(tagsOf(now, Rules.judge(now, { state })), tagsOf(now, J), 'judging twice gives the same: the baseline isn\'t used up');
+});
+
+const reach = (u, ip, n, t, gap) => Array.from({ length: n }, (_, i) => ticket(u, ip, 'SRV' + String(i).padStart(2, '0') + '$', t + i * (gap || 20)));
+test('fan-out is judged against the account\'s own busiest hour', async () => {
+  const r = await run(usual('ana', '10.0.0.5', 5).concat(reach('ana', '10.0.0.5', 12, 4 * DAY + 100)));
+  assert.ok(r.tags('ana').includes('fan-out')); assert.ok(r.score('ana') >= 30);
+  assert.ok(!(await run(usual('ana', '10.0.0.5', 5).concat(reach('ana', '10.0.0.5', 7, 4 * DAY + 100)))).tags('ana').includes('fan-out'), 'a few more than usual');
+  assert.ok(!(await run(usual('ana', '10.0.0.5', 5).concat(reach('ana', '10.0.0.5', 14, 4 * DAY + 100, 1500)))).tags('ana').includes('fan-out'), 'spread over a day');
+});
+test('fan-out ignores a backup account that does it every night, from its first night on', async () => {
+  assert.deepStrictEqual((await run(days(6, (d) => reach('svc_backup', '10.0.0.9', 30, d)))).tags(), []);
+});
+test('fan-out with no history takes more servers and gives fewer points', async () => {
+  assert.deepStrictEqual((await run(reach('ana', '10.0.0.5', 15, 0))).tags(), []);
+  const r = await run(reach('ana', '10.0.0.5', 25, 0)); assert.deepStrictEqual(r.tags(), ['fan-out']); assert.strictEqual(r.score('ana'), 20);
+});
+
+const nt = { AuthenticationPackageName: 'NTLM', WorkstationName: 'WS1' };
+test('ntlm-switch: NTLM to a server the account always reaches with Kerberos', async () => {
+  const base = days(5, (d) => [logon('ana', '10.0.0.5', 'FILE01', d), logon('ana', '10.0.0.5', 'FILE01', d + 900)]);
+  assert.ok((await run(base.concat([logon('ana', '10.0.0.5', 'FILE01', 4 * DAY + 2000, nt)]))).tags('ana').includes('ntlm-switch'));
+  assert.deepStrictEqual((await run(days(5, (d) => [logon('ana', '10.0.0.5', 'NAS01', d, nt), logon('ana', '10.0.0.5', 'NAS01', d + 900, nt)]))).tags(), [], 'a server that only does NTLM');
+  assert.ok(!(await run(base.slice(0, 2).concat([logon('ana', '10.0.0.5', 'FILE01', 2000, nt)]))).tags().includes('ntlm-switch'), 'too little to go on');
+});
+
+const crowd = (n) => days(3, (d) => Array.from({ length: n }, (_, i) => [tgt('p' + i, '10.0.2.' + (i + 1), d + i), ticket('p' + i, '10.0.2.' + (i + 1), 'FILE01$', d + i + 5)]).flat());
+test('no-tgt: a ticket with nothing before it, when everyone else has theirs', async () => {
+  const r = await run(crowd(20).concat([ticket('ghost', '10.0.0.66', 'FILE01$', 2 * DAY)]));
+  assert.deepStrictEqual(r.tags('ghost'), ['no-tgt']); assert.deepStrictEqual(r.tags('p1 '), []);
+});
+test('no-tgt stays quiet early in the log, when a controller\'s log is missing, after a renewal, and for a forwarded ticket', async () => {
+  assert.deepStrictEqual((await run([ticket('ghost', '10.0.0.66', 'FILE01$', 0), ticket('ghost', '10.0.0.66', 'FILE01$', 5 * HOUR)])).tags(), [], 'the log may simply start too late');
+  const gap = await run(crowd(20).filter((e) => !(e[0] === 4768 && /^p1?[0-6]$/.test(e[2].TargetUserName))).concat([ticket('ghost', '10.0.0.66', 'FILE01$', 2 * DAY)]));
+  assert.strictEqual(gap.J.info.tgtLog, 'gaps'); assert.ok(!gap.tags().includes('no-tgt'));
+  assert.deepStrictEqual((await run(crowd(20).concat([[4770, 2 * DAY - 60, { TargetUserName: 'ana@CORP.EXAMPLE.LOCAL', TargetDomainName: 'CORP.EXAMPLE.LOCAL', ServiceName: 'krbtgt', IpAddress: '::ffff:10.0.0.5' }], ticket('ana', '10.0.0.5', 'FILE01$', 2 * DAY)]))).tags('ana'), []);
+  assert.deepStrictEqual((await run(crowd(20).concat([tgt('ana', '10.0.0.5', 2 * DAY - 90), ticket('ana', '10.0.0.5', 'krbtgt', 2 * DAY - 60), ticket('ana', '10.0.1.20', 'FILE01$', 2 * DAY)]))).tags('ana'), []);
+});
+
+test('context tags add 5 and nothing more', async () => {
+  const r = await run([logon('adm', '10.0.0.5', 'FILE01', 1, { TargetLogonId: '0xabc' }), [4672, 1, { SubjectUserName: 'adm', SubjectLogonId: '0xabc' }, 'file01.corp.example.local'], ticket('web', '10.0.0.8', 'svc_sql', 2, { TransmittedServices: 'http/web01' }), [4648, 3, { TargetUserName: 'bob', TargetDomainName: 'CORP', TargetServerName: 'APP01' }, 'ws1.corp.example.local'], logon('cat', '10.0.0.5', 'FILE01', 9)]);
+  assert.deepStrictEqual([r.tags('adm'), r.tags('web'), r.tags('bob'), r.tags('cat')], [['privileged'], ['delegation'], ['explicit-creds'], []]); assert.strictEqual(r.score(''), 5);
+});
+test('scores stop at 100, and no rule reaches high on its own', async () => {
+  const { Rules } = await load();
+  for (const r of Object.values(Rules.RULES)) { assert.ok(r.points < Rules.HIGH); assert.ok(r.why.length > 20 && r.limit.length > 20, r.name + ' explains itself'); }
+  assert.deepStrictEqual([0, 5, 39, 40, 59, 60, 100].map(Rules.level), ['none', 'low', 'low', 'medium', 'medium', 'high', 'high']);
+});
+test('the made-up company: the intrusion is found, and nothing ordinary scores high', async () => {
+  const { domain, toCSV } = await import('../tools/synth.mjs'), { Readers, Rules } = await load();
+  const f = new Blob([toCSV(domain({ seed: 7 }).events)]); f.name = 'x';
+  const { log: L } = await Readers.open([f]), J = Rules.judge(L, {}), bad = tagsOf(L, J, '10.20.41.77').concat(tagsOf(L, J, 'WS-147 > '));
+  for (const t of ['asrep-roast', 'kerberoast', 'rc4-change', 'spray', 'user-enum', 'spray-hit', 'fan-out', 'no-tgt', 'ntlm-switch', 'new-machine']) assert.ok(bad.includes(t), t);
+  for (let c = 0; c < J.score.length; c++) if (J.score[c] >= 60) assert.ok(['10.20.41.77', 'WS-147'].includes(L.places[L.convSrc[c]]), L.accounts[L.convUser[c]]);
+});

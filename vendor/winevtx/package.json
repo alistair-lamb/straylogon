@@ -1,0 +1,45 @@
+{
+  "name": "winevtx",
+  "version": "0.1.3",
+  "description": "Pure JavaScript Windows EVTX (Event Log) parser for Node.js and browsers",
+  "type": "module",
+  "exports": {
+    ".": {
+      "types": "./dist/index.d.ts",
+      "import": "./dist/index.js"
+    }
+  },
+  "types": "./dist/index.d.ts",
+  "files": [
+    "dist",
+    "src",
+    "!src/cli.ts"
+  ],
+  "scripts": {
+    "build": "tsc",
+    "lint": "eslint src",
+    "lint:fix": "eslint src --fix",
+    "parse": "tsx src/cli.ts",
+    "prepublishOnly": "npm run build"
+  },
+  "keywords": [
+    "evtx",
+    "windows",
+    "event-log",
+    "parser",
+    "forensics",
+    "binxml"
+  ],
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/doracpphp/winevtx.git"
+  },
+  "license": "MIT",
+  "devDependencies": {
+    "@types/node": "^22.0.0",
+    "eslint": "^10.0.2",
+    "tsx": "^4.0.0",
+    "typescript": "^5.0.0",
+    "typescript-eslint": "^8.56.1"
+  }
+}
