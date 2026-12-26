@@ -223,6 +223,7 @@
     else if (f && f.type === 'who') hot = g.links.filter((l) => l.users.has(f.key) && (l.who === f.key || heroOf(f.key) < 0));
     else if (f && f.type === 'conv') hot = g.links.filter((l) => has(l, (c) => c.key === f.key));
     else if (f && f.type === 'pair') hot = g.links.filter((l) => has(l, (c) => c.src + '\n' + c.user === f.key));
+    else if (f && f.type === 'story') { const s = storyOf(f.key), mine = new Set(s ? s.convs.map((c) => c.i) : []); hot = g.links.filter((l) => has(l, (c) => mine.has(c.i))); }
     else if (f && f.type === 'finding') { const mine = new Set(D.J.findings[+f.key].convs); hot = g.links.filter((l) => has(l, (c) => mine.has(c.i))); }
     if (hot && !hot.length && !own) hot = null;
     const L = new Set(hot && hot.map((l) => l.id)), N = new Set(hot && hot.flatMap((l) => [l.a, l.b])); if (own) N.add(own);

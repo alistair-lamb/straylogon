@@ -80,3 +80,8 @@ def load(page, paths, first, s=0.8, box='#file'):
     page.set_input_files(box, paths)
     until(page, "(n) => document.querySelector('#sub').innerText.startsWith(n) && !document.querySelector('#busyOv').classList.contains('on')", first, 600)
     time.sleep(s)
+
+def lead(page, says='asked for tickets', s=0.4):
+    """Open a lead: from the overview, through the story it's in."""
+    if page.query_selector('#detail .story'): page.click('#detail .story'); time.sleep(s)
+    page.locator('#detail .row', has_text=says).first.click(); time.sleep(s)

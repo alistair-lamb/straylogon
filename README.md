@@ -4,7 +4,7 @@
 
 One HTML file. Nothing to install, no server, and the page isn't allowed to use the network.
 
-![DC01's log is open. Adding DC02's changes two leads. The Kerberoasting lead opens, the map shows who went where, and one machine is put in the middle](docs/demo.gif)
+![DC01's log is open. Adding DC02's changes two leads. The five leads that look like one story open, the map shows who went where, and one machine is put in the middle](docs/demo.gif)
 
 <sub>A made-up company with an intrusion hidden in it. The page opens on it.</sub>
 
@@ -23,6 +23,7 @@ It reads **`Security.evtx`**, **event XML, JSON lines and CSV** from Splunk or S
 | **Four columns** | source → account → domain controller → target. Width is sign-ins, colour is the score. A pale target is only what the controller was asked for; a solid one is confirmed by its own log. |
 | **A map** | The attack in the middle, with a colour for each account in it, and what's ordinary small at the edge. Click a bubble to open it, drag anything, double-click a machine to see everything it dealt with. |
 | **Interesting only** | On to begin with. The paths that score 40 or more and what happened around them, always with how many that is out of how many. |
+| **One story, not five leads** | Leads that share a source, a stolen account, a cracked service account or a server just reached are put together in the order they happened, each with the reason it's there. Copy it out as text. |
 | **Many logs as one** | Duplicates count once, even between Zeek and the controller's own log. Times line up in UTC, and each file you add says which leads it moved. Save it all as one file and carry on later. |
 | **Reasons** | Every score shows what added up to it, and where the rule falls short. |
 
@@ -34,7 +35,7 @@ It reads **`Security.evtx`**, **event XML, JSON lines and CSV** from Splunk or S
 
 ## What it looks for
 
-**Windows:** AS-REP roasting, Kerberoasting, RC4 where an account normally gets AES, password spraying, user enumeration, first-time machines and services, one account suddenly reaching many servers, NTLM where Kerberos is normal, and service tickets with no ticket-granting ticket.
+**Windows:** AS-REP roasting, Kerberoasting, RC4 where an account normally gets AES, password spraying and guessing, and whether either worked, user enumeration, first-time machines and services, one account reaching ten servers in seconds or far more in an hour than it ever does, NTLM where Kerberos is normal, and service tickets with no ticket-granting ticket.
 
 **Entra ID:** spraying from one address or many, password guessing, MFA prompts turned down and then approved, device code sign-ins, one session in two places, trying other apps after being stopped, password-only protocols, and first-time countries and networks.
 
@@ -56,4 +57,4 @@ It's the sign-in counterpart to [strayflow](https://github.com/alistair-lamb/str
 
 [Using it](docs/using.md) · [How it works](docs/how-it-works.md) · Build: `npm run build`, test: `npm test` (Node 20 or later, nothing to install)
 
-*Prototype, 0.1.0-rc.6.* MIT License. EVTX reading by [winevtx](vendor/winevtx/README.md) (MIT), diagrams by [d3](vendor/d3/LICENSE) (ISC) and [d3-sankey](vendor/d3-sankey/LICENSE) (BSD).
+*Prototype, 0.1.0-rc.7.* MIT License. EVTX reading by [winevtx](vendor/winevtx/README.md) (MIT), diagrams by [d3](vendor/d3/LICENSE) (ISC) and [d3-sankey](vendor/d3-sankey/LICENSE) (BSD).

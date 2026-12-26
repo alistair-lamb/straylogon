@@ -71,7 +71,7 @@ test('spray ignores a few typos, slow failures, one account over and over, and a
   assert.deepStrictEqual((await run(many(9, (u, i) => badPassword(u, '10.0.0.66', i * 5)))).tags(), []);
   assert.deepStrictEqual((await run(many(4, (u, i) => badPassword(u, '10.0.0.66', i)))).tags(), []);
   assert.deepStrictEqual((await run(many(30, (u, i) => badPassword(u, '10.0.0.66', i * 600)))).tags(), []);
-  assert.deepStrictEqual((await run(Array.from({ length: 60 }, (_, i) => badPassword('ana', '10.0.0.66', i * 5)))).tags(), []);
+  assert.deepStrictEqual((await run(Array.from({ length: 60 }, (_, i) => badPassword('ana', '10.0.0.66', i * 5)))).tags(), ['guessing'], 'that\'s guessing, not spraying');
   const ts = await run(many(60, (u, i) => tgt(u, '10.0.0.40', i * 10)).concat(many(12, (u, i) => badPassword(u, '10.0.0.40', 605 + i * 10))));
   assert.ok(!ts.tags().includes('spray'), 'a terminal server where 12 of 60 people mistyped');
 });
@@ -168,4 +168,37 @@ test('the made-up company: the intrusion is found, and nothing ordinary scores h
   const { log: L } = await Readers.open([f]), J = Rules.judge(L, {}), bad = tagsOf(L, J, '10.20.41.77').concat(tagsOf(L, J, 'WS-147 > '));
   for (const t of ['asrep-roast', 'kerberoast', 'rc4-change', 'spray', 'user-enum', 'spray-hit', 'fan-out', 'no-tgt', 'ntlm-switch', 'new-machine']) assert.ok(bad.includes(t), t);
   for (let c = 0; c < J.score.length; c++) if (J.score[c] >= 60) assert.ok(['10.20.41.77', 'WS-147'].includes(L.places[L.convSrc[c]]), L.accounts[L.convUser[c]]);
+});
+
+// ---- one account, many passwords; many servers in seconds
+const wrong = (u, ip, n, t, gap) => Array.from({ length: n }, (_, i) => badPassword(u, ip, t + i * (gap || 5)));
+test('guessing: one account and ten failures in ten minutes, whatever they come from', async () => {
+  let r = await run(usual('ana', '10.0.0.5').concat(wrong('ana', '10.0.0.66', 10, 5 * DAY)));
+  assert.deepStrictEqual([r.tags('10.0.0.66 > ana'), r.score('10.0.0.66 > ana'), r.tags('10.0.0.5 > ana')], [['guessing'], 40, []]);
+  assert.deepStrictEqual((await run(wrong('ana', '10.0.0.66', 9, 0))).tags(), [], 'nine is a bad morning');
+  assert.deepStrictEqual((await run(wrong('ana', '10.0.0.66', 30, 0, 120))).tags(), [], 'thirty in an hour is an old password in a phone');
+  r = await run(Array.from({ length: 12 }, (_, i) => badPassword('ana', '10.0.0.' + (60 + i), i * 5)));
+  assert.deepStrictEqual([r.tags(), r.J.findings.length, r.J.findings[0].d.from.size], [['guessing'], 1, 12], 'a new address each time doesn\'t help');
+  assert.deepStrictEqual((await run(Array.from({ length: 40 }, (_, i) => badPassword('ana', '10.0.0.66', i * 5, { Status: '0x12' })))).tags(), [], 'a locked account being knocked on, with no wrong password, isn\'t guessing');
+  assert.deepStrictEqual((await run(days(4, (d) => wrong('svc_old', '10.0.0.9', 40, d)))).tags(), [], 'the same service with an old password every day is a chore, not an attack');
+});
+test('guessing-hit: getting in within the hour, from an address new to the account', async () => {
+  const before = usual('ana', '10.0.0.5').concat(wrong('ana', '10.0.0.66', 20, 5 * DAY));
+  let r = await run(before.concat([tgt('ana', '10.0.0.66', 5 * DAY + 200)]));
+  assert.ok(r.tags('10.0.0.66 > ana').includes('guessing-hit') && r.score('10.0.0.66 > ana') >= 70, r.tags('10.0.0.66 > ana') + ' ' + r.score('10.0.0.66 > ana'));
+  r = await run(before.concat([tgt('ana', '10.0.0.5', 5 * DAY + 200)]));
+  assert.ok(!r.tags().includes('guessing-hit'), 'her own machine, as ever');
+  r = await run(before.concat([tgt('ana', '10.0.0.66', 5 * DAY + 3 * HOUR)]));
+  assert.ok(!r.tags().includes('guessing-hit'), 'three hours later');
+  r = await run(usual('ana', '10.0.0.5').concat(wrong('ana', '10.0.0.5', 12, 5 * DAY), [tgt('ana', '10.0.0.5', 5 * DAY + 100)]));
+  assert.ok(!r.tags().includes('guessing-hit'), 'someone back from holiday, at their own desk');
+});
+test('sweep: ten servers in ten seconds', async () => {
+  let r = await run(reach('ana', '10.0.0.66', 10, 0, 1));
+  assert.deepStrictEqual([r.tags(), r.score('ana'), r.J.findings.length, r.J.findings[0].d.servers.size], [['sweep'], 40, 1, 10]);
+  assert.ok(!(await run(reach('ana', '10.0.0.66', 9, 0, 1))).tags().includes('sweep'));
+  assert.ok(!(await run(reach('ana', '10.0.0.66', 12, 0, 2))).tags().includes('sweep'), 'twelve in 22 seconds');
+  assert.deepStrictEqual((await run(days(4, (d) => reach('svc_mon', '10.0.0.8', 30, d, 0.2)))).tags(), [], 'a monitor does that every day');
+  r = await run(reach('ana', '10.0.0.66', 40, 0, 0.5));
+  assert.deepStrictEqual([r.tags(), r.score('ana')], [['sweep'], 40], 'one burst is counted once, not as fan-out too');
 });

@@ -63,6 +63,20 @@ On to begin with, in the Sankey, the map and the timeline. It keeps every path t
 
 It steps aside when your filter asks for something by name, so `user:lgrove` shows all of lgrove. `!user:lgrove`, `dc:` and `log:` leave it on. When nothing in a log scores 40, everything is shown and the page says so.
 
+## Stories
+
+Under **Worth a look**, leads that look like one person's work are one card, in the order they happened. Click it to see every step, and why each one is in it. Two leads scoring 40 or more, at most seven days apart, go together when the later one:
+
+- comes from **the same source**
+- is by **the same account**, or one that had just been got into or whose password had just been found
+- is by **a service account whose ticket had just been taken**
+- comes from **a server that had just been reached** (never a domain controller, which everyone reaches)
+- comes from **the same network** (a /24 or /64), in Entra ID
+
+It's a way to read the leads, not another finding. A story has the score of its worst lead and adds nothing to any of them. Two people behind one shared server or VPN address can end up in one story, which is why each step shows its reason. An account that was only aimed at, and didn't open, ties nothing together.
+
+**Show only these sources** writes them into the filter. **Copy as text** gives you the steps for a ticket, with the real names in it.
+
 ## The map
 
 **Map** at the top draws machines and services, with an arrow from each to whatever was signed in to from it. It holds the 150 that matter most, worst first, and says how many are left out.

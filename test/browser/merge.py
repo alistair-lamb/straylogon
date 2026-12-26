@@ -22,7 +22,7 @@ with tempfile.TemporaryDirectory() as tmp, sync_playwright() as p:
     page.set_input_files('#file', f('pacific.csv')); until(page, "() => document.querySelector('#zoneOv').classList.contains('on')"); page.click('#zoneOv [data-z=go]'); until(page, "() => document.querySelector('#sub').innerText.startsWith('3 files')"); ready(page)
     check(total(page) == n, 'read in its zone, it is all duplicates')
     # the second controller, with a filter, a window and a lead held
-    typed(page, 'src:10.20.41.77'); tl_drag(page, 0.5, 0.99); was = q(page); page.click('#detail [data-find]'); time.sleep(0.4); lead = panel(page)
+    typed(page, 'src:10.20.41.77'); tl_drag(page, 0.5, 0.99); was = q(page); lead(page); opened_lead = panel(page)
     page.set_input_files('#file', f('dc02.xml')); until(page, "() => document.querySelector('#sub').innerText.startsWith('4 files')"); ready(page)
     t = text(page); check(panel(page) == 'What changed' and 'Scored higher' in t and 'dc02.xml' in t, 'a second controller: what changed is listed'); check(q(page) == was, 'the filter and the window stay: ' + q(page))
     page.click('#qclear'); time.sleep(0.6); check({x['key'] for x in nodes(page, 'd')} == {'DC01', 'DC02'}, 'both controllers are in the third column')

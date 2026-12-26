@@ -400,6 +400,7 @@
   function selectionAlive() {
     const s = S.sel;
     if (s.type === 'conv') return VIEW.convMap.has(s.key);
+    if (s.type === 'story') return !!storyOf(s.key);
     if (s.type === 'path') return VIEW.graph.paths.has(s.key);
     if (s.type === 'hnode') return VIEW.convs.some((c) => (s.key[0] === 'a' ? c.user === s.key.slice(2) : c.src === s.key.slice(2) || c.svc === s.key.slice(2) || c.legs.some((l) => l.dc === s.key.slice(2))));
     if (s.type === 'mlink') return mapped() && !!MP.g.links.find((l) => l.id === s.key);
@@ -413,6 +414,7 @@
     const g = VIEW.graph;
     if (f.type === 'path') return new Set([f.key]);
     if (f.type === 'pair') { const k = new Set(); for (const p of g.paths.values()) if (p.convs.some((c) => c.src + '\n' + c.user === f.key)) k.add(p.key); return k.size ? k : null; }
+    if (f.type === 'story') { const s = storyOf(f.key), mine = new Set(s ? s.convs.map((c) => c.i) : []), k = new Set(); for (const p of g.paths.values()) if (p.convs.some((c) => mine.has(c.i))) k.add(p.key); return k.size ? k : null; }
     if (f.type === 'finding') { const mine = new Set(D.J.findings[+f.key].convs), k = new Set(); for (const p of g.paths.values()) if (p.convs.some((c) => mine.has(c.i))) k.add(p.key); return k.size ? k : null; }
     if (f.type === 'node') { const nd = g.nodes.find((n) => n.id === f.key); return nd ? new Set(nd.paths) : null; }
     if (f.type === 'conv') {

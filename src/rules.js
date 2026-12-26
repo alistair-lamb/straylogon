@@ -15,6 +15,8 @@
     SPRAY_WINDOW: 1800, SPRAY: 10, SPRAY_SHARE: 0.5,        // accounts failing from one source, in half an hour
     FAST_WINDOW: 10, FAST: 5,                               // or this many in ten seconds, which nobody types
     FAN_WINDOW: HOUR, FAN: 10, FAN_TIMES: 3, FAN_NEW: 20,   // servers reached in an hour
+    GUESS_WINDOW: 600, GUESS: 10, GUESS_WRONG: 3, GUESS_HIT: HOUR, // failures for one account in ten minutes, and a sign-in soon after
+    SWEEP_WINDOW: 10, SWEEP: 10,                            // servers one account reached in ten seconds
     REGULAR_DAYS: 3,                                        // the same burst on this many days is a routine
     AES_BEFORE: 10, RC4_SHARE: 0.05, RARE_TICKETS: 300, RARE_SHARE: 0.02,
     NTLM_KERB: 5, NTLM_DAYS: 2, NTLM_SHARE: 0.05,
@@ -31,9 +33,12 @@
     spray: { points: 45, name: 'Password spraying', why: 'One source failed to sign in to many different accounts that exist. Trying one password on everyone avoids locking anyone out.', limit: 'Needs 10 accounts in half an hour, or 5 in ten seconds, and at least half of the accounts active from that source failing. Slower spraying, or spraying from many addresses, stays under that. A broken app or an expired password on a shared machine can look similar.' },
     'user-enum': { points: 45, name: 'User enumeration', why: 'One source tried many account names that don\'t exist. That\'s guessing at usernames.', limit: 'Needs 10 names in half an hour, or 5 failures in ten seconds. A script with an old staff list looks the same.' },
     'spray-hit': { points: 30, name: 'Signed in during the guessing', why: 'An account that had never signed in from this source did so while it was spraying passwords or trying names. One of the guesses may have worked.', limit: 'If the log starts just before the guessing, someone\'s ordinary sign-in from there can look new.' },
+    guessing: { points: 40, name: 'Password guessing', why: 'Many wrong passwords for one account in a few minutes.', limit: 'Needs 10 failures in ten minutes, at least 3 of them wrong passwords and the rest lockouts. An old password saved in a service, a phone or a mail app looks the same, so it isn\'t tagged when the same account does it on three or more days. Slower guessing stays under that.' },
+    'guessing-hit': { points: 30, name: 'Signed in after the guessing', why: 'The account signed in within an hour of those wrong passwords, from the same source, which it had never signed in from before.', limit: 'In a short log, someone who forgot their password and then remembered it can look the same.' },
     'new-machine': { points: 15, name: 'First time on this machine', why: 'The account had never signed in from here before.', limit: 'People do get new laptops. Only judged after three days of history, for accounts seen on three earlier days. For an address with no machine name, only a new network counts, since addresses move: the /24, or in Entra ID\'s log the network\'s owner (its ASN).' },
     'new-service': { points: 10, name: 'First time to this service', why: 'The account had never asked for this server or service before.', limit: 'Only judged after three days of history, for accounts seen on three earlier days. A new project looks the same.' },
     'fan-out': { points: 30, name: 'Suddenly reaching many servers', why: 'Many different servers in one hour, at least three times this account\'s or machine\'s busiest hour on earlier days.', limit: 'Admins do this on patch day. Without three days of history it takes 20 servers and only adds 20 points. Domain controllers, and servers most machines talk to, don\'t count.' },
+    sweep: { points: 40, name: 'Many servers in seconds', why: 'One account reached 10 or more servers in ten seconds. Tools that map a network, such as BloodHound, do that. People don\'t.', limit: 'Scanners, monitoring and software deployment do it too, so it isn\'t tagged when the account does it on three or more days. A short log can\'t tell. It replaces the fan-out tag, so the same burst doesn\'t count twice.' },
     'ntlm-switch': { points: 25, name: 'NTLM where it normally uses Kerberos', why: 'This pair normally signs in with Kerberos. A stolen password hash only works with NTLM (pass the hash).', limit: 'Connecting by IP address instead of by name also falls back to NTLM. A domain controller\'s 4776 names the workstation, not the server.' },
     'no-tgt': { points: 15, name: 'Service ticket with no ticket-granting ticket', why: 'No ticket-granting ticket for this account from this machine in the ten hours before. A forged one (a golden ticket) never shows up in the log.', limit: 'Another domain controller may have issued it. Not judged in the first ten hours of the log, with fewer than ten accounts to compare, or when more than one in ten sign-ins lack one, which means a controller\'s log is missing.' },
     privileged: { points: 5, name: 'Privileged sign-in', context: true, why: 'Signed in with administrator rights (4672). Context, not an alarm.', limit: 'Only seen in the log of the server that was signed in to.' },
@@ -98,7 +103,7 @@
 
     // sliding windows, per source or account, made when first needed
     const fails = new Map(), roasts = new Map(), fans = new Map();
-    const asrep = [], noTgt = [], roastBursts = [], fanBursts = [];
+    const asrep = [], noTgt = [], roastBursts = [], fanBursts = [], sweepBursts = [], guessBursts = [], guessHits = [], guesses = new Map();
     const tgtIP = new Map(), fwd = new Map(), checked = new Set(), missing = new Set();
     const ipKey = (i) => user[i] * log.ips.length + log.ip[i];
 
@@ -110,6 +115,15 @@
       w.in.set(x, (w.in.get(x) || 0) + 1);
       while (t[w.q[w.h]] < t[i] - T.FAN_WINDOW) { const o = svc[w.q[w.h++]], k = w.in.get(o) - 1; if (k) w.in.set(o, k); else w.in.delete(o); }
       if (w.h > 4096 && w.h * 2 > w.q.length) { w.q = w.q.slice(w.h); w.h = 0; }
+      // ten in ten seconds: nobody clicks that fast
+      if (who === 'account') {
+        const quick = new Set(); for (let j = w.q.length - 1; j >= w.h && t[w.q[j]] >= t[i] - T.SWEEP_WINDOW; j--) quick.add(svc[w.q[j]]);
+        if (w.sweep && t[i] - w.sweep.last > T.SWEEP_WINDOW) w.sweep = null;
+        if (w.sweep) { w.sweep.last = t[i]; w.sweep.rows.push(i); } else if (quick.size >= T.SWEEP) {
+          const day = Math.floor(t[i] / DAY); if (ent.sweepDay !== day) { ent.sweepDay = day; ent.sweeps = (ent.sweeps || 0) + 1; }
+          sweepBursts.push(w.sweep = { ent, last: t[i], i, rows: w.q.slice(w.h).filter((y) => t[y] >= t[i] - T.SWEEP_WINDOW) });
+        }
+      }
       const m = w.in.size;
       if (m > ent.today) ent.today = m;
       const knows = history(i) >= T.HISTORY && ent.days > T.KNOWN_DAYS;       // days counts today
@@ -188,6 +202,19 @@
             if (me.fresh) { tag(c, 'spray-hit', { mfa: right }, b.f); touch(b.f, i); }
           }
         }
+      }
+      // ---- failures for one account, from anywhere: too many wrong passwords to be a slip
+      if (!machine && named && !(fl & FLAG.ABSORBED) && k !== KIND.TICKETFAIL && k !== KIND.EXPLICIT && (!token || log.id[i] <= 2)) {
+        const who = token ? -1 - u : u, w = guesses.get(who);
+        if (why === 'password' || why === 'blocked') {
+          const g = w || { q: [], burst: null }; if (!w) guesses.set(who, g);
+          g.q.push([i, why]); while (t[g.q[0][0]] < t[i] - T.GUESS_WINDOW) g.q.shift();
+          if (g.burst && t[i] - g.burst.last > T.GUESS_WINDOW) g.burst = null;
+          if (g.burst) { g.burst.last = t[i]; g.burst.rows.push(i); g.burst.src.add(s); } else if (g.q.length >= T.GUESS && g.q.reduce((a, x) => a + (x[1] === 'password'), 0) >= T.GUESS_WRONG) {
+            if (m.u.guessDay !== day) { m.u.guessDay = day; m.u.guessed = (m.u.guessed || 0) + 1; }
+            guessBursts.push(g.burst = { ent: m.u, last: t[i], i, rows: g.q.map((x) => x[0]), src: new Set(g.q.map((x) => src[x[0]])), hits: [] });
+          }
+        } else if (w && w.burst && (!(fl & FLAG.FAIL) || right) && t[i] - w.burst.last <= T.GUESS_HIT && !m.su.seen && w.burst.src.has(s)) w.burst.hits.push([c, i, right]);
       }
       if (token) { cloud.row(i, m, day); continue; }
       if (fl & FLAG.ABSORBED) {                             // counted once, below, as the server's own record
@@ -284,6 +311,17 @@
       for (const x of b.rows) { const m = tags[conv[x]]; const had = m && m.get('fan-out'); if (had && had.f !== f) continue; touch(f, x); tag(conv[x], 'fan-out', null, f, b.knows ? undefined : 20, t[x]); added++; }
       if (!added) findings[f].gone = true;
       for (const x of b.rows) { const m = tags[conv[x]]; if (m) m.delete('new-service'); }        // new servers are what a fan-out is
+    }
+    for (const b of sweepBursts) {
+      if (b.ent.sweeps >= T.REGULAR_DAYS) continue;
+      const f = find('sweep', b.i, { servers: new Set(b.rows.map((x) => svc[x])) });
+      for (const x of b.rows) { touch(f, x); const m = tags[conv[x]]; if (m) { m.delete('new-service'); m.delete('fan-out'); } tag(conv[x], 'sweep', null, f, undefined, t[x]); }
+    }
+    for (const b of guessBursts) {
+      if (b.ent.guessed >= T.REGULAR_DAYS) continue;
+      const f = find('guessing', b.i, { n: b.rows.length, from: b.src });
+      for (const x of b.rows) { touch(f, x); tag(conv[x], 'guessing', null, f, undefined, t[x]); }
+      for (const [c, i, mfa] of b.hits) { touch(f, i); tag(c, 'guessing-hit', { mfa }, f, undefined, t[i]); }
     }
     const gaps = checked.size ? missing.size / checked.size : 0;
     const tgtLog = checked.size < 10 ? 'short' : gaps > T.TGT_MISSING && missing.size > 3 ? 'gaps' : 'ok';

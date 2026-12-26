@@ -23,6 +23,7 @@
         nodes: g.nodes.map((n) => ({ id: n.id, column: { s: 'source', u: 'account', d: 'controller', v: 'service' }[n.col], label: n.other ? 'Other' : n.key || null, value: n.raw })),
         links: g.links.map((l) => ({ source: l.source.id, target: l.target.id, value: l.path.v, score: l.path.score })),
       },
+      stories: storiesNow().stories.map((s) => ({ score: s.score, from: s.from, start: iso(s.t0), end: iso(s.t1), steps: s.steps.map((x) => ({ at: iso(x.t0), says: x.says, score: x.lead.score, from: x.srcs, linked_because: x.why || undefined })) })),
       paths: VIEW.convs.map(convJSON),
     };
   }

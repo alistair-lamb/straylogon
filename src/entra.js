@@ -111,13 +111,12 @@
     HISTORY: 3 * 86400, KNOWN_DAYS: 3, REGULAR_DAYS: 3, DAY: 86400,
     MFA: 5, MFA_WINDOW: 1800, MFA_HIT: 3600,                // prompts turned down for one account, and a sign-in soon after
     PROBE: 3, PROBE_WINDOW: 1800,                           // different apps tried after being stopped
-    GUESS: 10, GUESS_WINDOW: 600,                           // wrong passwords for one account
     WIDE: 10, WIDE_FROM: 5, WIDE_WINDOW: 1800, WIDE_SHARE: 0.5, // accounts, and addresses, in one spray through one network
     SWAP: 3600,                                             // a session going back and forth between networks
   };
   function watch(X) {
     const { log, tag, find, touch, get, st, history } = X, { t, conv, user, src, status, opts, sess, flags } = log, A = log.accounts, FAIL = 128;
-    const denied = new Map(), stops = new Map(), wrong = new Map(), sessions = new Map(), codes = [], wide = [], moved = new Map(), news = new Set(), person = (i) => log.id[i] <= STREAM.BACKGROUND;
+    const denied = new Map(), stops = new Map(), sessions = new Map(), codes = [], wide = [], moved = new Map(), news = new Set(), person = (i) => log.id[i] <= STREAM.BACKGROUND;
     const newSeen = () => ({ seen: 0, fresh: -1e18, days: 0, day: -1 });
     const slide = (map, key, i, span) => { let q = map.get(key); if (!q) map.set(key, q = { l: [], f: -1, last: 0 }); q.l.push(i); while (t[q.l[0]] < t[i] - span) q.l.shift(); if (q.f >= 0 && t[i] - q.last > span) q.f = -1; return q; };
     const burst = (q, rule, i, data) => { if (q.f < 0) { q.f = find(rule, i, data()); for (const x of q.l) { touch(q.f, x); tag(conv[x], rule, null, q.f, undefined, t[x]); } } else { touch(q.f, i); tag(conv[i], rule, null, q.f); } q.last = t[i]; };
@@ -125,8 +124,6 @@
     function row(i, m, day) {
       const x = infoOf(log.extras[log.extra[i]]), c = conv[i], u = user[i], cls = codeClass(status[i]), ok = !(flags[i] & FAIL), knew = cls === 'ask' || cls === 'mfa' || cls === 'policy';
       if (!m.su.seen) news.add(i);
-      // ---- wrong passwords, many for one account
-      if (cls === 'password' && person(i)) { const q = slide(wrong, u, i, T.GUESS_WINDOW); if (q.l.length >= T.GUESS) burst(q, 'guessing', i, () => ({ n: 0 })); }
       if (person(i) && x.asn && (ok || cls === 'ask' || failure(status[i]))) wide.push(i);
       // ---- MFA prompts nobody approved, and one that went through soon after
       if (cls === 'mfa') { const q = slide(denied, u, i, T.MFA_WINDOW), n = q.l.reduce((a, y) => a + Math.max(1, opts[y]), 0); if (n >= T.MFA) { burst(q, 'mfa-push', i, () => ({ n: 0 })); q.said = i; } }
@@ -190,14 +187,13 @@
         }
         function mark(y) { touch(f, y); const d = X.findings[f].d; d.accounts.add(user[y]); d.from.add(src[y]); tag(conv[y], 'spray-wide', null, f, undefined, t[y]); }
       }
-      for (const f of X.findings) if (f.rule === 'mfa-push' || f.rule === 'guessing') { f.d.n = 0; for (const c of f.convs) for (let q = log.start[c]; q < log.start[c + 1]; q++) { const i = log.rows[q], cl = codeClass(status[i]); if (t[i] >= f.t0 && t[i] <= f.t1 && cl === (f.rule === 'guessing' ? 'password' : 'mfa')) f.d.n += f.rule === 'guessing' ? 1 : Math.max(1, opts[i]); } }
+      for (const f of X.findings) if (f.rule === 'mfa-push') { f.d.n = 0; for (const c of f.convs) for (let q = log.start[c]; q < log.start[c + 1]; q++) { const i = log.rows[q], cl = codeClass(status[i]); if (t[i] >= f.t0 && t[i] <= f.t1 && cl === 'mfa') f.d.n += Math.max(1, opts[i]); } }
     }
     return { row, finish };
   }
 
   const RULES = {
     'spray-wide': { points: 45, name: 'Password spraying from many addresses', why: 'Many accounts failed through one network and one app in half an hour, each from a different address. Spraying tools rotate addresses so that no single one stands out.', limit: 'Needs 10 accounts and 5 addresses in half an hour, half of the accounts seen there failing, and the network\'s number (ASN) in the export. A spray spread over several networks, or slower, stays under that.' },
-    guessing: { points: 40, name: 'Password guessing', why: 'Many wrong passwords for one account in a few minutes.', limit: 'Needs 10 in ten minutes. Only for Entra ID so far. An old password saved in a mail app looks the same.' },
     'mfa-push': { points: 45, name: 'MFA prompts turned down', why: 'The password was right and somebody kept asking for MFA. That\'s how an attacker with a stolen password wears someone down (MFA fatigue).', limit: 'Needs 5 in half an hour. The portal\'s export has one record a sign-in, so prompts repeated inside one count once there. Someone mistyping a code looks the same.' },
     'mfa-push-hit': { points: 30, name: 'Signed in after the prompts', why: 'The account signed in within an hour of turning those prompts down. One may have been approved.', limit: 'It can also be the person themselves, once they got it right.' },
     'mfa-probe': { points: 40, name: 'Trying doors after MFA', why: 'One source with the right password was stopped, then tried other apps. Attackers look for an app that policy forgot.', limit: 'Needs 3 different apps in half an hour with none let in. A new phone or a new policy can do this to an ordinary person.' },

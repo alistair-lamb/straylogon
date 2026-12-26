@@ -1,7 +1,7 @@
 """Records the README's GIF and stills from the page itself, so they can be made again after any change:
   node build.mjs && python3 tools/record_gif.py        (needs Playwright, Chrome and ffmpeg)
 The demo company's log is split by domain controller, as real ones come: DC01 is open, DC02 is dropped in, the leads
-move, the worst one is opened, the map shows it, and one machine is put in the middle. Everything in it is made up."""
+move, the story they make is opened, the map shows it, and one machine is put in the middle. Everything in it is made up."""
 import os, subprocess, sys, tempfile, time
 from pathlib import Path
 ROOT = Path(__file__).resolve().parents[1]
@@ -38,7 +38,8 @@ with tempfile.TemporaryDirectory() as tmp, sync_playwright() as p:
     page.evaluate("() => document.querySelector('#dropOv').classList.add('on')"); go(640, 470); film(0.7, True); label(''); page.evaluate("() => document.querySelector('#dropOv').classList.remove('on')")
     page.set_input_files('#file', tmp + '/DC02.xml'); film(0.3, True); until(page, "() => document.querySelector('#sub').innerText.startsWith('2 files')"); time.sleep(0.2)
     film(0.5); film(1.8, True)
-    lead = "#detail .row[data-find]"; go(*spot(lead)); page.click(lead); page.evaluate("() => document.querySelector('#toast').classList.remove('on')"); film(0.3); film(1.8, True)
+    back = '#detail [data-act=overview]'; go(*spot(back)); page.click(back); page.evaluate("() => document.querySelector('#toast').classList.remove('on')"); film(0.3); film(1.2, True)
+    story = '#detail .story'; go(*spot(story)); page.click(story); film(0.3); film(2.6, True)
     go(*spot('#view [data-v=map]')); page.click('#view [data-v=map]'); film(0.3); film(1.4, True)
     page.evaluate("() => document.querySelector('#detail [data-act=overview]').click()"); time.sleep(0.4); film(0.8, True)
     def host(k): r = page.evaluate("(k) => { const r = Array.from(document.querySelectorAll('#mp g.mn')).find((g) => g.__data__.id === k).querySelector('.tile').getBoundingClientRect(); return [r.x + r.width / 2, r.y + r.height / 2]; }", k); return r

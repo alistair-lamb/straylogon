@@ -15,6 +15,7 @@ Zeek kerberos.log, ntlm.log ─────────────────�
 - **`collect.js`** merges the files, stores events as columns of numbers, then works out who, from where and to what.
 - **`rules.js`** reads the events once in time order, remembering what each account, machine and service normally does.
 - **`interest.js`** picks what is shown first, and **`map.js`** decides what's on the map, what goes in a bubble and where it all sits.
+- **`story.js`** puts the leads that look like one person's work together. It reads the scores and changes none.
 - **`src/app/`** is the viewer, built on strayflow's.
 
 ## Events

@@ -51,7 +51,7 @@
     if (e.key === 'Backspace' && HG.on && HG.trail.length > 1 && !/^(INPUT|TEXTAREA|SELECT)$/.test(e.target.tagName)) { e.preventDefault(); hgStepBack(); return; }
     if (e.key === 'Escape' && HG.on) { if (S.sel && S.sel.key !== HG.center) { S.sel = { type: 'hnode', key: HG.center }; refreshDetail(); applyFocus(); } else closeHostGraph(); return; }
     if (e.key === 'Escape') {
-      const band = S.sel && ['path', 'conv', 'finding', 'pair', 'help', 'rules'].includes(S.sel.type);   // Esc clears a selected band first
+      const band = S.sel && ['path', 'conv', 'finding', 'story', 'pair', 'help', 'rules'].includes(S.sel.type);   // Esc clears a selected band first
       S.sel = null; applyFocus(); detail.classList.remove('open');
       const lc = band ? null : S.lastClick;
       if (!band) S.lastClick = null;

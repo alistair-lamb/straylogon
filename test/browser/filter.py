@@ -15,7 +15,7 @@ with sync_playwright() as p:
     typed(page, 'bogus:1'); check(page.evaluate("() => document.querySelector('#qbox').classList.contains('bad')"), 'a mistake turns the bar red'); page.click('#qclear'); time.sleep(0.5)
     page.fill('#q', ''); page.type('#q', 'user:jbra'); time.sleep(0.3); check('jbrandt' in text(page, '#ac'), 'autocomplete knows the log\'s accounts'); page.keyboard.press('Tab'); time.sleep(0.6); check(q(page).strip() == 'user:jbrandt', 'Tab takes it')
     blur(page); page.click('#qclear'); time.sleep(0.5)
-    page.click('#detail [data-find]'); time.sleep(0.3); page.click('#detail [data-act=only-find]'); time.sleep(0.6); check(q(page) == 'tag:kerberoast src:10.20.41.77 user:jbrandt' and len(nodes(page, 'v')) == 15, 'Show only this: ' + q(page))
+    lead(page); time.sleep(0.3); page.click('#detail [data-act=only-find]'); time.sleep(0.6); check(q(page) == 'tag:kerberoast src:10.20.41.77 user:jbrandt' and len(nodes(page, 'v')) == 15, 'Show only this: ' + q(page))
     page.click('#qclear'); time.sleep(0.5)
     # settings: an account expected without pre-authentication
     typed(page, 'tag:asrep-roast'); check('kiosk-lobby' in [x['key'] for x in nodes(page, 'u')], 'the AS-REP roasting is there')

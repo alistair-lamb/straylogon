@@ -24,9 +24,13 @@ Attack clips from the two sets above and [splunk/attack_data](https://github.com
 | Kerberoasting | Rubeus (30 services with RC4) | clips with a single RC4 ticket, and one where only computer accounts ask |
 | Spraying, user enumeration | all 19 spraying and enumeration clips that log failures. The quickest, nine accounts in a few seconds, was missed at first, and the rule for five accounts in ten seconds was added because of it | the one clip that logs only 4648, which doesn't say whether the password was right |
 | RC4 change, first time, NTLM switch, no ticket-granting ticket | nothing: they need days of history | every clip, golden, silver and diamond tickets included |
-| Fan-out | 20 points on one clip | BloodHound asking for 14 servers in a second: with no history it takes 20 |
+| Fan-out | 20 points on one clip | clips with fewer than 20 servers and no history |
+| Ten servers in seconds | BloodHound (15 servers), SharpHound (10), and three of Splunk's clips of one account trying many machines | one clip with nine servers: the lab has only ten machines |
+| Guessing | a brute force of 54 wrong passwords, and Splunk's local administrator password stuffing | two clips with 5 and 8 wrong passwords, which is what a person having a bad morning looks like |
 
-Brute force against a single account isn't one of the rules, so those samples score nothing.
+The last two rules are new in rc.7. On the 12,353 paths below they changed 36, all of them in those four kinds of clip, and moved no other score. On made-up ordinary days the most servers any account reached in ten seconds was seven (monitoring), and the most wrong passwords in ten minutes was three.
+
+**Stories** were checked on the same logs. The made-up intrusion is one story for every seed tried, five steps in the right order, and with Entra ID beside it the two intrusions stay two. Ordinary days give none. The public clips are too short to say much: several from one lab machine do become one story, correctly.
 
 ## Merging files
 
@@ -69,7 +73,13 @@ The map's guess was right for every one of about 235 machines in two made-up com
 
 ## Real logs, still to do
 
-Los Alamos National Laboratory has published real, anonymised sign-in logs ([2015](https://csr.lanl.gov/data/cyber1/), with a list of red team sign-ins, and [2017](https://csr.lanl.gov/data/2017/)). They haven't been tried yet, because downloading them takes a form. `tools/lanl.mjs` turns both into something the page reads, and scores the 2015 set against its red team list. So far it has only been run on made-up rows in their format.
+Los Alamos National Laboratory has published real, anonymised sign-in logs ([2015](https://csr.lanl.gov/data/cyber1/), with a list of red team sign-ins, and [2017](https://csr.lanl.gov/data/2017/)). They haven't been tried yet, because downloading them takes a form. Once `auth.txt.gz` and `redteam.txt.gz` are here, it's one command:
+
+```
+node tools/lanl.mjs test auth.txt.gz redteam.txt.gz
+```
+
+It reads the week that ends on the red team's busiest day and prints how the red team's sign-ins scored beside everybody else's, which rules did it, and how far down the list the first one is. Counts only, no names. So far it has only been run on made-up rows in the same format: 81 million of them took three and a half minutes and 5.2 GB of memory on 2 cores.
 
 ## Size
 

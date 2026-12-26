@@ -29,7 +29,7 @@ with sync_playwright() as p:
     check(q(page) == was and '→' in panel(page), 'clicking a band opens its details and leaves the filter alone: ' + panel(page))
     page.keyboard.press('Escape'); time.sleep(0.3); check(panel(page) == 'Log overview', 'Esc lets go of it')
     # a finding, then a path
-    page.click('#detail [data-find]'); time.sleep(0.4); check(panel(page) == 'Kerberoasting' and 'Use not visible in these logs' in text(page), 'the worst finding opens, and says use isn\'t visible')
+    lead(page); time.sleep(0.4); check(panel(page) == 'Kerberoasting' and 'Use not visible in these logs' in text(page), 'the worst finding opens, and says use isn\'t visible')
     hot = page.evaluate("() => document.querySelectorAll('#sk path.lnk.hot').length"); check(hot >= 15, 'and lights up its paths: %d' % hot)
     page.click('#detail .row[data-conv]'); time.sleep(0.4); t = text(page)
     check(all(x in t for x in ('Score', 'Limits', 'Encryption', 'RC4', 'Events (')), 'a path shows what added up, its limits and its events')

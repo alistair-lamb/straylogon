@@ -14,7 +14,9 @@
     'user-enum': (d, f) => 'user enumeration: ' + f.d.accounts.size + ' names that don\'t exist, from ' + D.log.places[f.src],
     'spray-hit': (d, f) => (d.mfa ? 'right password' : 'signed in') + ' while ' + (d.wide ? 'that network' : D.log.places[f.src]) + ' was guessing',
     'spray-wide': (d, f) => 'password spraying: ' + f.d.accounts.size + ' accounts from ' + f.d.from.size + ' addresses on one network' + (f.d.asn ? ' (AS' + f.d.asn + ')' : ''),
-    guessing: (d, f) => 'password guessing: ' + fmtInt(f.d.n) + ' wrong ones in ' + fmtDur(Math.max(1, f.t1 - f.t0)),
+    guessing: (d, f) => 'password guessing: ' + fmtInt(f.d.n) + ' failures in ' + fmtDur(Math.max(1, f.t1 - f.t0)),
+    'guessing-hit': (d, f) => (d.mfa ? 'right password' : 'signed in') + ' after ' + fmtInt(f.d.n) + ' failures',
+    sweep: (d, f) => 'reached ' + f.d.servers.size + ' servers in ' + fmtDur(Math.max(1, f.t1 - f.t0)),
     'mfa-push': (d, f) => 'MFA turned down ' + fmtInt(f.d.n) + ' times',
     'mfa-push-hit': (d, f) => 'signed in after turning MFA down ' + fmtInt(f.d.n) + ' times',
     'mfa-probe': (d, f) => 'tried ' + f.d.apps + ' apps after being stopped',
@@ -55,21 +57,30 @@
       '<div class="tags">' + scorePill(c) + tagHTML(tagsFor(c, but)) + '</div></div></div>';
   }
 
-  // One burst can touch a hundred paths. "Worth a look" lists it once, by its worst path, with the rest a click away.
-  function leads(convs) {
-    const by = new Map();
-    for (const c of convs) {
-      const s = scoreOf(c);
-      if (s < 10) continue;
-      const g = D.J.tags[c.i].find((x) => x.f >= 0 && x.points === d3.max(D.J.tags[c.i], (y) => (y.f >= 0 ? y.points : 0)));
-      const k = g ? 'f' + g.f : 'p' + c.src + '\n' + c.user;     // with no burst to share, one source and account are one lead
-      let l = by.get(k);
-      if (!l) by.set(k, l = { f: g ? g.f : -1, convs: [], score: 0, top: c });
-      l.convs.push(c);
-      if (s > l.score) { l.score = s; l.top = c; }
-    }
-    return Array.from(by.values()).sort((a, b) => b.score - a.score || b.convs.length - a.convs.length || a.top.first - b.top.first);
+  // One burst can touch a hundred paths. "Worth a look" lists it once, by its worst path, with the rest a click away, and
+  // leads that look like one person's work go together (src/story.js).
+  const leads = (convs) => StraylogonStory.leads(convs, D.J);
+  function storiesNow() { if (VIEW.told) return VIEW.told; return (VIEW.told = StraylogonStory.stories(leads(VIEW.convs), D.log, D.J)); }
+  const storyOf = (key) => storiesNow().stories.find((s) => s.key === key);
+  const leadAttr = (l) => (l.convs.length === 1 ? 'data-conv="' + esc(l.top.key) + '"' : l.f < 0 ? 'data-pair="' + esc(l.top.src + '\n' + l.top.user) + '"' : 'data-find="' + l.f + '"');
+  const said = (x) => (x.lead.convs.some((c) => x.says.startsWith(c.user)) ? x.says : cap(x.says));      // an account's name keeps its own case
+  const storyWhen = (s) => fmtWhen(s.t0) + (s.t1 - s.t0 > 60 ? ' to ' + fmtWhen(s.t1) : '');
+  const storyName = (s) => s.from.slice(0, 3).join(', then ') + (s.from.length > 3 ? ' and ' + (s.from.length - 3) + ' more' : '');
+  function storyCard(s) {
+    const most = 7;
+    return '<div class="story" data-story="' + esc(s.key) + '" tabindex="0"><div class="sh">' + pill(s.score) + '<b class="mono">' + esc(storyName(s)) + '</b></div><div class="sk">' + s.steps.length + ' leads that look like one story · ' + storyWhen(s) + '</div><ol>' +
+      s.steps.slice(0, most).map((x) => '<li><span>' + fmtWhen(x.t0) + '</span>' + esc(said(x)) + '</li>').join('') + (s.steps.length > most ? '<li>and ' + (s.steps.length - most) + ' more</li>' : '') + '</ol></div>';
   }
+  function storyHTML(key) {
+    const s = storyOf(key);
+    if (!s) return null;
+    const srcs = Array.from(new Set(s.steps.flatMap((x) => x.srcs)));
+    return '<button class="back" data-act="overview">← Overview</button><h2 class="mono" style="font-size:15px">' + esc(storyName(s)) + '</h2><div class="kicker">' + storyWhen(s) + (isUTC() ? ' UTC' : '') + ' · ' + s.steps.length + ' leads</div><div>' + pill(s.score) + '</div>' +
+      '<p class="note">These leads share something, so they may be one person\'s work. Each says why it\'s here. The score is the worst one\'s: being in a story adds nothing.</p>' +
+      '<div class="acts">' + (srcs.length <= 20 ? '<button data-act="only-story" data-v="' + esc(s.key) + '" title="Filter to where these came from">Show only ' + (srcs.length === 1 ? 'this source' : 'these ' + srcs.length + ' sources') + '</button>' : '') + '<button data-act="copy-story" data-v="' + esc(s.key) + '">Copy as text</button></div><h3>What happened</h3>' +
+      s.steps.map((x) => '<div class="row" ' + leadAttr(x.lead) + ' tabindex="0"><span class="sw" style="background:' + shadeOf(x.lead.score)[0] + '"></span><div class="m"><div class="say">' + esc(said(x)) + '</div><div>' + fmtWhen(x.t0) + (x.t1 - x.t0 > 60 ? ' to ' + fmtWhen(x.t1) : '') + ' · from ' + esc(x.srcs.length > 3 ? x.srcs.length + ' addresses' : x.srcs.join(', ')) + '</div><div class="tags">' + pill(x.lead.score) + (x.why ? '<span class="tag">' + esc(x.why) + '</span>' : '') + '</div></div></div>').join('');
+  }
+  const storyText = (s) => storyName(s) + ', ' + fmtStamp(s.t0) + ' to ' + fmtStamp(s.t1) + ' ' + (isUTC() ? 'UTC' : zoneName()) + '\n' + s.steps.map((x) => '- ' + fmtStamp(x.t0) + '  ' + said(x) + ' (score ' + x.lead.score + ', from ' + (x.srcs.length > 3 ? x.srcs.length + ' addresses' : x.srcs.join(', ')) + (x.why ? '; ' + x.why : '') + ')').join('\n') + '\nPut together by straylogon from sign-in logs. The links are guesses from shared names and addresses.';
   const some = (set, names, many) => { const l = Array.from(set); return l.length === 1 ? names[l[0]] : fmtInt(l.length) + ' ' + many; };
   function leadRow(l) {
     if (l.convs.length === 1) return convRow(l.top);
@@ -91,8 +102,8 @@
       const i = VIEW.pages[S.page] && VIEW.pages[S.page].convs.includes(c) ? S.page : StraylogonPager.pageOf(VIEW.pages, c);
       if (i >= 0 && i !== S.page) { S.page = i; detail.classList.add('open'); render({ anim: 300 }); return; }
     }
-    if (sel.type === 'finding' && VIEW && VIEW.pages && !HG.on) {        // go to the page that shows the most of it
-      const mine = new Set(D.J.findings[+sel.key].convs), on = VIEW.pages.map((p) => p.convs.filter((c) => mine.has(c.i)).length), i = on.indexOf(d3.max(on));
+    if ((sel.type === 'finding' || sel.type === 'story') && VIEW && VIEW.pages && !HG.on) {        // go to the page that shows the most of it
+      const told = sel.type === 'story' && storyOf(sel.key), mine = new Set(sel.type === 'finding' ? D.J.findings[+sel.key].convs : told ? told.convs.map((c) => c.i) : []), on = VIEW.pages.map((p) => p.convs.filter((c) => mine.has(c.i)).length), i = on.indexOf(d3.max(on));
       if (on[i] > on[S.page]) { S.page = i; detail.classList.add('open'); render({ anim: 300 }); return; }
     }
     applyFocus();
@@ -113,6 +124,7 @@
     else if (s.type === 'mlink') html = mapLinkHTML(s.key);
     else if (s.type === 'changes') html = changesHTML();
     else if (s.type === 'finding') html = findingHTML(+s.key);
+    else if (s.type === 'story') html = storyHTML(s.key);
     else if (s.type === 'pair') html = pairHTML(s.key);
     else if (s.type === 'conv') html = convHTML((HG.on ? HG.view : VIEW).convMap.get(s.key));
     else if (s.type === 'hnode') html = hostHTML(s.key);
@@ -123,7 +135,7 @@
   }
 
   function overviewHTML() {
-    const v = VIEW, list = leads(v.convs), top = list.filter((l) => l.score >= 15).slice(0, 9), J = D.J;
+    const v = VIEW, told = storiesNow(), list = told.rest, top = list.filter((l) => l.score >= 15).slice(0, 9);
     const n = d3.sum(v.convs, (c) => c.n), bad = d3.sum(v.convs, (c) => c.fail);
     let h = '<h2>' + (S.win ? 'Time window' : 'Log overview') + '</h2>' +
       '<div class="kicker">' + (S.query ? 'Filtered: <code>' + esc(S.query) + '</code>' : v.odd ? 'What stands out, and what happened around it' : 'All sign-ins') + (S.win ? ' · ' + fmtWhen(S.win[0]) + ' to ' + fmtWhen(S.win[1]) : '') + '</div>' +
@@ -134,7 +146,9 @@
       '<div class="stat"><div>Machines and addresses</div><b>' + fmtInt(new Set(v.convs.map((c) => c.src)).size) + '</b></div></div>';
     if (D.demo) h += '<p class="note demo">This is a made-up company, written by a script: nine days, about 200 people, and one intrusion in the last two days. Open your own logs, or drop them here.</p>';
     h += '<h3>Worth a look</h3>';
-    h += top.length ? top.map(leadRow).join('') : '<p class="note">Nothing in this view looks unusual.</p>';
+    // the stories and what's in none of them, worst first
+    const show = told.stories.map((s) => [s.score, 1, storyCard(s)]).concat(top.map((l) => [l.score, 0, leadRow(l)])).sort((a, b) => b[0] - a[0] || b[1] - a[1]);
+    h += show.length ? show.map((x) => x[2]).join('') : '<p class="note">Nothing in this view looks unusual.</p>';
     const more = list.length - top.length;
     if (v.odd) h += '<p class="note">Leads under 40 are hidden with the ordinary sign-ins. <a href="#" data-act="all">Show everything</a></p>';
     else if (more > 0 && top.length) h += '<p class="note">' + fmtInt(more) + ' more that scored lower. <a href="#" data-act="more">Show only paths that score 15 or higher</a></p>';
@@ -386,18 +400,20 @@
       '<h3>Clicks</h3><p>The filter bar holds the whole filter, and clicks edit it. Click a source, account, controller or target to put it in the filter, replacing only that part. Hold Shift and click several to have any of them; they apply when you let go of Shift. Click it again, or press Esc, to take it back out. ↶ undoes the last change; it\'s the same as the browser\'s Back. Clicking a band only opens its details.</p>' +
       '<h3>Interesting only</h3><p>On to begin with, in every view. It keeps the paths that score 40 or more, and what the same account or machine did in the ten minutes around whatever gave them their score, drawn faintly. The top line always says how many sign-ins that is out of how many. Naming something in the filter shows all of it, ordinary or not.</p>' +
       '<h3>The map</h3><p><b>Map</b> at the top draws machines and services, and a line for each account that went from one to another. The pictures say what each is: a screen for a workstation, a rack for a server, a shield for a domain controller, a cog for a service account, a globe for an address with no name, a cloud for an app behind Entra ID, a triangle for the domain. The accounts that matter have a colour each. Thick, glowing lines score high. What only happened around it is small, at the edge.</p><p>A fan of alike things is one bubble with a number; click it to open it. Drag anything to move it. Double-click a machine to put it in the middle with everything it dealt with: where people came from on the left, what was reached on the right. Controllers are left off, because every sign-in goes through one; <b>Controllers</b> puts them on.</p>' +
+      '<h3>Stories</h3><p>Leads that look like one person\'s work are put together under <b>Worth a look</b>, in the order they happened: the same source, an account that had just been got into, a service account whose ticket had just been taken, a server that was just reached, or the same network in the cloud. Click one to see why each lead is in it. It changes no score.</p>' +
       '<h3>What\'s hidden</h3><p>Windows signs in to itself all day. <b>Machinery</b> is computer accounts talking to domain controllers, SYSTEM, the desktop window and font sessions, and service sign-ins. <b>Ticket-granting</b> is event 4768, which would send every band to krbtgt. The buttons at the top show them. Anything that scores 40 or more is never hidden, and naming them in the filter (<code>event:4768</code>, <code>user:WS-104$</code>) shows them too.</p>' +
       '<h3>Time</h3><p>The time window is part of the filter: dragging on the timeline writes <code>time:…</code>, and typing one moves the timeline. Times are in UTC (the <code>Z</code>) unless you switch the button under ▶ to <b>Local</b>. A time can name its own zone: <code>time:19:04-19:09-08:00</code>. When the log runs past midnight the term has dates. Delete the term, or double-click the timeline, for the whole log.</p>' +
       '<h3>Links</h3><p><b>Copy link</b> (🔗 by the filter) gives an address that opens this view. It all sits after the <code>#</code>, which browsers never send to a server. Names you clicked are written as numbers that mean nothing without the same log. Names you typed go in as you typed them, and the page tells you so. Whoever opens it loads the same log to see the view.</p>' +
       '<h3>Pages</h3><p>When there is more than one screen holds, the diagram splits into pages. The first is what stands out: every path that scores 40 or more. The rest hold everything, a share of the services each. Turn pages with the arrows under the diagram, or ← and →.</p></div>';
   }
 
-  detail.addEventListener('keydown', (e) => { if (e.key === 'Enter' && e.target.matches('.row')) e.target.click(); });
+  detail.addEventListener('keydown', (e) => { if (e.key === 'Enter' && e.target.matches('.row, .story')) e.target.click(); });
   detail.addEventListener('click', (e) => {
     if (e.target.closest('summary')) return;
-    const a = e.target.closest('[data-act],[data-conv],[data-find],[data-pair]');
+    const a = e.target.closest('[data-act],[data-conv],[data-find],[data-pair],[data-story]');
     if (!a) return;
     e.preventDefault();
+    if (a.dataset.story) { select({ type: 'story', key: a.dataset.story }); return; }
     if (a.dataset.conv) { select({ type: 'conv', key: a.dataset.conv }); return; }
     if (a.dataset.pair) { select({ type: 'pair', key: a.dataset.pair }); return; }
     if (a.dataset.find) { select({ type: 'finding', key: a.dataset.find }); return; }
@@ -414,6 +430,13 @@
     else if (act === 'zone') { const f = D.files.find((x) => x.id === +a.dataset.v); if (f) askZones([{ ...f, guess: null }]).then((z) => { if (z) changeFiles('zones', { zones: z }, { zone: f.name + ' read as ' + z[0][1] }); }); }
     else if (act === 'try') setQuery(a.dataset.q);
     else if (act === 'more') addToken('score>=15');
+    else if (act === 'copy-story') { const s = storyOf(a.dataset.v); if (s) copyText(storyText(s), 'Story copied. It names accounts and machines'); }
+    else if (act === 'only-story') {
+      const s = storyOf(a.dataset.v); if (!s) return;
+      if (HG.on) closeHostGraph(true);
+      S.lastClick = null;
+      setQuery(Array.from(new Set(s.steps.flatMap((x) => x.srcs))).reduce((q, v, k) => { clicked('src', v); return k ? FE.add(q, 'src', v) : FE.set(q, 'src', v); }, qEl.value.trim()));
+    }
     else if (act === 'graph') openHostGraph(a.dataset.v);
     else if (act === 'hg-center') { if (HG.on) recenter(a.dataset.v); else openHostGraph(a.dataset.v); }
     else if (act === 'hg-sankey') { const f = a.dataset.v[0] === 'a' ? 'user' : a.dataset.f || 'src', v = a.dataset.v.slice(2); if (HG.on) closeHostGraph(true); S.view = 'sankey'; showStage(); S.sel = null; S.lastClick = null; clicked(f, v); const q = FE.set(qEl.value.trim(), f, v); if (q === S.query) render({ timeline: true }); else setQuery(q); }
