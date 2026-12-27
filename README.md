@@ -24,6 +24,7 @@ It reads **`Security.evtx`**, **event XML, JSON lines and CSV** from Splunk or S
 | **A map** | The attack in the middle, with a colour for each account in it, and what's ordinary small at the edge. Click a bubble to open it, drag anything, double-click a machine to see everything it dealt with. |
 | **Interesting only** | On to begin with. The paths that score 40 or more and what happened around them, always with how many that is out of how many. |
 | **One story, not five leads** | Leads that share a source, a stolen account, a cracked service account or a server just reached are put together in the order they happened, each with the reason it's there. Copy it out as text. |
+| **What happened next** | Under every lead: where its accounts and machines turned up in the three days after, if it was odd or new, however low it scored. The quiet half of a break-in is usually there. |
 | **Many logs as one** | Duplicates count once, even between Zeek and the controller's own log. Times line up in UTC, and each file you add says which leads it moved. Save it all as one file and carry on later. |
 | **Reasons** | Every score shows what added up to it, and where the rule falls short. |
 
@@ -58,4 +59,4 @@ It's the sign-in counterpart to [strayflow](https://github.com/alistair-lamb/str
 
 [Using it](docs/using.md) · [How it works](docs/how-it-works.md) · Build: `npm run build`, test: `npm test` (Node 20 or later, nothing to install)
 
-*Prototype, 0.1.0-rc.12.* MIT License. EVTX reading by [winevtx](vendor/winevtx/README.md) (MIT), diagrams by [d3](vendor/d3/LICENSE) (ISC) and [d3-sankey](vendor/d3-sankey/LICENSE) (BSD).
+*Version 0.1.0.* MIT License. EVTX reading by [winevtx](vendor/winevtx/README.md) (MIT), diagrams by [d3](vendor/d3/LICENSE) (ISC) and [d3-sankey](vendor/d3-sankey/LICENSE) (BSD).

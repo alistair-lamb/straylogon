@@ -223,6 +223,18 @@ The three months after the attacks add no lead either.
 
 So each attack shows where it begins, and most of what follows has to be found from there. The later steps use an administrator's account on a path it takes every day.
 
+**What happened next,** new in rc.13, is there for that. It adds no lead and moves no score. It lists what the leads' accounts and machines did afterwards:
+
+| LMDG, the attackers' 90 paths | |
+|---|---|
+| In a lead | 53 |
+| In a lead, or listed under one | **87** |
+| The stolen hash passed to three domain controllers | all three |
+| The first eight rows under the one big story | eight of eight are the attackers |
+| The 14 rows behind "show more" | 7 the attackers, 5 everyone else, 2 can't be told |
+
+It was built while looking at this log, so this is what it does here and not a test of it. Los Alamos is the test it wasn't shaped for, and there it helps far less: of the 35 red team paths in no lead, it lists 4. Its limits were set there too, so that a big network's lists stay readable. Half the leads get nine steps or fewer.
+
 **What this doesn't show.** It's a small network whose staff are scripts, so its quiet is quieter than a real one's. The attackers all came through one machine nobody else used. And the answer key is ours. The rules that did the work are the older ones, for first times, NTLM and roasting: rc.8 and rc.10 find almost the same leads. Of rc.11's four, only `bad-company` was on any of these paths, and it added paths to leads that were there already.
 
 **A bug it found,** fixed in rc.12: in a forest, one computer could show up under three names, `SALES\WS08`, `WS08` and its address, and a name longer than 15 letters under two. That split its history, and is why rc.12 has fewer paths. One of rc.11's leads was there only because the second name made an everyday path look new.

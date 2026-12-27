@@ -22,7 +22,7 @@
   // it (never change it in place). A path that scores medium or more is never hidden, whatever kind it is.
   // "Interesting only" keeps the paths that stand out and what happened around them. It steps aside when nothing stands
   // out, and when the filter asks for something by name.
-  function interest() { return D.J.near || (D.J.near = StraylogonInterest.around(D.log, D.J, StraylogonRules.MEDIUM)); }
+  function interest() { return D.J.near || (D.J.near = StraylogonInterest.around(D.log, D.J, StraylogonRules.MEDIUM, undefined, followUps())); }
   const oddOn = (Q) => S.odd && interest().paths > 0 && !Q.wants.all;
   function eventMask(Q, all) {
     const odd = !all && oddOn(Q), key = nonTime(S.query) + '|' + S.machine + '|' + S.tgt + '|' + odd, had = all ? D.maskAll : D.mask;

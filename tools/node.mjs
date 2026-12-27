@@ -21,5 +21,5 @@ class Piece {
 export function diskFile(path) { const fd = openSync(path, 'r'), size = fstatSync(fd).size; closeSync(fd); const p = new Piece(path, 0, size); p.name = basename(path); return p; }
 export const openPaths = (paths, opt, prog) => Readers.open(paths.map(diskFile), opt || {}, prog);
 export const Rules = require('../src/rules.js');
-export const Query = require('../src/query.js'), FilterEdit = require('../src/filteredit.js'), ViewLink = require('../src/viewlink.js'), Pager = require('../src/pager.js'), Interest = require('../src/interest.js'), Story = require('../src/story.js'), DomainMap = require('../src/map.js');
+export const Query = require('../src/query.js'), FilterEdit = require('../src/filteredit.js'), ViewLink = require('../src/viewlink.js'), Pager = require('../src/pager.js'), Interest = require('../src/interest.js'), Story = require('../src/story.js'), Next = require('../src/next.js'), DomainMap = require('../src/map.js');
 export const d3 = require('../vendor/d3/dist/d3.min.js');

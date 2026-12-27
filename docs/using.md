@@ -59,7 +59,7 @@ The score belongs to the source, account and target, so splitting a path over tw
 
 ## Interesting only
 
-On to begin with, in the Sankey, the map and the timeline. It keeps every path that scores 40 or more, and whatever the same account or machine did in the ten minutes around what gave it that score, drawn faintly. The top line says how many sign-ins that is out of how many.
+On to begin with, in the Sankey, the map and the timeline. It keeps every path that scores 40 or more, and whatever the same account or machine did in the ten minutes around what gave it that score, and the first steps of [what happened next](#what-happened-next), drawn faintly. The top line says how many sign-ins that is out of how many.
 
 It steps aside when your filter asks for something by name, so `user:lgrove` shows all of lgrove. `!user:lgrove`, `dc:` and `log:` leave it on. When nothing in a log scores 40, everything is shown and the page says so.
 
@@ -76,6 +76,17 @@ Under **Worth a look**, leads that look like one person's work are one card, in 
 It's a way to read the leads, not another finding. A story has the score of its worst lead and adds nothing to any of them. Two people behind one address can still end up in one story, which is why each step shows its reason. When a story passes 30 leads, only its stronger links are kept. An account that was only aimed at, and didn't open, ties nothing together.
 
 **Show only these sources** writes them into the filter. **Copy as text** gives you the steps for a ticket, with the real names in it.
+
+## What happened next
+
+An intruder's first moves are loud and the later ones often aren't: an administrator's account on a path it takes every day scores next to nothing. So under every lead and story is a list of where its accounts and machines turned up in the three days after, if it was odd or hadn't been seen before.
+
+- It starts from the lead's **source**, its **accounts** (after a password spray, only the ones that got in), any account **whose ticket was taken**, and the **machines it reached**, unless it reached more than five.
+- It goes on from a step only if the step was odd as well as new, and at most three steps deep. A machine that many people share is followed only for the lead's own account.
+- Each row says why it's there: *DC02 had been reached from WS08*. The eight oddest come first, in the order they happened, and the rest are behind a link.
+- Click a row to open it, and **Back to the story** to carry on with the list. If your filter leaves that step out, the filter moves to it, and going back puts it back.
+
+**It isn't a finding and it changes no score.** Some of it will be ordinary work by people who share a machine or an account with the lead, and the more people do, the more of it will be.
 
 ## The map
 

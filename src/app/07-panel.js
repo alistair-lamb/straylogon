@@ -67,6 +67,37 @@
   const leads = (convs) => StraylogonStory.leads(convs, D.J);
   function storiesNow() { if (VIEW.told) return VIEW.told; return (VIEW.told = StraylogonStory.stories(leads(VIEW.convs), D.log, D.J)); }
   const storyOf = (key) => storiesNow().stories.find((s) => s.key === key);
+
+  // ---- what happened next: the later steps by a lead's accounts and machines (src/next.js), whatever the filter says
+  const NEXT_FIRST = 8;
+  const nextIndex = () => D.J.next || (D.J.next = StraylogonNext.index(D.log, D.J));
+  const leadKey = (l) => (l.f >= 0 ? 'f' + l.f : 'p' + l.top.src + '\n' + l.top.user);
+  function allLeads() { if (!D.J.leads) { D.J.leads = new Map(); for (const l of leads(D.convs)) D.J.leads.set(leadKey(l), l); } return D.J.leads; }
+  const leadWith = (i) => { for (const l of allLeads().values()) if (l.convs.some((c) => c.i === i)) return l; return null; };
+  // ls: leads of this view; each counts whole, also what the filter leaves out
+  function nextOf(ls) {
+    const whole = ls.map((l) => allLeads().get(leadKey(l)) || l), key = whole.map(leadKey).join('|'), had = D.J.nexts || (D.J.nexts = new Map());
+    if (!had.has(key)) { const r = StraylogonNext.after(nextIndex(), whole); had.set(key, { rows: StraylogonNext.rows(nextIndex(), r.steps, NEXT_FIRST), more: r.more }); }
+    return had.get(key);
+  }
+  // the steps listed first for every lead that stands out, for "Interesting only" to keep
+  function followUps() {
+    const out = []; let n = 0;
+    for (const l of allLeads().values()) { if (l.score < StraylogonRules.MEDIUM || n++ >= 200) break; for (const r of nextOf([l]).rows) if (!r.late) for (const s of r.steps) out.push([s.x.c, s.at]); }
+    return out;
+  }
+  const nextSays = (r) => (r.tag ? tagText(r.tag) : r.failed ? 'failed' : 'not seen earlier in these logs');
+  const nextPath = (r) => r.src + ' → ' + r.user + ' → ' + (r.svcs.length > 2 ? r.svcs[0] + ' and ' + (r.svcs.length - 1) + ' more' : r.svcs.join(', '));
+  function nextHTML(ls, what) {
+    if (!ls.length || Math.max(...ls.map((l) => l.score)) < StraylogonRules.MEDIUM) return '';
+    const { rows, more } = nextOf(ls), late = rows.filter((r) => r.late).length, all = S.nextAll === shownFor || !late;
+    let h = '<h3>What happened next</h3>';
+    if (!rows.length) return h + '<p class="note">Nothing odd or new by the same accounts and machines in the three days after.</p>';
+    h += '<p class="note" style="margin:0 0 6px">Where the accounts and machines in this ' + what + ' turned up in the three days after, if it was odd or new. A low score is still a low score: some of this will be ordinary work.</p>';
+    h += rows.filter((r) => all || !r.late).map((r) => '<div class="row nx" data-next="' + esc(r.svcs.length === 1 ? r.src + '\n' + r.user + '\n' + r.svcs[0] : r.src + '\n' + r.user) + '" tabindex="0"><span class="sw" style="background:' + shadeOf(r.score)[0] + '"></span><div class="m"><div title="' + esc(nextPath(r)) + '">' + esc(nextPath(r)) + '</div><div class="why">' + fmtWhen(r.at) + ' · ' + esc(r.why) + '</div><div class="tags">' + pill(r.score) + tagHTML([[r.tag ? 'w' : '', nextSays(r)]].concat(r.score >= StraylogonRules.MEDIUM ? [['', 'a lead of its own']] : [])) + '</div></div></div>').join('');
+    if (late) h += '<p class="note"><a href="#" data-act="next-all">' + (all ? 'Show fewer' : 'Show ' + late + ' more, less odd or further away') + '</a></p>';
+    return h + (more ? '<p class="note">It goes on. Only the first ' + StraylogonNext.MOST + ' steps are followed.</p>' : '');
+  }
   const leadAttr = (l) => (l.convs.length === 1 ? 'data-conv="' + esc(l.top.key) + '"' : l.f < 0 ? 'data-pair="' + esc(l.top.src + '\n' + l.top.user) + '"' : 'data-find="' + l.f + '"');
   const said = (x) => (x.lead.convs.some((c) => x.says.startsWith(c.user)) ? x.says : cap(x.says));      // an account's name keeps its own case
   const storyWhen = (s) => fmtWhen(s.t0) + (s.t1 - s.t0 > 60 ? ' to ' + fmtWhen(s.t1) : '');
@@ -74,8 +105,9 @@
   function storyCard(s) {
     const most = 7;
     return '<div class="story" data-story="' + esc(s.key) + '" tabindex="0"><div class="sh">' + pill(s.score) + '<b class="mono">' + esc(storyName(s)) + '</b></div><div class="sk">' + s.steps.length + ' leads that look like one story · ' + storyWhen(s) + '</div><ol>' +
-      s.steps.slice(0, most).map((x) => '<li><span>' + fmtWhen(x.t0) + '</span>' + esc(said(x)) + '</li>').join('') + (s.steps.length > most ? '<li>and ' + (s.steps.length - most) + ' more</li>' : '') + '</ol></div>';
+      s.steps.slice(0, most).map((x) => '<li><span>' + fmtWhen(x.t0) + '</span>' + esc(said(x)) + '</li>').join('') + (s.steps.length > most ? '<li>and ' + (s.steps.length - most) + ' more</li>' : '') + quieter(s) + '</ol></div>';
   }
+  function quieter(s) { const n = nextOf(s.steps.map((x) => x.lead)).rows.filter((r) => r.score < StraylogonRules.MEDIUM).length; return n ? '<li class="quiet">then ' + plural(n, 'quieter step') + ' by the same accounts and machines</li>' : ''; }
   function storyHTML(key) {
     const s = storyOf(key);
     if (!s) return null;
@@ -83,9 +115,10 @@
     return '<button class="back" data-act="overview">← Overview</button><h2 class="mono" style="font-size:15px">' + esc(storyName(s)) + '</h2><div class="kicker">' + storyWhen(s) + (isUTC() ? ' UTC' : '') + ' · ' + s.steps.length + ' leads</div><div>' + pill(s.score) + '</div>' +
       '<p class="note">These leads share something, so they may be one person\'s work. Each says why it\'s here. The score is the worst one\'s: being in a story adds nothing.</p>' +
       '<div class="acts">' + (srcs.length <= 20 ? '<button data-act="only-story" data-v="' + esc(s.key) + '" title="Filter to where these came from">Show only ' + (srcs.length === 1 ? 'this source' : 'these ' + srcs.length + ' sources') + '</button>' : '') + '<button data-act="copy-story" data-v="' + esc(s.key) + '">Copy as text</button></div><h3>What happened</h3>' +
-      s.steps.map((x) => '<div class="row" ' + leadAttr(x.lead) + ' tabindex="0"><span class="sw" style="background:' + shadeOf(x.lead.score)[0] + '"></span><div class="m"><div class="say">' + esc(said(x)) + '</div><div>' + fmtWhen(x.t0) + (x.t1 - x.t0 > 60 ? ' to ' + fmtWhen(x.t1) : '') + ' · from ' + esc(x.srcs.length > 3 ? x.srcs.length + ' addresses' : x.srcs.join(', ')) + '</div><div class="tags">' + pill(x.lead.score) + (x.why ? '<span class="tag">' + esc(x.why) + '</span>' : '') + '</div></div></div>').join('');
+      s.steps.map((x) => '<div class="row" ' + leadAttr(x.lead) + ' tabindex="0"><span class="sw" style="background:' + shadeOf(x.lead.score)[0] + '"></span><div class="m"><div class="say">' + esc(said(x)) + '</div><div>' + fmtWhen(x.t0) + (x.t1 - x.t0 > 60 ? ' to ' + fmtWhen(x.t1) : '') + ' · from ' + esc(x.srcs.length > 3 ? x.srcs.length + ' addresses' : x.srcs.join(', ')) + '</div><div class="tags">' + pill(x.lead.score) + (x.why ? '<span class="tag">' + esc(x.why) + '</span>' : '') + '</div></div></div>').join('') + nextHTML(s.steps.map((x) => x.lead), 'story');
   }
-  const storyText = (s) => storyName(s) + ', ' + fmtStamp(s.t0) + ' to ' + fmtStamp(s.t1) + ' ' + (isUTC() ? 'UTC' : zoneName()) + '\n' + s.steps.map((x) => '- ' + fmtStamp(x.t0) + '  ' + said(x) + ' (score ' + x.lead.score + ', from ' + (x.srcs.length > 3 ? x.srcs.length + ' addresses' : x.srcs.join(', ')) + (x.why ? '; ' + x.why : '') + ')').join('\n') + '\nPut together by straylogon from sign-in logs. The links are guesses from shared names and addresses.';
+  const nextText = (s) => { const l = nextOf(s.steps.map((x) => x.lead)).rows.filter((r) => !r.late); return l.length ? '\nWhat happened next, some of it perhaps ordinary:\n' + l.map((r) => '- ' + fmtStamp(r.at) + '  ' + nextPath(r) + ' (score ' + r.score + ', ' + nextSays(r) + '; ' + r.why + ')').join('\n') : ''; };
+  const storyText = (s) => storyName(s) + ', ' + fmtStamp(s.t0) + ' to ' + fmtStamp(s.t1) + ' ' + (isUTC() ? 'UTC' : zoneName()) + '\n' + s.steps.map((x) => '- ' + fmtStamp(x.t0) + '  ' + said(x) + ' (score ' + x.lead.score + ', from ' + (x.srcs.length > 3 ? x.srcs.length + ' addresses' : x.srcs.join(', ')) + (x.why ? '; ' + x.why : '') + ')').join('\n') + nextText(s) + '\nPut together by straylogon from sign-in logs. The links are guesses from shared names and addresses.';
   const some = (set, names, many) => { const l = Array.from(set); return l.length === 1 ? names[l[0]] : fmtInt(l.length) + ' ' + many; };
   function leadRow(l) {
     if (l.convs.length === 1) return convRow(l.top);
@@ -93,8 +126,9 @@
     const ids = new Map(); for (const c of l.convs) for (const g of D.J.tags[c.i]) if (!RULES[g.id].context && (!ids.has(g.id) || g.points > ids.get(g.id).points)) ids.set(g.id, g);
     const t = d3.extent(l.convs.flatMap((c) => [c.first, c.last])), f = l.f < 0 ? { t0: t[0], t1: t[1] } : D.J.findings[l.f];
     const says = Array.from(ids.values()).sort((a, b) => b.points - a.points).map((g) => ['w', g.f === l.f || g.f < 0 ? (g.id.startsWith('new-') ? RULES[g.id].name.toLowerCase() : tagText(g)) : RULES[g.id].name.toLowerCase()]);
+    const told = l.score >= StraylogonRules.MEDIUM ? StraylogonStory.tell(StraylogonStory.facts(l, L, D.J)) : '';        // a lead says what happened, as in a story; the rest say where
     return '<div class="row" ' + (l.f < 0 ? 'data-pair="' + esc(l.top.src + '\n' + l.top.user) + '"' : 'data-find="' + l.f + '"') + ' tabindex="0"><span class="sw" style="background:' + (S.colorBy === 'score' ? shadeOf(l.score)[0] : bandColour(l.top)) + '"></span>' +
-      '<div class="m"><div>' + esc(some(s, L.places, 'sources') + ' → ' + some(u, L.accounts, 'accounts') + ' → ' + some(v, L.places, 'services')) + '</div><div>' + plural(l.convs.length, 'path') + ' · ' + fmtWhen(f.t0) + (f.t1 - f.t0 > 60 ? ' to ' + fmtWhen(f.t1) : '') + '</div>' +
+      '<div class="m">' + (told ? '<div class="say">' + esc(told[0].toUpperCase() + told.slice(1)) + '</div><div>from ' + esc(some(s, L.places, 'sources')) + ' · ' : '<div>' + esc(some(s, L.places, 'sources') + ' → ' + some(u, L.accounts, 'accounts') + ' → ' + some(v, L.places, 'services')) + '</div><div>') + plural(l.convs.length, 'path') + ' · ' + fmtWhen(f.t0) + (f.t1 - f.t0 > 60 ? ' to ' + fmtWhen(f.t1) : '') + '</div>' +
       '<div class="tags">' + pill(l.score) + tagHTML(says.slice(0, 3)) + (says.length > 3 ? '<span class="tag">+' + (says.length - 3) + ' more</span>' : '') + '</div></div></div>';
   }
 
@@ -117,7 +151,15 @@
   }
   function setDetail(sel) { S.sel = sel; refreshDetail(); }
 
-  let shownFor = '';
+  let shownFor = '', trail = [];                                          // trail: the panels that led here, so a list can be worked through
+  const selKey = (s) => (s ? s.type + s.key : '');
+  // open something from a list in the panel, and remember where that was
+  function follow(open) {
+    const was = S.sel && ['story', 'finding', 'pair', 'conv'].includes(S.sel.type) && !HG.on ? { sel: S.sel, q: S.query, at: detail.scrollTop } : null;
+    open();
+    if (was && !HG.on && selKey(S.sel) !== selKey(was.sel)) { trail.push({ ...was, to: selKey(S.sel) }); refreshDetail(); }
+  }
+  function goBack() { const t = trail.pop(); if (!t) return; if (S.query !== t.q) setQuery(t.q); select(t.sel); detail.scrollTop = t.at; }
   function refreshDetail() {
     if (!D || !VIEW) return;
     const s = S.sel;
@@ -136,11 +178,14 @@
     else if (s.type === 'path') html = pathHTML(VIEW.graph.paths.get(s.key));
     else if (s.type === 'node') html = nodeHTML(VIEW.graph.nodes.find((n) => n.id === s.key));
     detail.innerHTML = html || overviewHTML();
-    const now = s ? s.type + s.key : ''; if (now !== shownFor) { detail.scrollTop = 0; shownFor = now; }
+    const now = selKey(s), last = trail[trail.length - 1];
+    if (last && last.to !== now) trail = [];
+    else if (last) { const o = detail.querySelector('.back'); if (o) { o.insertAdjacentHTML('beforebegin', '<button class="back" data-act="back">← Back to the ' + (last.sel.type === 'story' ? 'story' : last.sel.type === 'conv' ? 'path' : 'lead') + '</button>'); o.textContent = 'Overview'; } }
+    if (now !== shownFor) { detail.scrollTop = 0; shownFor = now; }
   }
 
   function overviewHTML() {
-    const v = VIEW, told = storiesNow(), list = told.rest, top = list.filter((l) => l.score >= 15).slice(0, 9);
+    const v = VIEW, told = storiesNow(), list = told.rest, top = list.filter((l) => l.score >= (v.odd ? StraylogonRules.MEDIUM : 15)).slice(0, 9);
     const n = d3.sum(v.convs, (c) => c.n), bad = d3.sum(v.convs, (c) => c.fail);
     let h = '<h2>' + (S.win ? 'Time window' : 'Log overview') + '</h2>' +
       '<div class="kicker">' + (S.query ? 'Filtered: <code>' + esc(S.query) + '</code>' : v.odd ? 'What stands out, and what happened around it' : 'All sign-ins') + (S.win ? ' · ' + fmtWhen(S.win[0]) + ' to ' + fmtWhen(S.win[1]) : '') + '</div>' +
@@ -155,7 +200,7 @@
     const show = told.stories.map((s) => [s.score, 1, storyCard(s)]).concat(top.map((l) => [l.score, 0, leadRow(l)])).sort((a, b) => b[0] - a[0] || b[1] - a[1]);
     h += show.length ? show.map((x) => x[2]).join('') : '<p class="note">Nothing in this view looks unusual.</p>';
     const more = list.length - top.length;
-    if (v.odd) h += '<p class="note">Leads under 40 are hidden with the ordinary sign-ins. <a href="#" data-act="all">Show everything</a></p>';
+    if (v.odd) h += '<p class="note">Leads under 40 are hidden with the ordinary sign-ins. Open a lead to see what came after it, quiet steps too. <a href="#" data-act="all">Show everything</a></p>';
     else if (more > 0 && top.length) h += '<p class="note">' + fmtInt(more) + ' more that scored lower. <a href="#" data-act="more">Show only paths that score 15 or higher</a></p>';
     h += coverageHTML();
     h += '<h3>Busiest paths</h3>' + v.convs.slice(0, 8).map((c) => convRow(c)).join('');
@@ -252,7 +297,8 @@
     h += '<p style="margin:0">' + esc(cap(tagText(g).replace(/^[^:]+: /, ''))) + '.</p><p class="note">' + esc(r.why) + '</p><p class="note"><b>Limits.</b> ' + esc(r.limit) + '</p>';
     if (f.rule === 'kerberoast') h += '<p class="note"><b>Were the tickets used?</b> ' + (f.d.used ? fmtInt(f.d.used) + ' of them, going by the servers\' own logs.' : 'Use not visible in these logs. A cracked ticket is never used at all, so that wouldn\'t clear it.') + '</p>';
     h += '<div class="acts"><button data-act="only-find" data-v="' + i + '">Show only this</button>' + (user.size === 1 ? graphButton('a:' + convs[0].user, 'Graph: account') : '') + (src.size === 1 ? graphButton('m:' + convs[0].src, 'Graph: source') : '') + '</div>';
-    return h + '<h3>Paths</h3>' + convs.slice(0, 300).map((c) => convRow(c, i)).join('');
+    const l = allLeads().get('f' + i);
+    return h + '<h3>Paths</h3>' + convs.slice(0, 300).map((c) => convRow(c, i)).join('') + (l ? nextHTML([l], 'lead') : '');
   }
   const graphButton = (k, text) => '<button data-act="graph" data-v="' + esc(k) + '" title="Everything it dealt with, as a graph">' + text + '</button>';
 
@@ -261,7 +307,7 @@
     const [src, user] = key.split('\n'), convs = byScore(VIEW.convs.filter((c) => c.src === src && c.user === user));
     if (!convs.length) return null;
     return '<button class="back" data-act="overview">← Overview</button><h2 class="mono" style="font-size:14px">' + esc(src + ' → ' + user) + '</h2><div class="kicker">' + esc(user) + ' signed in from ' + esc(src) + ' to ' + plural(convs.length, 'service') + '</div>' + sums(convs) +
-      '<div class="acts">' + graphButton('a:' + user, 'Graph: account') + graphButton('m:' + src, 'Graph: source') + '</div><h3>Paths</h3>' + convs.slice(0, 200).map((c) => convRow(c)).join('');
+      '<div class="acts">' + graphButton('a:' + user, 'Graph: account') + graphButton('m:' + src, 'Graph: source') + '</div><h3>Paths</h3>' + convs.slice(0, 200).map((c) => convRow(c)).join('') + (allLeads().has('p' + key) ? nextHTML([allLeads().get('p' + key)], 'lead') : '');
   }
 
   function nodeHTML(nd) {
@@ -354,6 +400,7 @@
       '<button data-act="only-conv" data-k="' + esc(c.key) + '">Show only this</button><button data-act="hide" data-f="svc" data-v="' + esc(c.svc) + '" title="Add !svc:' + esc(c.svc) + ' to the filter">Hide service</button>' +
       '<button data-act="clear-conv" data-k="' + esc(c.key) + '"' + (inQ ? '' : ' disabled') + ' title="' + (inQ ? 'Take its source, account and service out of the filter' : 'The filter doesn\'t name it') + '">Clear filter</button>' +
       '<button data-act="copy-conv" data-k="' + esc(c.key) + '">Copy as JSON</button></div>';
+    const lead = scoreOf(c) >= StraylogonRules.MEDIUM && leadWith(c.i); if (lead) h += nextHTML([lead], 'lead');
     h += eventsHTML(c.i);
     return h;
   }
@@ -403,28 +450,37 @@
       '<h3>Try on the demo</h3>' +
       ['score>=40', 'tag:kerberoast', 'enc:rc4', 'status:fail', 'auth:ntlm', 'user:svc_* !src:MON01,SCAN01,BACKUP01'].map((q) => '<p><a href="#" data-act="try" data-q="' + esc(q) + '"><code>' + esc(q) + '</code></a></p>').join('') +
       '<h3>Clicks</h3><p>The filter bar holds the whole filter, and clicks edit it. Click a source, account, controller or target to put it in the filter, replacing only that part. Hold Shift and click several to have any of them; they apply when you let go of Shift. Click it again, or press Esc, to take it back out. ↶ undoes the last change; it\'s the same as the browser\'s Back. Clicking a band only opens its details.</p>' +
-      '<h3>Interesting only</h3><p>On to begin with, in every view. It keeps the paths that score 40 or more, and what the same account or machine did in the ten minutes around whatever gave them their score, drawn faintly. The top line always says how many sign-ins that is out of how many. Naming something in the filter shows all of it, ordinary or not.</p>' +
+      '<h3>Interesting only</h3><p>On to begin with, in every view. It keeps the paths that score 40 or more, what the same account or machine did in the ten minutes around whatever gave them their score, and what happened next, drawn faintly. The top line always says how many sign-ins that is out of how many. Naming something in the filter shows all of it, ordinary or not.</p>' +
       '<h3>The map</h3><p><b>Map</b> at the top draws machines and services, and a line for each account that went from one to another. The pictures say what each is: a screen for a workstation, a rack for a server, a shield for a domain controller, a cog for a service account, a globe for an address with no name, a cloud for an app behind Entra ID, a triangle for the domain. The accounts that matter have a colour each. Thick, glowing lines score high. What only happened around it is small, at the edge.</p><p>A fan of alike things is one bubble with a number; click it to open it. Drag anything to move it. Double-click a machine to put it in the middle with everything it dealt with: where people came from on the left, what was reached on the right. Controllers are left off, because every sign-in goes through one; <b>Controllers</b> puts them on.</p>' +
       '<h3>Stories</h3><p>Leads that look like one person\'s work are put together under <b>Worth a look</b>, in the order they happened: the same source, an account that had just been got into, a service account whose ticket had just been taken, a server that was just reached, or the same network in the cloud. Click one to see why each lead is in it. It changes no score.</p>' +
+      '<h3>What happened next</h3><p>Under every lead and story: where its accounts, and the machines it came from or reached, turned up in the three days after, when that was odd or new. The quiet part of a break-in is usually there, and so is some ordinary work. It changes no score either.</p>' +
       '<h3>What\'s hidden</h3><p>Windows signs in to itself all day. <b>Machinery</b> is computer accounts talking to domain controllers, SYSTEM, the desktop window and font sessions, and service sign-ins. <b>Ticket-granting</b> is event 4768, which would send every band to krbtgt. The buttons at the top show them. Anything that scores 40 or more is never hidden, and naming them in the filter (<code>event:4768</code>, <code>user:WS-104$</code>) shows them too.</p>' +
       '<h3>Time</h3><p>The time window is part of the filter: dragging on the timeline writes <code>time:…</code>, and typing one moves the timeline. Times are in UTC (the <code>Z</code>) unless you switch the button under ▶ to <b>Local</b>. A time can name its own zone: <code>time:19:04-19:09-08:00</code>. When the log runs past midnight the term has dates. Delete the term, or double-click the timeline, for the whole log.</p>' +
       '<h3>Links</h3><p><b>Copy link</b> (🔗 by the filter) gives an address that opens this view. It all sits after the <code>#</code>, which browsers never send to a server. Names you clicked are written as numbers that mean nothing without the same log. Names you typed go in as you typed them, and the page tells you so. Whoever opens it loads the same log to see the view.</p>' +
       '<h3>Pages</h3><p>When there is more than one screen holds, the diagram splits into pages. The first is what stands out: every path that scores 40 or more. The rest hold everything, a share of the services each. Turn pages with the arrows under the diagram, or ← and →.</p></div>';
   }
 
+  // a step may be somewhere the filter doesn't reach: then the filter goes to it
+  function openStep(key) {
+    const [src, user, svc] = key.split('\n'), here = () => (HG.on ? HG.view : VIEW).convs.some((c) => c.src === src && c.user === user && (!svc || c.svc === svc));
+    if (!here()) { if (HG.on) closeHostGraph(true); S.lastClick = null; for (const [f, v] of [['src', src], ['user', user]]) S.clicked.add(f + ':' + v); setQuery(FE.set(FE.set('', 'src', src), 'user', user)); }
+    select(svc ? { type: 'conv', key } : { type: 'pair', key });
+  }
   detail.addEventListener('keydown', (e) => { if (e.key === 'Enter' && e.target.matches('.row, .story')) e.target.click(); });
   detail.addEventListener('click', (e) => {
     if (e.target.closest('summary')) return;
-    const a = e.target.closest('[data-act],[data-conv],[data-find],[data-pair],[data-story]');
+    const a = e.target.closest('[data-act],[data-conv],[data-find],[data-pair],[data-story],[data-next]');
     if (!a) return;
     e.preventDefault();
     if (a.dataset.story) { select({ type: 'story', key: a.dataset.story }); return; }
-    if (a.dataset.conv) { select({ type: 'conv', key: a.dataset.conv }); return; }
-    if (a.dataset.pair) { select({ type: 'pair', key: a.dataset.pair }); return; }
-    if (a.dataset.find) { select({ type: 'finding', key: a.dataset.find }); return; }
+    if (a.dataset.conv) { follow(() => select({ type: 'conv', key: a.dataset.conv })); return; }
+    if (a.dataset.pair) { follow(() => select({ type: 'pair', key: a.dataset.pair })); return; }
+    if (a.dataset.find) { follow(() => select({ type: 'finding', key: a.dataset.find })); return; }
+    if (a.dataset.next) { follow(() => openStep(a.dataset.next)); return; }
     const act = a.dataset.act, find = (k) => (HG.on ? HG.view : VIEW).convMap.get(k);
     const clicked = (f, v) => S.clicked.add(f + ':' + v);
     if (act === 'overview') { S.sel = null; applyFocus(); refreshDetail(); }
+    else if (act === 'back') goBack();
     else if (act === 'help' || act === 'rules' || act === 'files') select({ type: act });
     else if (act === 'all') $('#odd').click();
     else if (act === 'alias') { for (const [z, w] of D.log.notes.alike || []) if (!(z in SET.alias)) { SET.alias[z] = w; SET.aliasText = (SET.aliasText ? SET.aliasText + '\n' : '') + z + '=' + w; } changeFiles('zones', { zones: [] }, { zone: 'Two names for one thing, paired' }); }
@@ -434,6 +490,7 @@
     else if (act === 'drop-file') { const f = D.files.find((x) => x.id === +a.dataset.v); if (f) changeFiles('keep', { ids: D.files.filter((x) => x !== f).map((x) => x.id) }, { removed: f.name }); }
     else if (act === 'zone') { const f = D.files.find((x) => x.id === +a.dataset.v); if (f) askZones([{ ...f, guess: null }]).then((z) => { if (z) changeFiles('zones', { zones: z }, { zone: f.name + ' read as ' + z[0][1] }); }); }
     else if (act === 'try') setQuery(a.dataset.q);
+    else if (act === 'next-all') { S.nextAll = S.nextAll === shownFor ? null : shownFor; refreshDetail(); }
     else if (act === 'more') addToken('score>=15');
     else if (act === 'copy-story') { const s = storyOf(a.dataset.v); if (s) copyText(storyText(s), 'Story copied. It names accounts and machines'); }
     else if (act === 'only-story') {

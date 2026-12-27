@@ -57,7 +57,8 @@
     const on = new Map(), at = new Map(), pair = new Set(), put = (m, k, v) => { let s = m.get(k); if (!s) m.set(k, s = new Set()); s.add(v); };
     const days = new Map(), bad = new Set(), name = (c) => L.places[L.convSrc[c]] + '\n' + L.accounts[L.convUser[c]], n = J.score.length, span = L.n ? (L.t[L.n - 1] - L.t[0]) / 86400 : 0, need = span < 3 ? 1 : 3;      // on three days, where the log is long enough to say
     for (let c = 0; c < n; c++) if (J.score[c] >= MEDIUM) bad.add(name(c));
-    for (let c = 0; c < n; c++) if (J.score[c] < 10 && !bad.has(name(c))) { const k = name(c); for (let r = L.start[c]; r < (c + 1 < n ? L.start[c + 1] : L.rows.length); r++) put(days, k, Math.floor(L.t[L.rows[r]] / 86400)); }
+    for (let c = 0; c < n; c++) if (J.score[c] < 10 && !bad.has(name(c)) && !L.isMachine[L.convUser[c]] && !L.isSystem[L.convUser[c]]) {   // Windows' own accounts are on every machine, which makes none of them shared
+      const k = name(c); for (let r = L.start[c]; r < (c + 1 < n ? L.start[c + 1] : L.rows.length); r++) put(days, k, Math.floor(L.t[L.rows[r]] / 86400)); }
     for (const [k, d] of days) if (d.size >= need) { const [s, u] = k.split('\n'); put(on, s, u); put(at, u, s); pair.add(k); }
     const many = (m, k) => { const s = m.get(k); return !!s && s.size >= SHARED; };
     return { source: (s) => many(on, s), account: (u) => many(at, u), pair: (s, u) => pair.has(s + '\n' + u) };
@@ -126,7 +127,7 @@
     return { stories: out, rest: all.filter((l) => !used.has(l)) };
   }
 
-  const api = { leads, stories, tell, facts, link, places, APART };
+  const api = { leads, stories, tell, facts, link, usual, places, APART };
   if (typeof module !== 'undefined' && module.exports) module.exports = api;
   root.StraylogonStory = api;
 })(typeof self !== 'undefined' ? self : typeof globalThis !== 'undefined' ? globalThis : this);
