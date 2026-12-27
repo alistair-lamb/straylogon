@@ -186,12 +186,54 @@ rc.10 was run on one of the draws. Routes drawn at random are easier to spot tha
 
 **Nothing got worse elsewhere.** Of 20,609 paths in the public clips and made-up companies, these rules changed 13, and none reached 40 because of it: nine were quiet sign-ins from machines in the middle of a spraying clip (0 to 25), and four one administrator's first visits to two workstations (10 to 15), in a made-up company that's in there twice. Entra ID scores didn't change. 24 made-up ordinary companies gave no new lead.
 
-**Not tested yet:** any labelled Windows log that wasn't looked at while making these rules.
+**A labelled Windows log these rules hadn't seen** came next: LMDG, below.
 
 To plant them yourself, with the file that `tools/lanl.mjs pack` makes:
 
 ```
 node tools/lanl_plant.mjs lanl-days.bin.gz 11
+```
+
+## LMDG: Windows logs the rules hadn't seen
+
+[LMDG](https://doi.org/10.4224/40003589) comes from Canada's National Research Council: Windows logs from 22 machines in seven domains of one forest, 151 million records, with scripted staff and real attack tools. The rules were rc.11's and weren't touched before or during the test.
+
+LMDG labels processes, not sign-ins. So an answer key was written first, from the labelled processes, their logon sessions and their command lines, and fixed before anything was scored. It counts everything done by hand from the jump server (nobody signed in there before the attackers did, on October 21), and what the stolen accounts did for the first time from the machines the attackers were on.
+
+| October 10 to November 3 | rc.11, as tested | rc.12 |
+|---|---|---|
+| Leads of 40 or more | 17 | 14 |
+| of them the attackers | **17** | **14** |
+| The attackers' paths at 40 or more | 33 of 127 | 28 of 90 |
+| Everyone else's paths at 40 or more | 0 of 179 | 0 of 103 |
+| Highest score of anyone else | 30 | 30 |
+
+Those 30s are four everyday paths of administrators, and the attackers used all four as well, with NTLM. The key counts them as everyone else's because the paths were there first. Nobody else in those weeks scores 15 or more.
+
+The three months after the attacks add no lead either.
+
+| What the attackers did | Found? |
+|---|---|
+| Got in from the jump server, to seven machines | all seven, 40 to 50 |
+| Took over accounts by AS-REP roasting | five of five, 55 to 85 |
+| A sixth account, taken another way | no |
+| Passed a stolen hash to three domain controllers | under the line, 30 each |
+| Read shares only administrators may open | under the line, 30 at most |
+| Reached the forest's root controller | no, 0 |
+
+So each attack shows where it begins, and most of what follows has to be found from there. The later steps use an administrator's account on a path it takes every day.
+
+**What this doesn't show.** It's a small network whose staff are scripts, so its quiet is quieter than a real one's. The attackers all came through one machine nobody else used. And the answer key is ours. The rules that did the work are the older ones, for first times, NTLM and roasting: rc.8 and rc.10 find almost the same leads. Of rc.11's four, only `bad-company` was on any of these paths, and it added paths to leads that were there already.
+
+**A bug it found,** fixed in rc.12: in a forest, one computer could show up under three names, `SALES\WS08`, `WS08` and its address, and a name longer than 15 letters under two. That split its history, and is why rc.12 has fewer paths. One of rc.11's leads was there only because the second name made an everyday path look new.
+
+**Tried and dropped:** 40 points instead of 25 for a switch to NTLM would show the three stolen hashes. It would also give 135 false alarms in 24 made-up companies.
+
+To run it, with the two files from the dataset's page:
+
+```
+node --max-old-space-size=8000 tools/lmdg.mjs pack Hosts_Logs.7z Labeled_Malicious_Events.7z lmdg-signins.br
+node tools/lmdg_exam.mjs lmdg-signins.br
 ```
 
 ## Browsers

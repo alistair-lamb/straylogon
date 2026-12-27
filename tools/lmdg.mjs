@@ -147,7 +147,7 @@ export function unpack(b) {
     const k = name.slice(0, -3), c = (x) => cols.get(k + '|' + x), rows = Array.from({ length: count }, () => [0, +k, 0, 0, 0, {}]); let r = 0, t = 0;
     for (let i = 0; i < count; i++) { const e = rows[i]; e[0] = texts[c('#file')[i]]; e[4] = texts[c('#host')[i]]; e[2] = r += back(c('#rec')[i]); e[3] = t += back(c('#t')[i]); }
     for (const [x, l] of cols) if (x.startsWith(k + '|') && !/^[#=]/.test(x.slice(k.length + 1))) { const f = x.slice(k.length + 1), names = c('=' + f); let top = 0; l.forEach((v, i) => { if (v) rows[i][5][f] = texts[names[v === 1 ? top++ : top - v + 1]]; }); }
-    d.events.push(...rows);
+    for (const e of rows) d.events.push(e);
   }
   return d;
 }

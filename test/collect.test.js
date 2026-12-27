@@ -79,3 +79,15 @@ test('missing fields don\'t stop anything', async () => {
   const { Collect } = await load();
   for (const id of [4768, 4769, 4770, 4771, 4776, 4624, 4625, 4648, 4672]) assert.doesNotThrow(() => build(Collect, [[id, 0, {}], [id, 1, { TargetUserName: 'ana' }], [id, 2, { Status: 'what', TicketEncryptionType: 'N/A', LogonGuid: 'x', IpAddress: 'not an address', TargetLogonId: 'zz' }]]));
 });
+test('a forest: a computer in a child domain has one name, by address, by its own log and by its account', async () => {
+  const { Collect } = await load(), EU = 'S-1-5-21-9-9-9', eu = { TargetDomainName: 'EU.EXAMPLE.LOCAL', IpAddress: '::ffff:10.9.0.5' }, dc = 'EU-BRANCHES-DC01.eu.example.local';
+  const pc = (t, name) => [4768, t, { ...eu, TargetUserName: name, TargetSid: EU + '-1200', ServiceName: 'krbtgt', ServiceSid: EU + '-502', Status: '0x0' }, dc];
+  const events = [tgt('lgrove', '10.0.0.5', 0), ticket('lgrove', '10.0.0.5', 'FILE01$', 1), tgt('WS1$', '10.0.0.5', 2), ticket('lgrove', '10.0.0.5', 'FILE01$', 3), ticket('lgrove', '10.0.0.5', 'FILE01$', 4),
+    pc(10, 'WS7$'), [4769, 60, { ...eu, TargetUserName: 'ana@EU.EXAMPLE.LOCAL', ServiceName: 'EU-BRANCHES-DC0$', ServiceSid: EU + '-1000', Status: '0x0' }, dc],
+    [4624, 70, { TargetUserName: 'ana', TargetDomainName: 'EU', TargetUserSid: EU + '-1104', LogonType: 2, WorkstationName: 'WS7', IpAddress: '127.0.0.1' }, 'ws7.eu.example.local'],
+    [4624, 80, { TargetUserName: 'ana', TargetDomainName: 'EU', TargetUserSid: EU + '-1104', LogonType: 3, AuthenticationPackageName: 'NTLM', WorkstationName: 'WS7', IpAddress: '10.9.0.5' }, dc], pc(90, 'WS7$')];
+  let p = Object.keys(paths(build(Collect, events))).filter((x) => /ana/.test(x)).sort();
+  assert.deepStrictEqual(p, ['WS7 > EU\\ana > EU-BRANCHES-DC01', 'WS7 > EU\\ana > WS7'], 'one computer, and the controller\'s name whole again');
+  p = Object.keys(paths(build(Collect, events.concat([tgt('WS7$', '10.0.0.7', 100), ticket('bob', '10.0.0.7', 'FILE01$', 101), tgt('WS7$', '10.0.0.7', 102)])))).filter((x) => /ana|bob/.test(x)).sort();
+  assert.ok(p.includes('WS7 > bob > FILE01') && !p.includes('WS7 > EU\\ana > EU-BRANCHES-DC01'), 'two domains with a WS7 each aren\'t taken for one: ' + p.join());
+});

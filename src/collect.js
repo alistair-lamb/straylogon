@@ -387,7 +387,12 @@
       // ---- machines. FILE01 and FILE01.corp.example.local are one, unless two domains each have a FILE01.
       const suffixes = new Map();
       hosts.list.forEach((h, i) => { if (hostDom[i]) { const s = short(h); if (!suffixes.has(s)) suffixes.set(s, new Set()); suffixes.get(s).add(find(hostDom[i])); } });
-      const machineKey = (name, r) => { const s = short(name); const x = suffixes.get(s); return x && x.size > 1 && r != null && r !== mainRoot ? label.get(r).text + '\\' + s : s; };
+      // a computer's own account says which domain it's in as well, as long as a SID vouches for the domain
+      for (const u of rawUsers) if (u.name.endsWith('$') && u.dom && sidRoots.has(find(u.dom))) { const s = short(u.name.slice(0, -1)); if (!suffixes.has(s)) suffixes.set(s, new Set()); suffixes.get(s).add(find(u.dom)); }
+      // NetBIOS, and a computer's account, cut its name at 15 letters; give it back its whole name when only one machine fits
+      const logged = new Set(hosts.list.map(short)), whole = new Set(rawUsers.filter((u) => u.name.endsWith('$')).map((u) => u.name.slice(0, -1).toUpperCase())), longer = new Map();
+      for (const k of logged) if (k.length > 15 && !/[.:]/.test(k)) { const c = k.slice(0, 15); longer.set(c, longer.has(c) || logged.has(c) || whole.has(k) ? null : k); }
+      const machineKey = (name, r) => { const s = longer.get(short(name)) || short(name); const x = suffixes.get(s); return x && x.size > 1 && r != null && r !== mainRoot ? label.get(r).text + '\\' + s : s; };
       const places = new Pool();                            // machines, addresses and services as shown
       const hostKey = hosts.list.map((h, i) => (h.startsWith('zeek:') ? -1 : h === Entra.HOST ? places.id(Entra.PLACE) : places.id(machineKey(h, hostDom[i] ? find(hostDom[i]) : null))));
 
@@ -397,13 +402,15 @@
 
       // ---- names for addresses, from what the machines themselves asked for: WS01$ asking from 10.0.0.5 makes 10.0.0.5
       // WS01 around that time. Between two different machines, or long after the last sight of one, it stays an address.
-      const sight = new Map();
+      const sight = new Map(), itsName = new Map();
+      // SALES\WS01$ is WS01, as its own log calls it, unless another domain has a WS01 too
+      const ownName = (u) => { let x = itsName.get(u); if (x === undefined) { const nm = names.list[u], i = nm.lastIndexOf('\\'), s = longer.get(nm.slice(i + 1, -1)) || nm.slice(i + 1, -1), d = suffixes.get(s); itsName.set(u, x = i >= 0 && d && d.size > 1 ? nm.slice(0, i + 1) + s : s); } return x; };
       const see = (ip, t, name) => { let s = sight.get(ip); if (!s) sight.set(ip, s = { t: [], m: [] }); const k = s.t.length - 1; if (k >= 1 && s.m[k] === name && s.m[k - 1] === name) { s.t[k] = t; return; } s.t.push(t); s.m.push(name); };
       for (let i = 0; i < n; i++) {
         const ip = R.ip[i], k = R.kind[i];
         if (!ip) continue;
-        if (isMachine[user[i]] && (k === KIND.TGT || k === KIND.TICKET || (k === KIND.LOGON && R.auth[i] === 1))) see(ip, R.t[i], names.list[user[i]].slice(0, -1));
-        else if (R.ws[i] && R.auth[i] === 2 && (k === KIND.LOGON)) see(ip, R.t[i], short(wss.list[R.ws[i]]));
+        if (isMachine[user[i]] && (k === KIND.TGT || k === KIND.TICKET || (k === KIND.LOGON && R.auth[i] === 1))) see(ip, R.t[i], ownName(user[i]));
+        else if (R.ws[i] && R.auth[i] === 2 && (k === KIND.LOGON)) { const w = short(wss.list[R.ws[i]]); see(ip, R.t[i], longer.get(w) || w); }
       }
       const HOLD = 10 * 3600, CLOSE = 300;
       function machineAt(ip, t) {
@@ -417,9 +424,7 @@
         if (tb < Infinity && ta < Infinity) return tb < CLOSE && ta > CLOSE ? s.m[b] : ta < CLOSE && tb > CLOSE ? s.m[a] : null;
         return tb <= ta ? s.m[b] : s.m[a];
       }
-      // NetBIOS cuts a machine's name at 15 letters; give it back its whole name when only one machine fits
       const known = new Set(hosts.list.map(short)); for (const x of names.list) if (x.endsWith('$') && !x.includes('\\')) known.add(x.slice(0, -1));
-      const longer = new Map(); for (const k of known) if (k.length > 15) { const c = k.slice(0, 15); longer.set(c, longer.has(c) || known.has(c) ? null : k); }
       const station = wss.list.map((w) => { const s = short(w); return longer.get(s) || s; });
       const src = new Int32Array(n), svc = new Int32Array(n), hide = new Uint8Array(n);
       let named = 0, unnamed = 0;
