@@ -5,8 +5,8 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>straylogon</title>
-<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'sha256-8glLv2FBs1lyLE/kVOtsSw8OQswQzHr5IfwVj864ZTk=' 'sha256-gobbXWqgScxuilRnCJQ7ed+02q77DM9Cr2dOwO5Mhr4=' 'sha256-kHI+rZtE809qRsG9nOnEmuNJuaRA9HC+zNWJuZFqjAY=' 'sha256-bcizPyXPbmKdjmhxi39+bKHmxcZmjwb89feDdUQp3Mc=' 'sha256-SewEddQ6Ee+lBKdb5Kw3X7K6T8FgMwIfT4lHHowsw8A=' blob:; worker-src blob:; style-src 'unsafe-inline'; img-src data: blob:; connect-src 'none'; form-action 'none'; base-uri 'none'">
-<meta name="version" content="0.1.0">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'sha256-8glLv2FBs1lyLE/kVOtsSw8OQswQzHr5IfwVj864ZTk=' 'sha256-gobbXWqgScxuilRnCJQ7ed+02q77DM9Cr2dOwO5Mhr4=' 'sha256-+/WhSsKuz4gLQvzeFpihYf9OziWG/RcTxbbwWJwCPOY=' 'sha256-DJb6+tLkz6IPUbApXy5rA8nDh36gjewwvcwQZB87IrU=' 'sha256-pyR7BbQvlWJBgWPEYDdqU1761hNgjSt5uCX444g3iyE=' blob:; worker-src blob:; style-src 'unsafe-inline'; img-src data: blob:; connect-src 'none'; form-action 'none'; base-uri 'none'">
+<meta name="version" content="0.2.0-rc.1">
 <meta name="description" content="Windows sign-in logs as an animated flow map. Drop in Security.evtx files and see who signed in to what, from where, with the odd ones first. Nothing leaves your browser.">
 <style>
 :root{color-scheme:light dark;
@@ -3099,7 +3099,13 @@ root.StraylogonWinevtx = { parseEvtxFileAsync };
     AES_BEFORE: 10, RC4_SHARE: 0.05, RARE_TICKETS: 300, RARE_SHARE: 0.02,
     NTLM_KERB: 5, NTLM_DAYS: 2, NTLM_SHARE: 0.05,
     TICKET_LIFE: 10 * HOUR + 300, TGT_MISSING: 0.1,
+    BOTH_WINDOW: 1800, BOTH_DAYS: 3, BOTH_HOP: 12 * HOUR, BOTH_SHARED: 5, PLACES: 5, PLACES_TIMES: 3,   // busy at its usual machine within half an hour before and after; who came through that machine; a machine this many accounts use is shared; and this many places at once, against what the account reaches on three days
+    ODD_DAYS: 5, ODD_HOURS: 4, ODD_GAP: 4 * HOUR, ODD_LONG: 12 * HOUR,       // days an account has to be seen on, and how far from any hour it has ever kept; quiet this long before is an arrival; past this, a computer that was left on
+    SURGE: 50, SURGE_TIMES: 5,                              // sign-ins to one server in a clock hour, and against the busiest hour before
   };
+  // How somebody signed in, by Windows' logon type. An unlock (7, 13) is logged at the desk and over remote desktop alike, so it says nothing
+  const WAYS = { 2: 1, 11: 1, 3: 2, 4: 4, 5: 4, 8: 8, 9: 16, 10: 32, 12: 32 }, BY_HAND = 1 | 8 | 16 | 32;
+  const WAY_NAMES = { 1: 'at the keyboard', 2: 'over the network', 4: 'as a service or a scheduled task', 8: 'with the password in clear text', 16: 'with other credentials (runas /netonly)', 32: 'over remote desktop' };
 
   const RULES = {
     'asrep-roast': { points: 40, name: 'AS-REP roasting', why: 'The account signed in without proving it knows its password first (pre-authentication type 0). Anyone can ask for such an account\'s ticket and crack its password offline.', limit: 'Accounts with pre-authentication switched off do this every time they sign in. List the ones you know under Settings. When the same account does it from the same place on four or more days, it only gets no-preauth.' },
@@ -3123,6 +3129,11 @@ root.StraylogonWinevtx = { parseEvtxFileAsync };
     'fan-out': { points: 30, name: 'Suddenly reaching many servers', why: 'Many different servers in one hour, at least three times this account\'s or machine\'s busiest hour on earlier days.', limit: 'Admins do this on patch day. Without three days of history it takes 20 servers and only adds 20 points. It adds 15 when the account had used most of those servers before. A burst that goes on for three days isn\'t sudden, and isn\'t tagged. Domain controllers, and servers most machines talk to, don\'t count.' },
     sweep: { points: 40, name: 'Many servers in seconds', why: 'One account reached 10 or more servers in ten seconds. Tools that map a network, such as BloodHound, do that. People don\'t.', limit: 'Scanners, monitoring and software deployment do it too, so it isn\'t tagged when the account does it on three or more days. With three days of history, at least half of the servers have to be new to the account. A machine whose visitors all do it on three days has a logon script, and isn\'t tagged. Where twenty or more accounts do it in a log of three days or longer, a sweep of fewer than 20 servers adds 15. A short log can\'t tell. It replaces the fan-out tag, so the same burst doesn\'t count twice.' },
     'ntlm-switch': { points: 25, name: 'NTLM where it normally uses Kerberos', why: 'This pair normally signs in with Kerberos. A stolen password hash only works with NTLM (pass the hash).', limit: 'Connecting by IP address instead of by name also falls back to NTLM. Where more than one in fifty pairs go back and forth, it only adds 10. A domain controller\'s 4776 names the workstation, not the server.' },
+    'two-places': { points: 20, name: 'In two places at once', why: 'The account turned up on a machine it had never used, while somebody was still using it on its usual one: active there within half an hour before, and opening something new or signing in again within half an hour after. A stolen account is used while its owner is at work.', limit: 'Only judged when the machine is new to the account, so it needs three days of history. It has to be more places at once than is usual for the account, which is what it has reached on three earlier days: otherwise it only adds 10, and the same where twenty or more accounts do this. Not tagged when the account signed in from one of the two to the other, or when five or more accounts use the new machine. Being on a new machine adds 15 more, which leaves it just under a lead until something else is odd too: somebody at a colleague\'s desk can look the same if their own computer opens something by itself, and an owner who does nothing for half an hour, or has gone home, hides it.' },
+    'many-places': { points: 30, name: 'In far more places than usual', why: 'The account was active from at least five machines within half an hour, and at least three times as many as is usual for it. Usual is what it has reached on three earlier days, so an account that\'s always in four places isn\'t odd in four.', limit: 'A new script that runs everywhere, or a first day of helping people at their desks, looks the same. Needs three days of history. An address counts as a place when no machine name is known for it. A server the account signed in to from one of the others doesn\'t count. Not tagged when it happens on three or more days. It says so once, for all the places.' },
+    'odd-hours': { points: 10, name: 'At an hour it never keeps', why: 'The account signed in at least four hours away from any time of day it had been seen at before, on a machine where it had been quiet for four hours. It adds 25 when it had never used that machine before either.', limit: 'People do work late, travel and get called at night. Needs five earlier days. It goes by the hour, not the day of the week, so a Sunday afternoon isn\'t odd. A computer that was left on, and still signs in by itself, is left out, so an intruder on that same computer is too. An address with no machine name only adds 10, because that\'s often somebody working from home.' },
+    surge: { points: 15, name: 'Far more sign-ins than usual to one server', why: 'At least 50 sign-ins to one server within an hour, and at least five times this account\'s busiest hour there on earlier days. It counts how often, where fan-out counts how many servers.', limit: 'A new script or a mail client that\'s stuck does the same. Needs three earlier days on that server, and mostly needs the server\'s own log, because a domain controller logs one ticket for hours of use. Failures don\'t count here. Not tagged when it happens on three or more days.' },
+    'logon-type': { points: 25, name: 'Signed in another way than usual', why: 'The account had never signed in this way before: at the keyboard, over remote desktop, with a clear-text password or with other credentials. For a service account that\'s somebody using it by hand.', limit: 'Needs logon types, so the servers\' own logs, and three earlier days of them. Everybody uses remote desktop for the first time once. When the account does this elsewhere and it\'s only new for this server, it adds 10. Remote desktop often logs a network sign-in as well, which isn\'t news.' },
     'no-tgt': { points: 15, name: 'Service ticket with no ticket-granting ticket', why: 'No ticket-granting ticket for this account from this machine in the ten hours before. A forged one (a golden ticket) never shows up in the log.', limit: 'Another domain controller may have issued it. Not judged in the first ten hours of the log, with fewer than ten accounts to compare, or when more than one in ten sign-ins lack one, which means a controller\'s log is missing.' },
     privileged: { points: 5, name: 'Privileged sign-in', context: true, why: 'Signed in with administrator rights (4672). Context, not an alarm.', limit: 'Only seen in the log of the server that was signed in to.' },
     'explicit-creds': { points: 5, name: 'Explicit credentials', context: true, why: 'Someone typed or stored this account\'s password to use it from another session (4648). Context, not an alarm.', limit: 'Logged on the machine it was done from, so it needs that machine\'s log.' },
@@ -3188,6 +3199,7 @@ root.StraylogonWinevtx = { parseEvtxFileAsync };
     // sliding windows, per source or account, made when first needed
     const fails = new Map(), roasts = new Map(), fans = new Map();
     const asrep = [], noTgt = [], roastBursts = [], fanBursts = [], sweepBursts = [], hopBursts = [], switched = [], hops = new Map(), guessBursts = [], guessHits = [], guesses = new Map();
+    const both = new Map(), bothHits = [], placeBursts = [], surges = [], peak = new Map();
     const tgtIP = new Map(), fwd = new Map(), checked = new Set(), missing = new Set();
     const ipKey = (i) => user[i] * log.ips.length + log.ip[i];
 
@@ -3216,6 +3228,65 @@ root.StraylogonWinevtx = { parseEvtxFileAsync };
       const need = knows ? Math.max(T.FAN, T.FAN_TIMES * ent.max) : T.FAN_NEW;
       if (w.burst && t[i] - w.burst.last > T.FAN_WINDOW) w.burst = null;
       if (m >= need && !w.burst) { w.burst = { who, ent, knows, last: t[i], servers: m, usual: ent.max, rows: w.q.slice(w.h), day: Math.floor(t[i] / DAY), i }; fanBursts.push(w.burst); if (knows && ent.burstDay !== w.burst.day) { ent.burstDay = w.burst.day; ent.fanDays++; } } else if (w.burst) { w.burst.last = t[i]; if (m > w.burst.servers) w.burst.servers = m; w.burst.rows.push(i); }
+    }
+
+    // ---- a new machine while the usual one is still busy. Whether it goes on there is only known afterwards, so it waits
+    function twoPlaces(i, m, c) {
+      const u = user[i], s = src[i], v = svc[i], at = t[i], e = m.u, today = Math.floor(at / DAY); if (P[s] === '(unknown)' || log.lt[i] === 4 || log.lt[i] === 5) return;
+      let w = both.get(u); if (!w) both.set(u, w = { last: new Map(), to: new Map(), wait: [], on: new Map(), burst: null });
+      if (s !== v && log.svcType[v] === 1) w.to.set(v + '|' + s, at);
+      const came = (a, b) => { const x = w.to.get(a + '|' + b); return x !== undefined && at - x <= T.BOTH_HOP; };
+      // how many places it's in right now, and how many is usual: what it has reached on three earlier days. Some accounts are always in four
+      if (e.atDay !== today) { if (e.at) e.tops = (e.tops || []).concat(e.at).sort((a, b) => b - a).slice(0, T.REGULAR_DAYS); e.at = 0; e.atDay = today; }
+      const usual = e.tops && e.tops.length >= T.REGULAR_DAYS ? e.tops[T.REGULAR_DAYS - 1] : 1, was = w.on.get(s), more = !was || at - was.t > T.BOTH_WINDOW; w.on.set(s, { t: at, c, i });
+      if (more) {
+        const on = []; for (const [a, x] of w.on) if (at - x.t <= T.BOTH_WINDOW) on.push(a); else w.on.delete(a);
+        w.n = on.length > 50 ? on.length : on.filter((b) => !on.some((a) => a !== b && came(a, b))).length || 1; if (w.n > e.at) e.at = w.n;       // a server it went to from another machine isn't a second place
+      }
+      if (w.burst && at - w.burst.last > T.BOTH_WINDOW) w.burst = null;
+      if (!w.burst && w.n >= T.PLACES && w.n >= T.PLACES_TIMES * usual && history(i) >= T.HISTORY && e.days > T.KNOWN_DAYS) {
+        placeBursts.push(w.burst = { ent: e, i, usual, n: w.n, last: at, rows: Array.from(w.on.values(), (x) => x.i) }); if (e.placeDay !== today) { e.placeDay = today; e.placeDays = (e.placeDays || 0) + 1; }
+      } else if (w.burst) { w.burst.last = at; w.burst.rows.push(i); if (w.n > w.burst.n) w.burst.n = w.n; }
+      if (w.wait.length) w.wait = w.wait.filter((x) => at - x.t <= T.BOTH_WINDOW);
+      if (at - m.su.fresh < DAY) {
+        if (w.wait.length > 200) return;
+        const near = []; for (const [a, x] of w.last) if (at - x <= T.BOTH_WINDOW && a !== s && !came(s, a) && !came(a, s)) near.push(a);
+        if (near.length) w.wait.push({ c, i, s, t: at, near, usual, n: w.n });
+      } else if (m.su.days >= T.BOTH_DAYS) {
+        const first = m.openDay !== today; m.openDay = today;
+        w.last.set(s, at);
+        const hands = kind[i] === KIND.TGT || first || BY_HAND & WAYS[log.lt[i]] || log.lt[i] === 7;
+        if (hands) w.wait = w.wait.filter((x) => { if (!x.near.includes(s) || at <= x.t || came(s, x.s) || came(x.s, s)) return true; bothHits.push({ c: x.c, i: x.i, home: s, ent: m.u, usual: x.usual, n: x.n }); const d = Math.floor(x.t / DAY); if (m.u.bothDay !== d) { m.u.bothDay = d; m.u.both = (m.u.both || 0) + 1; } return false; });
+      }
+    }
+    // ---- an hour of the day it had never been seen at, or near. What it did today counts from tomorrow
+    function oddHours(i, m, c, day) {
+      if (log.lt[i] === 4 || log.lt[i] === 5) return;
+      const h = Math.floor(t[i] / HOUR) % 24, e = m.u, su = m.su, arrived = !(t[i] - su.lastAt < T.ODD_GAP); su.lastAt = t[i]; if (arrived) su.began = t[i];
+      if (t[i] - su.began > T.ODD_LONG) return;            // nobody has been away from it for hours: the computer was left on
+      if (e.hourDay !== day) { e.hours = (e.hours || 0) | (e.hoursNow || 0); e.hoursNow = 0; e.hourDay = day; e.hourDays = (e.hourDays || 0) + 1; }
+      e.hoursNow |= 1 << h;
+      if (e.hourDays <= T.ODD_DAYS || history(i) < T.HISTORY) return;
+      let far = 24; for (let x = 0; x < 24; x++) if (e.hours >> x & 1) far = Math.min(far, Math.abs(x - h), 24 - Math.abs(x - h));
+      if (arrived) su.odd = far >= T.ODD_HOURS ? t[i] : -1e18;
+      if (t[i] - su.odd <= T.ODD_GAP) tag(c, 'odd-hours', { far, fresh: t[i] - su.fresh < DAY && !isIP[src[i]] }, undefined, t[i] - su.fresh < DAY && !isIP[src[i]] ? 25 : undefined);
+    }
+    // ---- the same server over and over
+    function surge(i, p, c, day) {
+      const h = Math.floor(t[i] / HOUR);
+      if (p.busyDay !== day) { if (!p.surged || p.surges >= T.REGULAR_DAYS) p.busyMax = Math.max(p.busyMax || 0, p.busyTop || 0); p.busyTop = 0; p.surged = false; p.busyDay = day; p.busyDays = (p.busyDays || 0) + 1; }
+      if (p.busyHour !== h) { p.busyHour = h; p.busy = 0; }
+      if (++p.busy > p.busyTop) p.busyTop = p.busy;
+      if (p.busyDays <= T.KNOWN_DAYS || p.busy < T.SURGE || p.busy < T.SURGE_TIMES * p.busyMax) return;
+      if (!p.surged) { p.surged = true; p.surges = (p.surges || 0) + 1; const b = { c, i, p, usual: p.busyMax, n: 0 }; surges.push(b); peak.set(p, b); }
+      const b = peak.get(p); if (b && p.busy > b.n) b.n = p.busy;
+    }
+    // ---- another way of signing in than the account, or the account on this server, ever used
+    function ways(i, m, c, day) {
+      const w = WAYS[log.lt[i]]; if (!w) return;
+      for (const e of [m.u, m.uv]) if (e.wayDay !== day) { e.ways = (e.ways || 0) | (e.waysNow || 0); e.waysNow = 0; e.wayDay = day; e.wayDays = (e.wayDays || 0) + 1; }
+      if (w & BY_HAND) for (const [e, points] of [[m.u, undefined], [m.uv, 10]]) if (e.wayDays > T.KNOWN_DAYS && !(e.ways & w)) { tag(c, 'logon-type', { way: WAY_NAMES[w], only: e === m.u, was: e.ways }, undefined, points); break; }
+      m.u.waysNow |= w; m.uv.waysNow |= w;
     }
 
     // a day with a burst in it isn't what's normal, until it has happened a few times
@@ -3335,6 +3406,7 @@ root.StraylogonWinevtx = { parseEvtxFileAsync };
         }
         if (history(i) >= T.HISTORY && m.judged !== day) { m.judged = day; if (m.u.judgedDay !== day) { m.u.judgedDay = day; m.u.judged = (m.u.judged || 0) + 1; } }
         if (t[i] - m.su.fresh < DAY) tag(c, 'new-machine', { t: m.su.fresh });      // everything it did there on the first day
+        if (!hide[i] || hide[i] === HIDE.TGT) { twoPlaces(i, m, c); oddHours(i, m, c, day); if (k === KIND.LOGON) ways(i, m, c, day); if (s !== v && log.svcType[v] <= 2 && !dcs.has(v)) surge(i, m.uv, c, day); }
         if (m.su.day !== day) { m.su.day = day; m.su.days++; }
         if (!m.su.seen) m.su.first = t[i];
         if (!m.uv.seen) m.uv.born = t[i];
@@ -3503,9 +3575,18 @@ root.StraylogonWinevtx = { parseEvtxFileAsync };
       for (const x of b.rows) { touch(f, x); if (!(tags[conv[x]] && tags[conv[x]].has('spray'))) tag(conv[x], 'guessing', null, f, mild ? 20 : undefined, t[x]); }
       for (const [c, i, mfa] of b.hits) { touch(f, i); tag(c, 'guessing-hit', { mfa }, f, front(src[i]) ? 15 : undefined, t[i]); }
     }
+    // a second place: not for those who do it all the time, and worth less where many do
+    const twos = bothHits.filter((b) => b.ent.both < T.REGULAR_DAYS && (mem(b.c).s.accounts || 0) < T.BOTH_SHARED), usualHere = long && new Set(twos.map((b) => user[b.i])).size >= T.MANY;
+    for (const b of twos) { const often = b.n < b.usual + Math.max(1, Math.ceil(b.usual / 2)); tag(b.c, 'two-places', { home: P[b.home], often, usual: b.usual }, undefined, usualHere || often ? 10 : undefined, t[b.i]); }
+    for (const b of placeBursts) {
+      if (b.ent.placeDays >= T.REGULAR_DAYS) continue;
+      const f = find('many-places', b.i, { places: new Set(b.rows.map((x) => src[x])), n: b.n, usual: b.usual });
+      for (const x of b.rows) { touch(f, x); tag(conv[x], 'many-places', null, f, undefined, t[x]); const g = tags[conv[x]]; g.delete('two-places'); }
+    }
+    for (const b of surges) if (b.p.surges < T.REGULAR_DAYS) tag(b.c, 'surge', { usual: b.usual, n: b.n }, undefined, undefined, t[b.i]);
     // someone who's on another machine, or another server, every other day isn't news
     const often = (n, u) => n >= T.REGULAR_DAYS && n >= (u.judged || 0) * 0.5;
-    for (let c = 0; c < nC; c++) { const g = tags[c], u = g && M[c] && M[c].u; if (!u || isCloud(c)) continue; if (often(u.newDays || 0, u)) g.delete('new-machine'); if (often(u.svcDays || 0, u) && !g.has('new-machine')) g.delete('new-service'); }
+    for (let c = 0; c < nC; c++) { const g = tags[c], u = g && M[c] && M[c].u; if (!u || isCloud(c)) continue; if (often(u.newDays || 0, u)) { g.delete('new-machine'); g.delete('two-places'); } if (often(u.svcDays || 0, u) && !g.has('new-machine')) g.delete('new-service'); }
     const from = new Map(hopBursts.map((b) => [b.s, []])); if (from.size) for (let c = 0; c < nC; c++) { const l = from.get(log.convSrc[c]); if (l && !isCloud(c)) l.push(c); }
     for (const b of hopBursts) {
       const f = find('many-accounts', b.i, { accounts: b.who });
@@ -4205,7 +4286,7 @@ root.StraylogonWinevtx = { parseEvtxFileAsync };
         if (RULES[g.id].context) continue;
         for (const t of g.at) { if (t < x.t0) x.t0 = t; if (t > x.t1) x.t1 = t; }
         if (g.id === 'asrep-roast') x.took.add(c.user); else if (/-hit$/.test(g.id)) (g.d && g.d.mfa ? x.right : x.in).add(c.user);
-        const p = g.f === l.f && l.f >= 0 && J.findings[l.f].rule === g.id ? 1000 : g.points; if (p > best) { best = p; x.rule = g.id; }
+        const p = g.f === l.f && l.f >= 0 && J.findings[l.f].rule === g.id ? 1000 : g.id === 'odd-hours' ? g.points / 2 : g.points; if (p > best) { best = p; x.rule = g.id; }
       }
     }
     for (const u of x.took) x.in.delete(u);                 // a ticket given out with no password asked for isn't a way in, only something to crack
@@ -4257,7 +4338,8 @@ root.StraylogonWinevtx = { parseEvtxFileAsync };
       'mfa-push': () => 'MFA prompts to ' + who + ' were turned down ' + d.n + ' times', 'mfa-probe': () => 'was stopped as ' + who + ', then tried ' + n(d.apps, 'app'), 'device-code': () => 'signed in as ' + who + ' with a device code', 'session-moved': () => who + '\'s session was used here too',
       'stepping-stone': () => 'went from ' + d.route[0][0] + ' to ' + list(places(d.route).slice(1)) + ', one computer to the next, as ' + list(new Set(d.route.map((r) => r[1]))), 'bad-company': () => n(d.accounts.size, 'account') + ' new to this machine did something quietly',
       sideways: () => who + ' signed in to somebody else\'s computer', borrowed: () => who + ' was used from somebody else\'s computer',
-      'many-accounts': () => n(d.accounts.size, 'account') + ' signed in from here for the first time, one after another', 'new-machine': () => who + ' signed in from here for the first time', 'ntlm-switch': () => who + ' used NTLM instead of Kerberos', 'rc4-change': () => who + ' got an RC4 ticket where AES is normal', 'entra-risk': () => 'Entra ID called ' + who + '\'s sign-in risky',
+      'many-accounts': () => n(d.accounts.size, 'account') + ' signed in from here for the first time, one after another', 'new-machine': () => who + ' signed in from here for the first time', 'ntlm-switch': () => who + ' used NTLM instead of Kerberos', 'two-places': () => who + ' was used here while still busy on its usual machine', 'many-places': () => who + ' was used from ' + n(d.places.size, 'machine') + ' at once', 'odd-hours': () => who + ' signed in at an hour it never keeps', surge: () => who + ' signed in to one server far more than usual', 'logon-type': () => who + ' signed in another way than usual',
+      'rc4-change': () => who + ' got an RC4 ticket where AES is normal', 'entra-risk': () => 'Entra ID called ' + who + '\'s sign-in risky',
     }[x.rule];
     return (s ? s() : who + ': ' + RULES[x.rule].name.toLowerCase()) + (x.in.size ? ', then got in' + (x.who && x.in.has(x.who) ? '' : ' as ' + list(x.in)) : '') + (x.right.size ? (x.in.size ? ' and' : ', and') + ' had the right password for ' + list(x.right) : '') + (x.took.size && x.rule !== 'asrep-roast' ? ', and took a ticket to crack for ' + list(x.took) : '');
   }
@@ -5872,6 +5954,11 @@ root.StraylogonWinevtx = { parseEvtxFileAsync };
     'new-service': (d) => 'first time to this service' + (d.t ? ', ' + fmtWhen(d.t) : ''),
     'fan-out': (d, f) => (f.d.who === 'machine' ? 'this machine' : 'this account') + ' reached ' + f.d.servers.size + ' servers in ' + fmtDur(Math.max(1, f.t1 - f.t0)) + (f.d.knows ? ', ' + (f.d.usual ? 'never more than ' + f.d.usual + ' in an hour before' : 'none before') : ''),
     'ntlm-switch': (d) => 'NTLM, after ' + plural(d.kerb, 'Kerberos sign-in') + (d.byServer ? ' to this server' : ' from this machine'),
+    'two-places': (d) => 'while it was still in use on ' + d.home + (d.often ? ', though it\'s often on ' + d.usual + ' machines at once' : ''),
+    'many-places': (d, f) => 'active from ' + f.d.n + ' machines within half an hour, ' + (f.d.usual > 1 ? f.d.usual + ' is usual' : 'one is usual'),
+    'odd-hours': (d) => 'at an hour it never keeps, ' + d.far + ' hours from any other' + (d.fresh ? ', on a machine new to it' : ''),
+    surge: (d) => plural(d.n, 'sign-in') + ' here within an hour, never more than ' + fmtInt(d.usual) + ' before',
+    'logon-type': (d) => 'signed in ' + d.way + ', which is new for this ' + (d.only ? 'account' : 'account on this server'),
     'no-tgt': () => 'no ticket-granting ticket in the 10 hours before',
     privileged: () => 'privileged sign-in',
     'explicit-creds': (d) => 'explicit credentials' + (d.by ? ' (' + d.by.split('\\').pop() + ')' : ''),

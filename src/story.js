@@ -41,7 +41,7 @@
         if (RULES[g.id].context) continue;
         for (const t of g.at) { if (t < x.t0) x.t0 = t; if (t > x.t1) x.t1 = t; }
         if (g.id === 'asrep-roast') x.took.add(c.user); else if (/-hit$/.test(g.id)) (g.d && g.d.mfa ? x.right : x.in).add(c.user);
-        const p = g.f === l.f && l.f >= 0 && J.findings[l.f].rule === g.id ? 1000 : g.points; if (p > best) { best = p; x.rule = g.id; }
+        const p = g.f === l.f && l.f >= 0 && J.findings[l.f].rule === g.id ? 1000 : g.id === 'odd-hours' ? g.points / 2 : g.points; if (p > best) { best = p; x.rule = g.id; }
       }
     }
     for (const u of x.took) x.in.delete(u);                 // a ticket given out with no password asked for isn't a way in, only something to crack
@@ -93,7 +93,8 @@
       'mfa-push': () => 'MFA prompts to ' + who + ' were turned down ' + d.n + ' times', 'mfa-probe': () => 'was stopped as ' + who + ', then tried ' + n(d.apps, 'app'), 'device-code': () => 'signed in as ' + who + ' with a device code', 'session-moved': () => who + '\'s session was used here too',
       'stepping-stone': () => 'went from ' + d.route[0][0] + ' to ' + list(places(d.route).slice(1)) + ', one computer to the next, as ' + list(new Set(d.route.map((r) => r[1]))), 'bad-company': () => n(d.accounts.size, 'account') + ' new to this machine did something quietly',
       sideways: () => who + ' signed in to somebody else\'s computer', borrowed: () => who + ' was used from somebody else\'s computer',
-      'many-accounts': () => n(d.accounts.size, 'account') + ' signed in from here for the first time, one after another', 'new-machine': () => who + ' signed in from here for the first time', 'ntlm-switch': () => who + ' used NTLM instead of Kerberos', 'rc4-change': () => who + ' got an RC4 ticket where AES is normal', 'entra-risk': () => 'Entra ID called ' + who + '\'s sign-in risky',
+      'many-accounts': () => n(d.accounts.size, 'account') + ' signed in from here for the first time, one after another', 'new-machine': () => who + ' signed in from here for the first time', 'ntlm-switch': () => who + ' used NTLM instead of Kerberos', 'two-places': () => who + ' was used here while still busy on its usual machine', 'many-places': () => who + ' was used from ' + n(d.places.size, 'machine') + ' at once', 'odd-hours': () => who + ' signed in at an hour it never keeps', surge: () => who + ' signed in to one server far more than usual', 'logon-type': () => who + ' signed in another way than usual',
+      'rc4-change': () => who + ' got an RC4 ticket where AES is normal', 'entra-risk': () => 'Entra ID called ' + who + '\'s sign-in risky',
     }[x.rule];
     return (s ? s() : who + ': ' + RULES[x.rule].name.toLowerCase()) + (x.in.size ? ', then got in' + (x.who && x.in.has(x.who) ? '' : ' as ' + list(x.in)) : '') + (x.right.size ? (x.in.size ? ' and' : ', and') + ' had the right password for ' + list(x.right) : '') + (x.took.size && x.rule !== 'asrep-roast' ? ', and took a ticket to crack for ' + list(x.took) : '');
   }

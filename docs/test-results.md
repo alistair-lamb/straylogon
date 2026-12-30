@@ -188,6 +188,27 @@ rc.10 was run on one of the draws. Routes drawn at random are easier to spot tha
 
 **A labelled Windows log these rules hadn't seen** came next: LMDG, below.
 
+### An account that only goes where its owner always goes
+
+0.2.0 adds five rules about when, how, how often and from how many places an account signs in: `two-places`, `many-places`, `odd-hours`, `surge` and `logon-type`. Each compares an account with its own past, not with a fixed number.
+
+`tools/quiet_plant.mjs` planted 252 stolen accounts in 14 made-up companies of 200 people, two weeks each. Every one goes only to a file server its owner uses all the time, with a valid password and Kerberos:
+
+| Planted, 42 of each | 0.1.0 at 40 or more | 0.2.0 at 40 or more | 0.2.0 at 10 to 39 |
+|---|---|---|---|
+| From another computer, over remote desktop, which the account never uses | 0 | 40 | 2 |
+| From another computer, at night | 0 | 27 | 14 |
+| From another computer, while its owner is at work | 0 | 0 | 42 |
+| From its own computer, at night | 0 | 1 | 26 |
+| From its own computer, 200 sign-ins in an hour | 0 | 1 | 41 |
+| From its own computer, in working hours | 0 | 1 | 1 |
+
+Ordinary leads went from 2 to 5 over the 14 companies.
+
+**Read these with care.** The companies, their noise and the intruders are all made up, and the rules were tuned with them in view. They show which kinds are found, not how often. **These five rules haven't been run on a real network yet.** The public clips can't test them either: 257 paths, none changed, because no clip is long enough to have a usual. PicoDomain is still one lead at 65.
+
+**Tried and dropped:** 25 points for `two-places`, which makes it a lead by itself on a new machine. It found 13 of the 42 at work, and 13 ordinary people at a colleague's desk. An hour of night on any computer that was left on counted at first too, and gave 27 false leads with `ntlm-switch` alone.
+
 To plant them yourself, with the file that `tools/lanl.mjs pack` makes:
 
 ```
