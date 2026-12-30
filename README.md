@@ -59,4 +59,4 @@ It's the sign-in counterpart to [strayflow](https://github.com/alistair-lamb/str
 
 [Using it](docs/using.md) · [How it works](docs/how-it-works.md) · Build: `npm run build`, test: `npm test` (Node 20 or later, nothing to install)
 
-*Version 0.2.0-rc.3.* MIT License. EVTX reading by [winevtx](vendor/winevtx/README.md) (MIT), diagrams by [d3](vendor/d3/LICENSE) (ISC) and [d3-sankey](vendor/d3-sankey/LICENSE) (BSD).
+*Version 0.2.0-rc.4.* MIT License. EVTX reading by [winevtx](vendor/winevtx/README.md) (MIT), diagrams by [d3](vendor/d3/LICENSE) (ISC) and [d3-sankey](vendor/d3-sankey/LICENSE) (BSD).

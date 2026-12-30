@@ -402,7 +402,7 @@ test('logon-type: a way the account never used, or never here', async () => {
 });
 test('the quiet-account rules carry over from an older log', async () => {
   const { Collect, Rules } = await load(), older = Rules.judge(build(Collect, worker('ana', '10.0.0.5', 6)), {}), later = worker('ana', '10.0.0.5', 1).concat([ticket('ana', '10.9.9.9', 'SRV1$', 2 * HOUR + 300), ticket('ana', '10.0.0.5', 'SRV1$', 17 * HOUR)]).map(([id, t, f, h]) => [id, t + 6 * DAY, f, h]);
-  const L = build(Collect, later); assert.deepStrictEqual(tagsOf(L, Rules.judge(L, {})), []); assert.deepStrictEqual(tagsOf(L, Rules.judge(L, { state: older.state })), ['new-machine', 'odd-hours', 'two-places']);
+  const L = build(Collect, later); assert.deepStrictEqual(tagsOf(L, Rules.judge(L, {})), []); assert.deepStrictEqual(tagsOf(L, Rules.judge(L, { state: older.state })), ['new-machine', 'odd-hours', 'piling-up', 'two-places']);
 });
 test('many-places: a jump in how many places, against what\'s usual for that account', async () => {
   const at = 5 * DAY + 3 * HOUR, from = (n, t, u) => Array.from({ length: n }, (_, i) => ticket(u || 'svc_x', '10.0.' + i + '.9', 'SRV1$', t + i * 60)), base = (n) => days(5, (d) => from(n, d));
@@ -421,4 +421,28 @@ test('piling-up: three different kinds of quiet sign from one account on one mac
   r = await run(net.concat([late])); assert.deepStrictEqual([r.tags('10.9.9.9').includes('piling-up'), r.score('10.9.9.9')], [false, 25], 'two kinds');
   r = await run(net.concat([logon('ana', '10.9.9.9', 'NEW01', 6 * DAY + HOUR), rdp(6 * DAY + 2 * HOUR)])); assert.ok(!r.tags().includes('piling-up'), 'a new machine and a new server are one kind');
   r = await run(net.concat([logon('ana', '10.9.9.9', 'FILE01', 5 * DAY - 7 * HOUR), rdp(6 * DAY + 2 * HOUR)])); assert.ok(!r.tags().includes('piling-up'), 'more than a day apart');
+});
+const dcLogon = (u, ip, t, x) => [4624, t, { TargetUserName: u, TargetDomainName: 'CORP', LogonType: 10, AuthenticationPackageName: 'Kerberos', WorkstationName: '-', IpAddress: ip, TargetLogonId: '0x' + (9000 + Math.round(t)).toString(16), LogonGuid: '{00000000-0000-0000-0000-000000000000}', ...x }];
+test('dc-remote: remote desktop onto a controller, from a machine that never did that', async () => {
+  const base = usual('ana', '10.0.0.5', 6).concat(days(6, (d) => [tgt('adm', '10.0.0.9', d), dcLogon('adm', '10.0.0.9', d + 5)]));
+  let r = await run(base.concat([dcLogon('adm', '10.0.0.5', 5 * DAY + HOUR)])); assert.deepStrictEqual([r.tags('10.0.0.5 > adm'), r.score('10.0.0.5 > adm')], [['dc-remote'], 30]);
+  assert.equal((await run(base.concat([dcLogon('adm', '10.9.9.9', 5 * DAY + HOUR)]))).score('10.9.9.9 > adm'), 45, 'and from somewhere new to the account it is a lead');
+  assert.ok(!r.tags('10.0.0.9').includes('dc-remote'), 'the machine that always does');
+  assert.ok(!(await run(base.concat([dcLogon('adm', '10.0.0.5', 5 * DAY + HOUR, { LogonType: 3 })]))).tags().includes('dc-remote'), 'over the network everybody does');
+  assert.ok(!(await run([tgt('adm', '10.0.0.5', 0), dcLogon('adm', '10.0.0.5', HOUR)])).tags().includes('dc-remote'), 'an hour of log');
+});
+test('new-account: turns up late, and has no business being everywhere', async () => {
+  const base = usual('ana', '10.0.0.5', 9), at = 7 * DAY + HOUR;
+  let r = await run(base.concat([tgt('newbie', '10.0.0.7', at), ticket('newbie', '10.0.0.7', 'FILE01$', at + 5)])); assert.deepStrictEqual([r.tags('newbie'), r.score('newbie'), r.tags('ana')], [['new-account'], 10, []]);
+  r = await run(base.concat(Array.from({ length: 11 }, (_, i) => ticket('itadm', '10.0.0.7', 'X' + i + '$', at + i * 60)))); assert.ok(r.tags('itadm').includes('fan-out') && r.score('itadm') === 40, r.score('itadm') + '');
+  assert.ok(!(await run(base.concat([tgt('newbie', '10.0.0.7', 2 * DAY)]))).tags().includes('new-account'), 'on the third day everybody is still turning up');
+  assert.ok(!(await run(base.concat(days(3, (d) => [ticket('newbie', '10.0.0.7', d ? 'APP01$' : 'FILE01$', 6 * DAY + d)])))).tags('newbie > APP01').includes('new-account'), 'only its first day');
+});
+test('stranger: a computer with no computer account, where the others have one', async () => {
+  const pc = (i) => 'PC' + i, joined = many(25, (u, i) => days(6, (d) => [[4768, d + i, { TargetUserName: pc(i) + '$', TargetDomainName: 'CORP', ServiceName: 'krbtgt', Status: '0x0', IpAddress: '::ffff:10.0.2.' + (i + 1) }], tgt(u, '10.0.2.' + (i + 1), d + 60 + i), ticket(u, '10.0.2.' + (i + 1), 'FILE01$', d + 90 + i)])).flat();
+  const check = (u, ws, t) => [4776, t, { PackageName: 'MICROSOFT_AUTHENTICATION_PACKAGE_V1_0', TargetUserName: u, Workstation: ws, Status: '0x0' }];
+  let r = await run(joined.concat([check('user3', 'KALI', 5 * DAY + HOUR)])); assert.ok(r.tags('KALI').includes('stranger')); assert.ok(!r.tags('PC').includes('stranger'));
+  assert.ok(!(await run(joined.concat([check('user3', 'PC7', 5 * DAY + HOUR)]))).tags().includes('stranger'), 'one of ours');
+  assert.ok(!(await run(joined.concat(days(4, (d) => [check('user3', 'BYOD', d + 2 * HOUR)])))).tags().includes('stranger'), 'there on four days');
+  assert.ok(!(await run(usual('ana', '10.0.0.5', 6).concat([check('ana', 'KALI', 5 * DAY + HOUR)]))).tags().includes('stranger'), 'a log with no computer accounts can\'t say');
 });
