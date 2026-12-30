@@ -390,13 +390,14 @@ test('surge: the same server far more than ever before', async () => {
 });
 test('logon-type: a way the account never used, or never here', async () => {
   const net = days(5, (d) => [logon('ana', '10.0.0.5', 'FILE01', d)]), rdp = (h, t) => logon('ana', '10.0.0.5', h, t, { LogonType: 10 });
-  let r = await run(net.concat([rdp('FILE01', 4 * DAY + HOUR)])); assert.deepStrictEqual([r.tags(), r.score('ana')], [['logon-type'], 25]);
+  let r = await run(net.concat([rdp('FILE01', 4 * DAY + HOUR)])); assert.deepStrictEqual([r.tags(), r.score('ana')], [['logon-type'], 20]);
   r = await run(net.concat(days(5, (d) => [rdp('TS01', d + 600)]), [rdp('FILE01', 4 * DAY + HOUR)])); assert.deepStrictEqual([r.tags(), r.score('FILE01')], [['logon-type'], 10], 'new here only');
   assert.deepStrictEqual((await run(net.concat([logon('ana', '10.0.0.5', 'FILE01', 4 * DAY + HOUR, { LogonType: 7 })]))).tags(), [], 'an unlock');
   assert.deepStrictEqual((await run(net.slice(0, 2).concat([rdp('FILE01', DAY + HOUR)]))).tags(), [], 'too little to go on');
   assert.deepStrictEqual((await run(net.concat([rdp('NEW01', 4 * DAY + HOUR)]))).tags(), ['new-service'], 'a new server, which is one new thing and not two');
   assert.deepStrictEqual((await run(net.concat([logon('ana', '10.0.0.5', 'FILE01', 4 * DAY + HOUR, { LogonType: 8 }), logon('ana', '10.0.0.5', 'FILE01', 4 * DAY + HOUR + 9, { LogonType: 4 })]))).tags(), [], 'other changes of type happen all day');
-  r = await run(net.concat([logon('ana', '10.9.9.9', 'FILE01', 4 * DAY + HOUR, { LogonType: 10 })])); assert.equal(r.score('10.9.9.9 > ana'), 40, 'and from a new machine it is a lead');
+  r = await run(net.concat([logon('ana', '10.9.9.9', 'FILE01', 4 * DAY + HOUR, { LogonType: 10 })])); assert.equal(r.score('10.9.9.9 > ana'), 35, 'from a new machine too, it stays just under a lead');
+  assert.deepStrictEqual((await run(net.concat([logon('ana', '10.0.0.5', 'FILE01', 4 * DAY + HOUR, { LogonType: 2 })]))).tags(), [], 'at the keyboard isn\'t from another machine, whatever the log says');
   assert.deepStrictEqual((await run(days(5, (d) => [rdp('FILE01', d)]).concat([logon('ana', '10.0.0.5', 'FILE01', 4 * DAY + HOUR)]))).tags(), [], 'the network sign-in beside a remote desktop');
 });
 test('the quiet-account rules carry over from an older log', async () => {
@@ -412,4 +413,12 @@ test('many-places: a jump in how many places, against what\'s usual for that acc
   assert.deepStrictEqual(f(await run(base(1).concat(from(4, at)))), [], 'four at once is not many');
   assert.deepStrictEqual(f(await run(base(1).concat(from(6, at), from(6, at + DAY), from(6, at + 2 * DAY)))), [], 'three days of it is a new habit');
   assert.deepStrictEqual(f(await run(from(6, HOUR))), [], 'nothing is known on the first day');
+});
+test('piling-up: three different kinds of quiet sign from one account on one machine, within a day', async () => {
+  const net = days(8, (d) => [logon('ana', '10.0.0.5', 'FILE01', d), logon('ana', '10.0.0.5', 'FILE02', d + 3 * HOUR)]), night = 7 * DAY - 7 * HOUR, late = logon('ana', '10.9.9.9', 'FILE01', night), rdp = (t) => logon('ana', '10.9.9.9', 'FILE02', t, { LogonType: 10 });
+  let r = await run(net.concat([late, rdp(night + 6 * HOUR)])); assert.deepStrictEqual([r.tags('FILE01'), r.score('10.9.9.9 > ana > FILE01'), r.tags('10.9.9.9 > ana > FILE02'), r.score('10.9.9.9 > ana > FILE02')], [['new-machine', 'odd-hours', 'piling-up'], 50, ['logon-type', 'new-machine', 'piling-up'], 60]);
+  const f = r.J.findings.filter((x) => x.rule === 'piling-up'); assert.deepStrictEqual([f.length, f[0].convs.length, Array.from(f[0].d.kinds).sort()], [1, 2, ['at an odd hour', 'in another way than usual', 'somewhere new']]);
+  r = await run(net.concat([late])); assert.deepStrictEqual([r.tags('10.9.9.9').includes('piling-up'), r.score('10.9.9.9')], [false, 25], 'two kinds');
+  r = await run(net.concat([logon('ana', '10.9.9.9', 'NEW01', 6 * DAY + HOUR), rdp(6 * DAY + 2 * HOUR)])); assert.ok(!r.tags().includes('piling-up'), 'a new machine and a new server are one kind');
+  r = await run(net.concat([logon('ana', '10.9.9.9', 'FILE01', 5 * DAY - 7 * HOUR), rdp(6 * DAY + 2 * HOUR)])); assert.ok(!r.tags().includes('piling-up'), 'more than a day apart');
 });
