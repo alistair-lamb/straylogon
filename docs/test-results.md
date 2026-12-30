@@ -190,7 +190,7 @@ rc.10 was run on one of the draws. Routes drawn at random are easier to spot tha
 
 ### An account that only goes where its owner always goes
 
-0.2.0 adds five rules about when, how, how often and from how many places an account signs in: `two-places`, `many-places`, `odd-hours`, `surge` and `logon-type`. Each compares an account with its own past, not with a fixed number.
+0.2.0 adds five rules about when, how, how often and from how many places an account signs in: `two-places`, `many-places`, `odd-hours`, `surge` and `logon-type`. Each compares an account with its own past, not with a fixed number. The table is rc.1's.
 
 `tools/quiet_plant.mjs` planted 252 stolen accounts in 14 made-up companies of 200 people, two weeks each. Every one goes only to a file server its owner uses all the time, with a valid password and Kerberos:
 
@@ -205,16 +205,46 @@ rc.10 was run on one of the draws. Routes drawn at random are easier to spot tha
 
 Ordinary leads went from 2 to 5 over the 14 companies.
 
-**Then Los Alamos said no.** On its days 1 to 9, the first version of these rules (rc.1) turned 81 leads into 750. The red team's paths at 40 or more stayed at 202 of 232.
+**Then Los Alamos said no.** Its days 1 to 9, with the red team's paths at 40 or more staying at 202 of 232 throughout:
 
-- 631 of the extra leads were `logon-type`. In two out of three of its paths at 40 or more, the machine, the server and the way of signing in were all new. That's one new thing counted three times.
-- What was planted there was found: remote desktop to a server the account knows went from 0 to 74 of 120, and the hour its owner is least there from 0 to 18 of 120. While the owner is at work it was 1 of 120.
+| | 0.1.0 | rc.1 | rc.2 |
+|---|---|---|---|
+| Leads of 40 or more | 81 | 750 | 221 |
+| Other paths at 40 or more | 627 | 1,685 | 902 |
 
-So in rc.2 a new way of signing in only counts **on a server the account already knew**, and only for remote desktop and the keyboard. An odd hour on a new machine only counts in full there too, and `many-places` takes the place of `new-machine`. rc.2 hasn't been run on Los Alamos yet.
+Nearly all of it was `logon-type`. rc.1 counted a new machine, a new server and a new way of signing in as three signs, when they're one. rc.2 fixed that, and it still took about 116 leads to find 74 of 120 planted sign-ins. So a first remote desktop is now a hint (20) and not a lead, and `piling-up` looks for three different *kinds* of hint from one account within a day. **rc.4 hasn't been run on Los Alamos yet.**
 
-**Read these with care.** The companies, their noise and the intruders are all made up, and the rules were tuned with them in view. The public clips can't test the new rules: no clip is long enough to have a usual, and none changed. PicoDomain is still one lead at 65.
+### Break-ins other people wrote about
 
-**Tried and dropped:** 25 points for `two-places`, which makes it a lead by itself on a new machine. In the made-up companies it found 13 of the 42 at work, and 13 ordinary people at a colleague's desk.
+Planted sign-ins and rules written by the same hand prove little. `tools/reported.mjs` replays the sign-ins of published intrusions in noisy made-up companies, eight of each, and asks one thing: was there a lead?
+
+| | 0.1.0 | 0.2.0-rc.4 |
+|---|---|---|
+| **Read before the rules were final** | | |
+| [Lynx](https://thedfirreport.com/2025/12/17/cats-got-your-files-lynx-ransomware/), 9 days | 8 of 8, after 5 days | 8 of 8, in minutes |
+| [Play, RansomHub and DragonForce](https://thedfirreport.com/2025/09/08/blurring-the-lines-intrusion-shows-connection-with-three-major-ransomware-gangs/), 6 days | 0 | 8 |
+| [Trigona](https://thedfirreport.com/2024/01/29/buzzing-on-christmas-eve-trigona-ransomware-in-3-hours/), 3 hours | 0 | 6 |
+| [BlackSuit](https://thedfirreport.com/2024/08/26/blacksuit-ransomware/) | 8 | 8 |
+| [Akira](https://www.ic3.gov/CSA/2025/251113.pdf), 2 hours | 8 | 8 |
+| [Devman](https://www.protect.airbus.com/blog/the-120-hour-threat-the-timeline-of-a-devman-2-0-intrusion-from-vpn-to-domain-admin/), 5 days | 0 | 8 |
+| **Read only afterwards, and nothing changed because of them** | | |
+| [LockBit](https://thedfirreport.com/?p=41604) | 7 | 8 |
+| [BlackCat](https://thedfirreport.com/?p=38756), 6 days | 0 | 4 |
+| [RansomHub](https://thedfirreport.com/?p=44656), 6 days | 5 | 8 |
+| [BumbleBee to Akira](https://thedfirreport.com/?p=50310), 5 days | 0 | 8 |
+| [REvil](https://thedfirreport.com/2021/03/29/sodinokibi-aka-revil-ransomware/), 4.5 hours | 8 | 8 |
+| **Those five together** | **20 of 40** | **36 of 40** |
+| One sign-in every other day, in working hours (not from a report) | 0 | 0 |
+
+Ordinary leads beside them went from 9 to 44, over 96 companies of 200 people for 16 days: about one every five weeks for each company.
+
+**What did it:** three rules that came out of reading the first six. `dc-remote`: remote desktop onto a domain controller from a machine that never did that. `new-account`: an account with no past, which every other rule stayed silent about. `stranger`: a computer that isn't in the domain.
+
+**Read these with care.** The reports say what happened, not every event, so gaps were filled with the plainest guess, and the logs are assumed to include the controllers' own sign-ins. The companies are made up. Los Alamos' logs name no controllers and leave out computer accounts, so they can't test `dc-remote` or `stranger`.
+
+**Still missed:** half of BlackCat, where an administrator's account moves from one server to the next in office hours, and anyone patient enough to sign in once every other day. The public clips can't test the new rules, because no clip is long enough to have a usual. PicoDomain is still one lead at 65.
+
+**Tried and dropped:** 25 points for `two-places`, which found 13 planted accounts and 13 ordinary people at a colleague's desk.
 
 ## LMDG: Windows logs the rules hadn't seen
 

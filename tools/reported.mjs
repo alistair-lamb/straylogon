@@ -70,6 +70,33 @@ const R = {
     const v = '10.99.200.44'; h.go(t0, v, C.admin, 'APP02', true); h.go(t0 + 41 * MIN, 'APP02', C.admin, 'FILE01', true); h.go(t0 + 60 * MIN, 'APP02', C.admin, 'DC01', true); h.go(t0 + 3 * HOUR, 'APP02', C.admin, 'DC02', true);
     h.go(t0 + 52 * HOUR, 'DC01', 'fortibackup', 'BACKUP01'); SERVERS.concat(C.people.slice(0, 30).map((p) => p.home)).forEach((s, i) => h.go(t0 + 71 * HOUR + i * 40, 'APP02', 'fortibackup', s)); for (const [i, s] of ['FILE02', 'SQL01', 'MAIL01', 'ERP01'].entries()) h.go(t0 + 93 * HOUR + i * 20 * MIN, 'APP02', C.admin, s, true);
   },
+  // ---- the five below were read and written down only after the rules were final (0.2.0-rc.4), and nothing was changed because of them
+  // thedfirreport.com, Cobalt Strike and a pair of SOCKS lead to LockBit: one raised user account, then Administrator at the end
+  'LockBit, 11 days cut to 8': (h, C, t0) => {
+    const b = C.box, u = C.victim.user; h.go(t0 + 45 * MIN, b, u, 'DC01'); h.go(t0 + HOUR, b, u, 'FILE01'); h.go(t0 + 70 * MIN, b, u, 'FILE01', true); h.go(t0 + 2 * HOUR, b, u, 'BACKUP01'); h.go(t0 + 2.5 * HOUR, b, u, 'BACKUP01', true); h.go(t0 + 3 * HOUR, 'FILE01', u, 'DC02');
+    h.go(t0 + 21 * HOUR, 'BACKUP01', u, 'DC01'); SERVERS.forEach((s, i) => h.go(t0 + 8 * DAY + i * 5 * MIN, b, 'Administrator', s));
+  },
+  // thedfirreport.com, Nitrogen drops Sliver and ends with BlackCat: a local admin (not in these logs), then a stolen hash
+  'BlackCat, 6 days': (h, C, t0) => {
+    h.ntlm(t0 + 6 * HOUR, 'APP01', C.admin); for (const [i, s] of ['APP02', 'BACKUP01', 'FILE01'].entries()) h.go(t0 + 6.5 * HOUR + i * 40 * MIN, 'APP01', C.admin, s); h.go(t0 + 6 * DAY, 'APP02', C.admin, 'BACKUP01');
+    h.go(t0 + 7 * DAY, 'APP01', C.admin, 'DC01'); SERVERS.slice(0, 8).forEach((s, i) => h.go(t0 + 7 * DAY + HOUR + i * 3 * MIN, 'APP01', C.admin, s));
+  },
+  // thedfirreport.com, RansomHub: a slow spray at an open remote desktop, then controllers two hours after getting in
+  'RansomHub, 6 days': (h, C, t0) => {
+    const b = C.box, six = C.people.slice(30, 36).map((p) => p.user); for (let i = 0; i < 60; i++) h.ntlm(t0 - 4 * HOUR + i * 4 * MIN, 'WIN-SPRAYER', six[i % 6], i >= 54); h.ntlm(t0, 'DESKTOP-FAR', six[2]);
+    for (const [i, s] of ['DC01', 'DC02', 'FILE01', 'APP01', 'SQL01'].entries()) h.go(t0 + 2 * HOUR + i * 25 * MIN, b, C.admin, s, true); for (const [i, s] of ['ERP01', 'HR01', 'FILE02'].entries()) h.go(t0 + 6 * HOUR + i * 20 * MIN, 'DC01', C.admin, s, true);
+    for (const [i, s] of ['BACKUP01', 'FILE03'].entries()) h.go(t0 + DAY + i * HOUR, b, C.admin, s, true); for (const [i, s] of ['DC01', 'APP02', 'SQL02'].entries()) h.go(t0 + 4 * DAY + i * 30 * MIN, 'BACKUP01', C.admin, s, true); SERVERS.forEach((s, i) => h.go(t0 + 5 * DAY + HOUR + i * 20, 'APP02', C.admin, s));
+  },
+  // thedfirreport.com, BumbleBee and AdaptixC2, ending in Akira: two new admins, a tunnel with "kali" at the other end
+  'BumbleBee to Akira, 5 days': (h, C, t0) => {
+    const b = C.box; for (const [i, s] of ['APP01', 'APP02'].entries()) h.go(t0 + DAY + i * 20 * MIN, b, C.victim.user, s, true); h.go(t0 + DAY + 2 * HOUR, b, 'backup_EA', 'DC01', true); for (const [i, s] of ['SQL01', 'WEB01'].entries()) h.go(t0 + DAY + 2.5 * HOUR + i * 10 * MIN, b, 'backup_EA', s, true);
+    h.ntlm(t0 + 2 * DAY, 'WORK', 'backup_EA'); h.ntlm(t0 + 2 * DAY + 5 * MIN, 'kali', 'backup_EA'); for (const [i, s] of ['FILE01', 'BACKUP01'].entries()) h.go(t0 + 2 * DAY + 2 * HOUR + i * 15 * MIN, 'DC01', 'Administrator', s, true); h.go(t0 + 4 * DAY, 'APP01', 'backup_EA', 'DC02', true);
+  },
+  // thedfirreport.com, Sodinokibi (REvil): in and out in four and a half hours
+  'REvil, 4.5 hours': (h, C, t0) => {
+    const b = C.box; h.go(t0 + 2 * HOUR, b, C.victim.user, 'MAIL01'); for (const [i, s] of ['APP01', 'SQL01', 'WEB01', 'DC01'].entries()) h.go(t0 + 2.2 * HOUR + i * 10 * MIN, b, C.admin, s); for (const [i, s] of ['FILE01', 'SQL01', 'MAIL01'].entries()) h.go(t0 + 3 * HOUR + i * 8 * MIN, 'DC01', C.admin, s, true);
+    for (const [i, s] of ['FILE01', 'FILE02', 'FILE03'].entries()) h.go(t0 + 3.5 * HOUR + i * 5 * MIN, b, C.admin, s); SERVERS.concat(C.people.slice(0, 40).map((p) => p.home)).forEach((s, i) => h.go(t0 + 4 * HOUR + i * 20, 'DC01', C.admin, s));
+  },
   // not from a report: the quietest one there is
   'One sign-in every other day, in working hours': (h, C, t0) => { for (let i = 0; i < 4; i++) h.go(t0 + i * 2 * DAY + C.rnd() * 3 * HOUR, C.box, C.victim.user, C.usual); },
 };
