@@ -31,11 +31,12 @@
     TICKET_LIFE: 10 * HOUR + 300, TGT_MISSING: 0.1,
     BOTH_WINDOW: 1800, BOTH_DAYS: 3, BOTH_HOP: 12 * HOUR, BOTH_SHARED: 5, PLACES: 5, PLACES_TIMES: 3,   // busy at its usual machine within half an hour before and after; who came through that machine; a machine this many accounts use is shared; and this many places at once, against what the account reaches on three days
     ODD_DAYS: 5, ODD_HOURS: 4, ODD_GAP: 4 * HOUR, ODD_LONG: 12 * HOUR,       // days an account has to be seen on, and how far from any hour it has ever kept; quiet this long before is an arrival; past this, a computer that was left on
+    WAY_HERE: 1,                                            // earlier days the account has been on a server, before a new way of signing in there means anything
     SURGE: 50, SURGE_TIMES: 5,                              // sign-ins to one server in a clock hour, and against the busiest hour before
   };
   // How somebody signed in, by Windows' logon type. An unlock (7, 13) is logged at the desk and over remote desktop alike, so it says nothing
-  const WAYS = { 2: 1, 11: 1, 3: 2, 4: 4, 5: 4, 8: 8, 9: 16, 10: 32, 12: 32 }, BY_HAND = 1 | 8 | 16 | 32;
-  const WAY_NAMES = { 1: 'at the keyboard', 2: 'over the network', 4: 'as a service or a scheduled task', 8: 'with the password in clear text', 16: 'with other credentials (runas /netonly)', 32: 'over remote desktop' };
+  const WAYS = { 2: 1, 11: 1, 3: 2, 4: 4, 5: 4, 8: 8, 9: 16, 10: 32, 12: 32 }, BY_HAND = 1 | 32;
+  const WAY_NAMES = { 1: 'at the keyboard', 32: 'over remote desktop' };
 
   const RULES = {
     'asrep-roast': { points: 40, name: 'AS-REP roasting', why: 'The account signed in without proving it knows its password first (pre-authentication type 0). Anyone can ask for such an account\'s ticket and crack its password offline.', limit: 'Accounts with pre-authentication switched off do this every time they sign in. List the ones you know under Settings. When the same account does it from the same place on four or more days, it only gets no-preauth.' },
@@ -61,9 +62,9 @@
     'ntlm-switch': { points: 25, name: 'NTLM where it normally uses Kerberos', why: 'This pair normally signs in with Kerberos. A stolen password hash only works with NTLM (pass the hash).', limit: 'Connecting by IP address instead of by name also falls back to NTLM. Where more than one in fifty pairs go back and forth, it only adds 10. A domain controller\'s 4776 names the workstation, not the server.' },
     'two-places': { points: 20, name: 'In two places at once', why: 'The account turned up on a machine it had never used, while somebody was still using it on its usual one: active there within half an hour before, and opening something new or signing in again within half an hour after. A stolen account is used while its owner is at work.', limit: 'Only judged when the machine is new to the account, so it needs three days of history. It has to be more places at once than is usual for the account, which is what it has reached on three earlier days: otherwise it only adds 10, and the same where twenty or more accounts do this. Not tagged when the account signed in from one of the two to the other, or when five or more accounts use the new machine. Being on a new machine adds 15 more, which leaves it just under a lead until something else is odd too: somebody at a colleague\'s desk can look the same if their own computer opens something by itself, and an owner who does nothing for half an hour, or has gone home, hides it.' },
     'many-places': { points: 30, name: 'In far more places than usual', why: 'The account was active from at least five machines within half an hour, and at least three times as many as is usual for it. Usual is what it has reached on three earlier days, so an account that\'s always in four places isn\'t odd in four.', limit: 'A new script that runs everywhere, or a first day of helping people at their desks, looks the same. Needs three days of history. An address counts as a place when no machine name is known for it. A server the account signed in to from one of the others doesn\'t count. Not tagged when it happens on three or more days. It says so once, for all the places.' },
-    'odd-hours': { points: 10, name: 'At an hour it never keeps', why: 'The account signed in at least four hours away from any time of day it had been seen at before, on a machine where it had been quiet for four hours. It adds 25 when it had never used that machine before either.', limit: 'People do work late, travel and get called at night. Needs five earlier days. It goes by the hour, not the day of the week, so a Sunday afternoon isn\'t odd. A computer that was left on, and still signs in by itself, is left out, so an intruder on that same computer is too. An address with no machine name only adds 10, because that\'s often somebody working from home.' },
+    'odd-hours': { points: 10, name: 'At an hour it never keeps', why: 'The account signed in at least four hours away from any time of day it had been seen at before, on a machine where it had been quiet for four hours. It adds 25 when it had never used that machine before, and went to a server it already knew.', limit: 'People do work late, travel and get called at night. Needs five earlier days. It goes by the hour, not the day of the week, so a Sunday afternoon isn\'t odd. A computer that was left on, and still signs in by itself, is left out, so an intruder on that same computer is too. An address with no machine name only adds 10, because that\'s often somebody working from home.' },
     surge: { points: 15, name: 'Far more sign-ins than usual to one server', why: 'At least 50 sign-ins to one server within an hour, and at least five times this account\'s busiest hour there on earlier days. It counts how often, where fan-out counts how many servers.', limit: 'A new script or a mail client that\'s stuck does the same. Needs three earlier days on that server, and mostly needs the server\'s own log, because a domain controller logs one ticket for hours of use. Failures don\'t count here. Not tagged when it happens on three or more days.' },
-    'logon-type': { points: 25, name: 'Signed in another way than usual', why: 'The account had never signed in this way before: at the keyboard, over remote desktop, with a clear-text password or with other credentials. For a service account that\'s somebody using it by hand.', limit: 'Needs logon types, so the servers\' own logs, and three earlier days of them. Everybody uses remote desktop for the first time once. When the account does this elsewhere and it\'s only new for this server, it adds 10. Remote desktop often logs a network sign-in as well, which isn\'t news.' },
+    'logon-type': { points: 25, name: 'A server it knows, in a way it never used', why: 'The account had been to this server before, but always over the network. Now it signed in there over remote desktop or at the keyboard, which it had never done anywhere. Somebody else is using the same account for the same server, by hand.', limit: 'Needs logon types, so the servers\' own logs, and three earlier days of them. Only judged on a server the account had been to on an earlier day: on a new one everything is new, and new-service says so. When the account does this elsewhere and it\'s only new for this server, it adds 10. Everybody uses remote desktop for the first time once.' },
     'no-tgt': { points: 15, name: 'Service ticket with no ticket-granting ticket', why: 'No ticket-granting ticket for this account from this machine in the ten hours before. A forged one (a golden ticket) never shows up in the log.', limit: 'Another domain controller may have issued it. Not judged in the first ten hours of the log, with fewer than ten accounts to compare, or when more than one in ten sign-ins lack one, which means a controller\'s log is missing.' },
     privileged: { points: 5, name: 'Privileged sign-in', context: true, why: 'Signed in with administrator rights (4672). Context, not an alarm.', limit: 'Only seen in the log of the server that was signed in to.' },
     'explicit-creds': { points: 5, name: 'Explicit credentials', context: true, why: 'Someone typed or stored this account\'s password to use it from another session (4648). Context, not an alarm.', limit: 'Logged on the machine it was done from, so it needs that machine\'s log.' },
@@ -199,7 +200,8 @@
       if (e.hourDays <= T.ODD_DAYS || history(i) < T.HISTORY) return;
       let far = 24; for (let x = 0; x < 24; x++) if (e.hours >> x & 1) far = Math.min(far, Math.abs(x - h), 24 - Math.abs(x - h));
       if (arrived) su.odd = far >= T.ODD_HOURS ? t[i] : -1e18;
-      if (t[i] - su.odd <= T.ODD_GAP) tag(c, 'odd-hours', { far, fresh: t[i] - su.fresh < DAY && !isIP[src[i]] }, undefined, t[i] - su.fresh < DAY && !isIP[src[i]] ? 25 : undefined);
+      const fresh = t[i] - su.fresh < DAY && !isIP[src[i]] && src[i] !== svc[i] && knownHere(m, day);
+      if (t[i] - su.odd <= T.ODD_GAP) tag(c, 'odd-hours', { far, fresh }, undefined, fresh ? 25 : undefined);
     }
     // ---- the same server over and over
     function surge(i, p, c, day) {
@@ -211,11 +213,13 @@
       if (!p.surged) { p.surged = true; p.surges = (p.surges || 0) + 1; const b = { c, i, p, usual: p.busyMax, n: 0 }; surges.push(b); peak.set(p, b); }
       const b = peak.get(p); if (b && p.busy > b.n) b.n = p.busy;
     }
+    const knownHere = (m, day) => m.uv.days - (m.uv.day === day ? 1 : 0) >= T.WAY_HERE;
     // ---- another way of signing in than the account, or the account on this server, ever used
     function ways(i, m, c, day) {
       const w = WAYS[log.lt[i]]; if (!w) return;
       for (const e of [m.u, m.uv]) if (e.wayDay !== day) { e.ways = (e.ways || 0) | (e.waysNow || 0); e.waysNow = 0; e.wayDay = day; e.wayDays = (e.wayDays || 0) + 1; }
-      if (w & BY_HAND) for (const [e, points] of [[m.u, undefined], [m.uv, 10]]) if (e.wayDays > T.KNOWN_DAYS && !(e.ways & w)) { tag(c, 'logon-type', { way: WAY_NAMES[w], only: e === m.u, was: e.ways }, undefined, points); break; }
+      // on a server it had never been to, everything is new, and that's already been said once
+      if (w & BY_HAND && src[i] !== svc[i] && knownHere(m, day)) for (const [e, points] of [[m.u, undefined], [m.uv, 10]]) if (e.wayDays > T.KNOWN_DAYS && !(e.ways & w)) { tag(c, 'logon-type', { way: WAY_NAMES[w], only: e === m.u, was: e.ways }, undefined, points); break; }
       m.u.waysNow |= w; m.uv.waysNow |= w;
     }
 
@@ -511,7 +515,7 @@
     for (const b of placeBursts) {
       if (b.ent.placeDays >= T.REGULAR_DAYS) continue;
       const f = find('many-places', b.i, { places: new Set(b.rows.map((x) => src[x])), n: b.n, usual: b.usual });
-      for (const x of b.rows) { touch(f, x); tag(conv[x], 'many-places', null, f, undefined, t[x]); const g = tags[conv[x]]; g.delete('two-places'); }
+      for (const x of b.rows) { touch(f, x); tag(conv[x], 'many-places', null, f, undefined, t[x]); const g = tags[conv[x]]; g.delete('two-places'); g.delete('new-machine'); }     // new machines are what being in many places is
     }
     for (const b of surges) if (b.p.surges < T.REGULAR_DAYS) tag(b.c, 'surge', { usual: b.usual, n: b.n }, undefined, undefined, t[b.i]);
     // someone who's on another machine, or another server, every other day isn't news

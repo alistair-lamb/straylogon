@@ -205,15 +205,16 @@ rc.10 was run on one of the draws. Routes drawn at random are easier to spot tha
 
 Ordinary leads went from 2 to 5 over the 14 companies.
 
-**Read these with care.** The companies, their noise and the intruders are all made up, and the rules were tuned with them in view. They show which kinds are found, not how often. **These five rules haven't been run on a real network yet.** The public clips can't test them either: 257 paths, none changed, because no clip is long enough to have a usual. PicoDomain is still one lead at 65.
+**Then Los Alamos said no.** On its days 1 to 9, the first version of these rules (rc.1) turned 81 leads into 750. The red team's paths at 40 or more stayed at 202 of 232.
 
-**Tried and dropped:** 25 points for `two-places`, which makes it a lead by itself on a new machine. It found 13 of the 42 at work, and 13 ordinary people at a colleague's desk. An hour of night on any computer that was left on counted at first too, and gave 27 false leads with `ntlm-switch` alone.
+- 631 of the extra leads were `logon-type`. In two out of three of its paths at 40 or more, the machine, the server and the way of signing in were all new. That's one new thing counted three times.
+- What was planted there was found: remote desktop to a server the account knows went from 0 to 74 of 120, and the hour its owner is least there from 0 to 18 of 120. While the owner is at work it was 1 of 120.
 
-To plant them yourself, with the file that `tools/lanl.mjs pack` makes:
+So in rc.2 a new way of signing in only counts **on a server the account already knew**, and only for remote desktop and the keyboard. An odd hour on a new machine only counts in full there too, and `many-places` takes the place of `new-machine`. rc.2 hasn't been run on Los Alamos yet.
 
-```
-node tools/lanl_plant.mjs lanl-days.bin.gz 11
-```
+**Read these with care.** The companies, their noise and the intruders are all made up, and the rules were tuned with them in view. The public clips can't test the new rules: no clip is long enough to have a usual, and none changed. PicoDomain is still one lead at 65.
+
+**Tried and dropped:** 25 points for `two-places`, which makes it a lead by itself on a new machine. In the made-up companies it found 13 of the 42 at work, and 13 ordinary people at a colleague's desk.
 
 ## LMDG: Windows logs the rules hadn't seen
 

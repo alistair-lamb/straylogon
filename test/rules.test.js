@@ -394,6 +394,9 @@ test('logon-type: a way the account never used, or never here', async () => {
   r = await run(net.concat(days(5, (d) => [rdp('TS01', d + 600)]), [rdp('FILE01', 4 * DAY + HOUR)])); assert.deepStrictEqual([r.tags(), r.score('FILE01')], [['logon-type'], 10], 'new here only');
   assert.deepStrictEqual((await run(net.concat([logon('ana', '10.0.0.5', 'FILE01', 4 * DAY + HOUR, { LogonType: 7 })]))).tags(), [], 'an unlock');
   assert.deepStrictEqual((await run(net.slice(0, 2).concat([rdp('FILE01', DAY + HOUR)]))).tags(), [], 'too little to go on');
+  assert.deepStrictEqual((await run(net.concat([rdp('NEW01', 4 * DAY + HOUR)]))).tags(), ['new-service'], 'a new server, which is one new thing and not two');
+  assert.deepStrictEqual((await run(net.concat([logon('ana', '10.0.0.5', 'FILE01', 4 * DAY + HOUR, { LogonType: 8 }), logon('ana', '10.0.0.5', 'FILE01', 4 * DAY + HOUR + 9, { LogonType: 4 })]))).tags(), [], 'other changes of type happen all day');
+  r = await run(net.concat([logon('ana', '10.9.9.9', 'FILE01', 4 * DAY + HOUR, { LogonType: 10 })])); assert.equal(r.score('10.9.9.9 > ana'), 40, 'and from a new machine it is a lead');
   assert.deepStrictEqual((await run(days(5, (d) => [rdp('FILE01', d)]).concat([logon('ana', '10.0.0.5', 'FILE01', 4 * DAY + HOUR)]))).tags(), [], 'the network sign-in beside a remote desktop');
 });
 test('the quiet-account rules carry over from an older log', async () => {

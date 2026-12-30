@@ -1,7 +1,7 @@
 {
   "name": "straylogon",
   "private": true,
-  "version": "0.2.0-rc.1",
+  "version": "0.2.0-rc.2",
   "description": "Windows sign-in logs as an animated flow map: who signed in to what, from where, the odd ones first. Offline, in one HTML file.",
   "license": "MIT",
   "type": "commonjs",
