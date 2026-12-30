@@ -353,8 +353,8 @@ test('one person\'s computer stays that on the map, however many accounts an int
 const worker = (u, ip, n) => days(n || 6, (d) => [tgt(u, ip, d)].concat(Array.from({ length: 24 }, (_, i) => ticket(u, ip, 'SRV' + i + '$', d + 60 + i * 1200))));
 test('two-places: a new machine, while the usual one is still in use', async () => {
   const at = 5 * DAY + 2 * HOUR + 300, away = [ticket('ana', '10.9.9.9', 'SRV1$', at)];
-  let r = await run(worker('ana', '10.0.0.5').concat(away)); assert.deepStrictEqual([r.tags('10.9.9.9 > ana'), r.score('10.9.9.9 > ana')], [['new-machine', 'two-places'], 35]); assert.deepStrictEqual(r.tags('10.0.0.5'), []);
-  r = await run(worker('ana', '10.0.0.5').concat([ticket('ana', '10.9.9.9', 'OTHER$', at)])); assert.equal(r.score('10.9.9.9 > ana'), 45, 'and somewhere it had never been');
+  let r = await run(worker('ana', '10.0.0.5').concat(away)); assert.deepStrictEqual([r.tags('10.9.9.9 > ana'), r.score('10.9.9.9 > ana')], [['new-machine', 'two-places'], 15]); assert.deepStrictEqual(r.tags('10.0.0.5'), []);
+  r = await run(worker('ana', '10.0.0.5').concat([ticket('ana', '10.9.9.9', 'OTHER$', at)])); assert.equal(r.score('10.9.9.9 > ana'), 25, 'a note adds nothing');
   r = await run(worker('ana', '10.0.0.5').filter(([, t]) => t < at || t > at + HOUR).concat(away)); assert.deepStrictEqual(r.tags('10.9.9.9 > ana'), ['new-machine'], 'nobody at the usual one for an hour');
   r = await run(worker('ana', '10.0.0.5').concat([ticket('ana', '10.9.9.9', 'SRV1$', 5 * DAY + 12 * HOUR)])); assert.ok(!r.tags('10.9.9.9 > ana').includes('two-places'), 'the owner has gone home');
   const same = Array.from({ length: 20 }, (_, i) => ticket('ana', '10.0.0.5', 'SRV1$', 5 * DAY + 60 + i * 900)); r = await run(worker('ana', '10.0.0.5', 5).concat([tgt('ana', '10.0.0.5', 5 * DAY)], same, away));
@@ -362,8 +362,7 @@ test('two-places: a new machine, while the usual one is still in use', async () 
 });
 test('two-places goes by how many places are usual for the account', async () => {
   const at = 5 * DAY + 2 * HOUR + 300, away = [ticket('ana', '10.9.9.9', 'SRV1$', at)], one = worker('ana', '10.0.0.5'), two = worker('ana', '10.0.0.6');
-  assert.equal((await run(one.concat(two, away))).score('10.9.9.9 > ana'), 35, 'always in two, now in three');
-  const r = await run(one.concat(two.filter(([, t]) => t < 5 * DAY), away)); assert.deepStrictEqual([r.tags('10.9.9.9 > ana'), r.score('10.9.9.9 > ana')], [['new-machine', 'two-places'], 25], 'always in two, and in two now');
+  assert.equal((await run(one.concat(two, away))).score('10.9.9.9 > ana'), 15, 'always in two, now in three');
 });
 test('two-places leaves out going from one machine to the other, and machines many people share', async () => {
   const at = 5 * DAY + 2 * HOUR + 300, name = (h, ip) => days(6, (d) => [[4768, d - 60, { TargetUserName: h + '$', TargetDomainName: 'CORP', ServiceName: 'krbtgt', Status: '0x0', IpAddress: '::ffff:' + ip }]]);
@@ -383,7 +382,7 @@ test('odd-hours: a computer left on isn\'t somebody arriving', async () => {
 });
 const calls = (u, n, t) => Array.from({ length: n }, (_, i) => logon(u, '10.0.0.5', 'FILE01', t + i * 20));
 test('surge: the same server far more than ever before', async () => {
-  const base = days(5, (d) => calls('ana', 6, d)); let r = await run(base.concat(calls('ana', 120, 4 * DAY + 2 * HOUR))); assert.deepStrictEqual([r.tags(), r.score('ana')], [['surge'], 15]); assert.deepStrictEqual([r.J.tags.flat()[0].d.n, r.J.tags.flat()[0].d.usual], [120, 6]);
+  const base = days(5, (d) => calls('ana', 6, d)); let r = await run(base.concat(calls('ana', 120, 4 * DAY + 2 * HOUR))); assert.deepStrictEqual([r.tags(), r.score('ana')], [['surge'], 0]); assert.deepStrictEqual([r.J.tags.flat()[0].d.n, r.J.tags.flat()[0].d.usual], [120, 6]);
   assert.deepStrictEqual((await run(base.concat(calls('ana', 40, 4 * DAY + 2 * HOUR)))).tags(), [], 'forty is a busy hour');
   assert.deepStrictEqual((await run(days(5, (d) => calls('ana', 30, d)).concat(calls('ana', 120, 4 * DAY + 2 * HOUR)))).tags(), [], 'four times a busy account\'s usual');
   assert.deepStrictEqual((await run(days(8, (d) => calls('ana', d >= 4 * DAY ? 120 : 6, d)))).tags(), [], 'four days running is a new habit');
@@ -402,7 +401,7 @@ test('logon-type: a way the account never used, or never here', async () => {
 });
 test('the quiet-account rules carry over from an older log', async () => {
   const { Collect, Rules } = await load(), older = Rules.judge(build(Collect, worker('ana', '10.0.0.5', 6)), {}), later = worker('ana', '10.0.0.5', 1).concat([ticket('ana', '10.9.9.9', 'SRV1$', 2 * HOUR + 300), ticket('ana', '10.0.0.5', 'SRV1$', 17 * HOUR)]).map(([id, t, f, h]) => [id, t + 6 * DAY, f, h]);
-  const L = build(Collect, later); assert.deepStrictEqual(tagsOf(L, Rules.judge(L, {})), []); assert.deepStrictEqual(tagsOf(L, Rules.judge(L, { state: older.state })), ['new-machine', 'odd-hours', 'piling-up', 'two-places']);
+  const L = build(Collect, later); assert.deepStrictEqual(tagsOf(L, Rules.judge(L, {})), []); assert.deepStrictEqual(tagsOf(L, Rules.judge(L, { state: older.state })), ['new-machine', 'odd-hours', 'two-places']);
 });
 test('many-places: a jump in how many places, against what\'s usual for that account', async () => {
   const at = 5 * DAY + 3 * HOUR, from = (n, t, u) => Array.from({ length: n }, (_, i) => ticket(u || 'svc_x', '10.0.' + i + '.9', 'SRV1$', t + i * 60)), base = (n) => days(5, (d) => from(n, d));
@@ -445,4 +444,9 @@ test('stranger: a computer with no computer account, where the others have one',
   assert.ok(!(await run(joined.concat([check('user3', 'PC7', 5 * DAY + HOUR)]))).tags().includes('stranger'), 'one of ours');
   assert.ok(!(await run(joined.concat(days(4, (d) => [check('user3', 'BYOD', d + 2 * HOUR)])))).tags().includes('stranger'), 'there on four days');
   assert.ok(!(await run(usual('ana', '10.0.0.5', 6).concat([check('ana', 'KALI', 5 * DAY + HOUR)]))).tags().includes('stranger'), 'a log with no computer accounts can\'t say');
+});
+test('new-account: says nothing where many accounts turn up late', async () => {
+  const at = 7 * DAY + HOUR, crowd = many(25, (u, i) => [ticket(u, '10.0.3.' + (i + 1), 'FILE01$', at + i * 60)]).flat(), burst = (n) => Array.from({ length: n }, (_, i) => ticket('itadm', '10.0.0.7', 'X' + i + '$', at + i * 60));
+  let r = await run(usual('ana', '10.0.0.5', 9).concat(crowd, burst(11))); assert.deepStrictEqual(r.tags(), [], 'eleven servers, by one of many newcomers');
+  r = await run(usual('ana', '10.0.0.5', 9).concat(crowd, burst(21))); assert.deepStrictEqual([r.tags('itadm'), r.score('itadm')], [['fan-out'], 20], 'twenty, as for any account without a past');
 });

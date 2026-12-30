@@ -36,7 +36,7 @@ It reads **`Security.evtx`**, **event XML, JSON lines and CSV** from Splunk or S
 
 ## What it looks for
 
-**Windows:** AS-REP roasting, Kerberoasting, RC4 where an account normally gets AES, password spraying and guessing, and whether either worked, user enumeration, first-time machines and services, quiet moves from one person's computer to the next with somebody else's account, one machine working through many accounts, one account reaching ten servers in seconds or far more in an hour than it ever does, NTLM where Kerberos is normal, an account in more places at once than is usual for it, signing in at an hour or in a way it never does, or to one server far more than ever, remote desktop onto a domain controller from a machine that never did that, accounts nobody had seen, computers that aren't in the domain, several quiet signs from one account in a day, and service tickets with no ticket-granting ticket.
+**Windows:** AS-REP roasting, Kerberoasting, RC4 where an account normally gets AES, password spraying and guessing, and whether either worked, user enumeration, first-time machines and services, quiet moves from one person's computer to the next with somebody else's account, one machine working through many accounts, one account reaching ten servers in seconds or far more in an hour than it ever does, NTLM where Kerberos is normal, an account in far more places at once than is usual for it, signing in at an hour or in a way it never does, remote desktop onto a domain controller from a machine that never did that, accounts nobody had seen, computers that aren't in the domain, several quiet signs from one account in a day, and service tickets with no ticket-granting ticket.
 
 **Entra ID:** spraying from one address or many, password guessing, MFA prompts turned down and then approved, device code sign-ins, one session in two places, trying other apps after being stopped, password-only protocols, and first-time countries and networks.
 
@@ -59,4 +59,4 @@ It's the sign-in counterpart to [strayflow](https://github.com/alistair-lamb/str
 
 [Using it](docs/using.md) · [How it works](docs/how-it-works.md) · Build: `npm run build`, test: `npm test` (Node 20 or later, nothing to install)
 
-*Version 0.2.0-rc.4.* MIT License. EVTX reading by [winevtx](vendor/winevtx/README.md) (MIT), diagrams by [d3](vendor/d3/LICENSE) (ISC) and [d3-sankey](vendor/d3-sankey/LICENSE) (BSD).
+*Version 0.2.0-rc.5.* MIT License. EVTX reading by [winevtx](vendor/winevtx/README.md) (MIT), diagrams by [d3](vendor/d3/LICENSE) (ISC) and [d3-sankey](vendor/d3-sankey/LICENSE) (BSD).

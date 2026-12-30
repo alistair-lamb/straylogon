@@ -207,18 +207,22 @@ Ordinary leads went from 2 to 5 over the 14 companies.
 
 **Then Los Alamos said no.** Its days 1 to 9, with the red team's paths at 40 or more staying at 202 of 232 throughout:
 
-| | 0.1.0 | rc.1 | rc.2 |
-|---|---|---|---|
-| Leads of 40 or more | 81 | 750 | 221 |
-| Other paths at 40 or more | 627 | 1,685 | 902 |
+| | 0.1.0 | rc.1 | rc.2 | rc.4 |
+|---|---|---|---|---|
+| Leads of 40 or more | 81 | 750 | 221 | 169 |
+| Other paths at 40 or more | 627 | 1,685 | 902 | 838 |
 
-Nearly all of it was `logon-type`. rc.1 counted a new machine, a new server and a new way of signing in as three signs, when they're one. rc.2 fixed that, and it still took about 116 leads to find 74 of 120 planted sign-ins. So a first remote desktop is now a hint (20) and not a lead, and `piling-up` looks for three different *kinds* of hint from one account within a day. **rc.4 hasn't been run on Los Alamos yet.**
+Nearly all of it was `logon-type`. rc.1 counted a new machine, a new server and a new way of signing in as three signs, when they're one. rc.2 fixed that, and it still took about 116 leads to find 74 of 120 planted sign-ins. So a first remote desktop is now a hint (20) and not a lead, and `piling-up` looks for three different *kinds* of hint from one account within a day.
+
+In rc.4 the noise was newcomers: 1,575 accounts first turn up after five days, because people don't all come every day, and 57 of them got a fan-out lead for having no past. So in rc.5 being new says nothing where one account in fifty is.
+
+**Then every new rule was switched off in turn,** on the break-ins below. Without `odd-hours`, BlackCat is never found. Without `piling-up`, half of Trigona goes. Without `surge` or `two-places` nothing is lost, and there are fewer ordinary leads, so they became notes with no points. `many-places` made no difference there either way. It stays, for the one thing no report here has: one account on many machines at once. **rc.5 hasn't been run on Los Alamos yet.**
 
 ### Break-ins other people wrote about
 
 Planted sign-ins and rules written by the same hand prove little. `tools/reported.mjs` replays the sign-ins of published intrusions in noisy made-up companies, eight of each, and asks one thing: was there a lead?
 
-| | 0.1.0 | 0.2.0-rc.4 |
+| | 0.1.0 | 0.2.0-rc.5 |
 |---|---|---|
 | **Read before the rules were final** | | |
 | [Lynx](https://thedfirreport.com/2025/12/17/cats-got-your-files-lynx-ransomware/), 9 days | 8 of 8, after 5 days | 8 of 8, in minutes |
@@ -236,7 +240,9 @@ Planted sign-ins and rules written by the same hand prove little. `tools/reporte
 | **Those five together** | **20 of 40** | **36 of 40** |
 | One sign-in every other day, in working hours (not from a report) | 0 | 0 |
 
-Ordinary leads beside them went from 9 to 44, over 96 companies of 200 people for 16 days: about one every five weeks for each company.
+The five were read after rc.4 was frozen. rc.5 finds exactly the same ones.
+
+Ordinary leads beside them went from 9 to 35, over 96 companies of 200 people for 16 days: about one every six weeks for each company.
 
 **What did it:** three rules that came out of reading the first six. `dc-remote`: remote desktop onto a domain controller from a machine that never did that. `new-account`: an account with no past, which every other rule stayed silent about. `stranger`: a computer that isn't in the domain.
 
@@ -244,7 +250,7 @@ Ordinary leads beside them went from 9 to 44, over 96 companies of 200 people fo
 
 **Still missed:** half of BlackCat, where an administrator's account moves from one server to the next in office hours, and anyone patient enough to sign in once every other day. The public clips can't test the new rules, because no clip is long enough to have a usual. PicoDomain is still one lead at 65.
 
-**Tried and dropped:** 25 points for `two-places`, which found 13 planted accounts and 13 ordinary people at a colleague's desk.
+**Tried and dropped:** 25 points for `two-places`, which found 13 planted accounts and 13 ordinary people at a colleague's desk. Then 20, and then any points at all.
 
 ## LMDG: Windows logs the rules hadn't seen
 
