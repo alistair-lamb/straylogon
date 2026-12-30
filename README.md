@@ -48,8 +48,8 @@ It ranks leads. It doesn't give verdicts.
 
 - A domain controller logs that a ticket was asked for, never that it was used. Add the server's log, or the page says "use not visible in these logs". Entra ID is the same: it gives out a token, and what was done with it is in the app's own log.
 - In a two-hour log everything is new, so nothing is called new.
-- **A patient intruder can stay under the line.** One stolen account that only goes to servers its owner always uses looks like its owner on a borrowed desk. By itself that stays under the line. It gets over it when something else is odd as well: the hour, remote desktop where there never was any, or another sign from the list above.
-- The rules were tuned on one real network, Los Alamos' published logs: about eight leads a day for 14,000 machines, with 90% of its red team's paths among them. On two more weeks that weren't used for tuning, it was 73%. In LMDG, a labelled Windows forest the rules had never seen, all of the leads were the attackers, but the network is small and its staff are scripts. Yours will differ. [What was tested, and what was missed](docs/test-results.md).
+- **A patient intruder can stay under the line.** One stolen account that only goes to servers its owner always uses looks like its owner on a borrowed desk. By itself that stays under the line. So does a first remote desktop. It takes an odd hour from a new machine, or three different kinds of sign within a day. Somebody who signs in once every other day, in office hours, isn't found.
+- The rules were tuned on one real network, Los Alamos' published logs: about 9 to 13 leads a day for 14,000 machines, with 90% of its red team's paths among them. On two more weeks that weren't used for tuning, it was 76%. In LMDG, a labelled Windows forest the rules had never seen, all of the leads were the attackers, but the network is small and its staff are scripts. Five published break-ins that no rule was written for, replayed in made-up companies, were found 36 times out of 40. Yours will differ. [What was tested, and what was missed](docs/test-results.md).
 
 ## Privacy
 
@@ -59,4 +59,4 @@ It's the sign-in counterpart to [strayflow](https://github.com/alistair-lamb/str
 
 [Using it](docs/using.md) · [How it works](docs/how-it-works.md) · Build: `npm run build`, test: `npm test` (Node 20 or later, nothing to install)
 
-*Version 0.2.0-rc.5.* MIT License. EVTX reading by [winevtx](vendor/winevtx/README.md) (MIT), diagrams by [d3](vendor/d3/LICENSE) (ISC) and [d3-sankey](vendor/d3-sankey/LICENSE) (BSD).
+*Version 0.2.0.* MIT License. EVTX reading by [winevtx](vendor/winevtx/README.md) (MIT), diagrams by [d3](vendor/d3/LICENSE) (ISC) and [d3-sankey](vendor/d3-sankey/LICENSE) (BSD).

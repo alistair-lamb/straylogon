@@ -216,13 +216,26 @@ Nearly all of it was `logon-type`. rc.1 counted a new machine, a new server and 
 
 In rc.4 the noise was newcomers: 1,575 accounts first turn up after five days, because people don't all come every day, and 57 of them got a fan-out lead for having no past. So in rc.5 being new says nothing where one account in fifty is.
 
-**Then every new rule was switched off in turn,** on the break-ins below. Without `odd-hours`, BlackCat is never found. Without `piling-up`, half of Trigona goes. Without `surge` or `two-places` nothing is lost, and there are fewer ordinary leads, so they became notes with no points. `many-places` made no difference there either way. It stays, for the one thing no report here has: one account on many machines at once. **rc.5 hasn't been run on Los Alamos yet.**
+**Then every new rule was switched off in turn,** on the break-ins below. Without `odd-hours`, BlackCat is never found. Without `piling-up`, half of Trigona goes. Without `surge` or `two-places` nothing is lost, and there are fewer ordinary leads, so they became notes with no points. `many-places` made no difference there either way. It stays, for the one thing no report here has: one account on many machines at once.
+
+**The exam.** The rules were final, and what counts as a pass was written down, before these were run. Nothing was changed afterwards.
+
+| | 0.1.0 | Pass | 0.2.0 |
+|---|---|---|---|
+| Los Alamos, days 1 to 9 (tuned on): leads | 81 | 110 or fewer | 100 |
+| The same: red team paths at 40 or more | 202 of 232 | 202 or more | 202 |
+| Los Alamos, days 17 to 30: leads | 97 | 130 or fewer | 130 |
+| The same: red team paths at 40 or more | 33 of 45 | 33 or more | 34 |
+| LMDG: the attackers' paths at 40 or more | 28 of 90 | 28 or more | 29 |
+| LMDG: everyone else's | 0 of 103 | 3 or fewer | 0 |
+
+It passed, once exactly on the line. Over days 1 to 16 it gives 200 leads, from 133, and finds 392 of the red team's 434 paths (90%, as before). So on these two networks 0.2.0 is noisier, about 9 to 13 leads a day from 7 to 8 for 14,000 machines, and finds hardly more of attackers who were already found. In days 17 to 30 the first lead with the red team in it is number 10, where it was number 5. What 0.2.0 is for is the kind of break-in in the next section, which neither network has much of. Days 17 to 30 had been run for earlier versions too, but never to tune these rules.
 
 ### Break-ins other people wrote about
 
 Planted sign-ins and rules written by the same hand prove little. `tools/reported.mjs` replays the sign-ins of published intrusions in noisy made-up companies, eight of each, and asks one thing: was there a lead?
 
-| | 0.1.0 | 0.2.0-rc.5 |
+| | 0.1.0 | 0.2.0 |
 |---|---|---|
 | **Read before the rules were final** | | |
 | [Lynx](https://thedfirreport.com/2025/12/17/cats-got-your-files-lynx-ransomware/), 9 days | 8 of 8, after 5 days | 8 of 8, in minutes |
