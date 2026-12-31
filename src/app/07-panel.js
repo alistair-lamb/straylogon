@@ -43,7 +43,7 @@
     'dc-remote': () => 'remote desktop onto a domain controller, from a machine that never did that',
     'new-account': (d) => 'an account nobody had seen before ' + fmtWhen(d.t),
     'woke-up': (d) => 'back after ' + d.days + ' quiet days',
-    'service-by-hand': (d) => 'a service account, used ' + (d.remote ? 'over remote desktop' : 'at the keyboard') + ' for the first time',
+    'service-by-hand': (d) => (d.sure ? 'a service account' : 'an account only Windows had used') + ', used ' + (d.remote ? 'over remote desktop' : 'at the keyboard') + ' for the first time',
     'service-at-desk': (d) => 'a service account, from a computer that ' + d.owner + ' uses',
     automated: (d) => 'a person\'s account, started as a ' + (d.task ? 'scheduled task' : 'service') + ' for the first time',
     stranger: () => 'a computer with no computer account in these logs',

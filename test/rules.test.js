@@ -463,11 +463,11 @@ test('service-by-hand: a service account at the keyboard or over remote desktop,
   assert.ok(!(await run([logon('svc_erp', '10.0.0.40', 'APP01', HOUR, HAND)])).tags().includes('service-by-hand'), 'an hour of log');
   // known by its tickets, or by what Windows does with it, whatever it's called
   r = await run(svc('erpuser').concat([ticket('ana', '10.0.0.5', 'erpuser', 60), logon('erpuser', '10.0.0.40', 'APP01', at, HAND)])); assert.ok(r.tags('> CORP\\erpuser').concat(r.tags('erpuser')).includes('service-by-hand'), 'has tickets of its own');
-  r = await run(days(6, (d) => [atServer('erpuser', 'APP01', d, 5), logon('erpuser', '10.0.0.40', 'FILE01', d + 9)]).concat([logon('erpuser', '10.0.0.40', 'FILE01', at, HAND)])); assert.ok(r.tags('FILE01').includes('service-by-hand'), 'started by Windows on five days');
+  r = await run(days(6, (d) => [atServer('erpuser', 'APP01', d, 5), logon('erpuser', '10.0.0.40', 'FILE01', d + 9)]).concat([logon('erpuser', '10.0.0.40', 'FILE01', at, HAND)])); assert.deepStrictEqual([r.tags('FILE01').includes('service-by-hand'), r.score('10.0.0.40 > erpuser > FILE01')], [true, 20], 'started by Windows on five days: a hint');
 });
 test('service-by-hand: after three days it\'s a habit', async () => {
   const base = days(12, (d) => [logon('svc_erp', '10.0.0.40', 'FILE01', d)]), rdp = (d) => logon('svc_erp', '10.0.0.40', 'S' + d, d * DAY + HOUR, HAND), r = await run(base.concat([5, 6, 7, 8, 9].map(rdp)));
-  assert.deepStrictEqual([5, 6, 7, 8, 9].map((d) => r.tags('> S' + d).includes('service-by-hand')), [true, true, true, false, false]);
+  assert.deepStrictEqual([5, 6, 7, 8, 9].map((d) => r.tags('> S' + d).includes('service-by-hand')), [true, true, true, false, false]); assert.strictEqual(r.J.findings.filter((f) => f.rule === 'service-by-hand').length, 1, 'three servers, one lead');
 });
 test('service-at-desk: a service account from a computer one person uses', async () => {
   const pc = (n, ip, t) => [4768, t, { TargetUserName: n + '$', TargetDomainName: 'CORP', ServiceName: 'krbtgt', Status: '0x0', IpAddress: '::ffff:' + ip }];

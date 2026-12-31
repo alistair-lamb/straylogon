@@ -42,5 +42,5 @@ for (const [name, to] of [['October 10 to November 3', '2024-11-04'], ['October 
   }
   const leads = Story.leads(convs, J).filter((x) => x.score >= 40), bad = leads.filter((x) => x.convs.some((c) => verdict[typeof c === 'number' ? c : c.i] === 'attack'));
   console.log(name + '\n  attackers: ' + JSON.stringify(n.attack) + '\n  everyone else: ' + JSON.stringify(n.ordinary) + '\n  can\'t tell: ' + JSON.stringify(n.unclear) + '\n  leads of 40 or more: ' + leads.length + ', ' + bad.length + ' of them with the attackers in them');
-  if (to < '2025') for (const x of leads) console.log('    ' + x.score + '  ' + [x.top.src, x.top.user, x.top.svc].join(' > '));
+  for (const x of leads) if (to < '2025' || !bad.includes(x)) console.log('    ' + x.score + '  ' + [x.top.src, x.top.user, x.top.svc].join(' > ') + '  (' + J.tags[x.top.i].map((g) => g.id).join(', ') + ')');
 }

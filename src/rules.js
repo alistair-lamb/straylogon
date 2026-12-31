@@ -76,7 +76,7 @@
     'dc-remote': { points: 30, name: 'Remote desktop onto a domain controller', why: 'Somebody opened a remote desktop on a domain controller, from a machine that had never done that before. Few people have a reason to, and nearly every intruder ends up there.', limit: 'An administrator with a new computer does it too. Needs three days of history and the controller\'s own sign-in events (4624 with logon type 10). A jump server that\'s used for this isn\'t tagged after its first day.' },
     'new-account': { points: 10, name: 'An account nobody had seen', why: 'The account first turned up at least five days into the log. Every other rule compares an account with its own past, and this one has none. Intruders make accounts, and wake up old ones.', limit: 'New colleagues and people back from holiday look the same. Only says so for its first day. Where one account in fifty turns up late, and at least twenty do, people just don\'t come every day, and nothing is said. Otherwise, the same account reaching ten servers in an hour is a fan-out, without waiting for three days of history.' },
     'woke-up': { points: 10, name: 'Quiet for weeks, and back', why: 'The account had done nothing for at least two weeks, and never been away half as long before. Intruders like accounts nobody is watching. It adds 25 after a month.', limit: 'People come back from long holidays, and a job that runs once a month looks like this the second time. Needs a log, or a log with an older one, longer than the gap. Only says so for the first day. Time in which the log itself is empty doesn\'t count, and nothing is said when ten accounts, or one in fifty, come back in the same few days.' },
-    'service-by-hand': { points: 40, name: 'A service account, used by hand', why: 'Somebody signed in at the keyboard or over remote desktop as an account that belongs to a service, which it had never done. Services don\'t sit down at a computer.', limit: 'An administrator who sets up or repairs a service may do it too. A service account is one with tickets of its own (an SPN), one called svc or service, or one that Windows started on three days. Needs logon types, so the logs of the machine it was done on: a domain controller\'s tickets don\'t say how somebody signed in. After three days of it, it\'s a habit and isn\'t tagged.' },
+    'service-by-hand': { points: 40, name: 'A service account, used by hand', why: 'Somebody signed in at the keyboard or over remote desktop as an account that belongs to a service, which it had never done. Services don\'t sit down at a computer.', limit: 'An administrator who sets up or repairs a service may do it too. A service account is one with tickets of its own (an SPN) or one called svc or service. One that only Windows had started, on three days, adds 20: it may be a person with a scheduled task who was away. Needs logon types, so the logs of the machine it was done on: a domain controller\'s tickets don\'t say how somebody signed in. After three days of it, it\'s a habit and isn\'t tagged.' },
     'service-at-desk': { points: 25, name: 'A service account, from somebody\'s computer', why: 'An account that belongs to a service was used for the first time from a computer that one person uses. Services run on servers. This much a domain controller\'s log does show.', limit: 'Somebody testing a service from their own desk looks the same. Whose computer it is comes from who signed in from it on most days, as for sideways.' },
     automated: { points: 15, name: 'A person\'s account, started by Windows', why: 'An account that a person signs in with by hand was started as a scheduled task or a service, for the first time. Intruders do that to stay.', limit: 'People do schedule their own scripts. Needs logon types, so the log of the machine it runs on, with three days of the account signing in by hand. Only says so for its first day.' },
     stranger: { points: 15, name: 'A computer that isn\'t in the domain', why: 'This computer gave a name that has no computer account in the log, where nearly every other computer has one. An intruder\'s own machine shows its name when it signs in with NTLM or remote desktop.', limit: 'A contractor\'s laptop or somebody\'s own computer is the same. Only judged when at least 20 named computers, and four in five, have a computer account here. A computer that comes on three or more days isn\'t tagged.' },
@@ -147,11 +147,11 @@
     const fails = new Map(), roasts = new Map(), fans = new Map();
     const dcList = new Set(log.dcs), asrep = [], noTgt = [], roastBursts = [], fanBursts = [], sweepBursts = [], hopBursts = [], switched = [], hops = new Map(), guessBursts = [], guessHits = [], guesses = new Map();
     const both = new Map(), bothHits = [], placeBursts = [], surges = [], peak = new Map();
-    const late = [], wakes = new Map();
+    const late = [], wakes = new Map(), byHand = new Map();
     const bareName = (x) => x.slice(x.lastIndexOf('\\') + 1).split('@')[0].toLowerCase();
     for (let v = 0; v < P.length; v++) if (log.svcType[v] === 2) st.spn.add(bareName(P[v]));
-    // whose account: a service's, if it has tickets of its own, is called one, or Windows starts it and nobody ever did by hand
-    const forService = (u, e) => { const x = bareName(A[u]); return SERVICE_NAME.test(x) || st.spn.has(x) || ((e.auto || 0) >= T.KNOWN_DAYS && !e.hand); };
+    // whose account: a service's for sure (2), if it has tickets of its own or is called one, or maybe (1), if Windows starts it and nobody ever did by hand
+    const forService = (u, e) => { const x = bareName(A[u]); return SERVICE_NAME.test(x) || st.spn.has(x) ? 2 : (e.auto || 0) >= T.KNOWN_DAYS && !e.hand ? 1 : 0; };
     const tgtIP = new Map(), fwd = new Map(), checked = new Set(), missing = new Set();
     const ipKey = (i) => user[i] * log.ips.length + log.ip[i];
 
@@ -254,8 +254,11 @@
       if (e.roleDay !== day) { e.roleDay = day; e.roleDays = (e.roleDays || 0) + 1; }
       const knows = history(i) >= T.HISTORY && e.days > T.KNOWN_DAYS;
       if (w & BY_HAND) {
-        if (e.handDay !== day) { if (!e.hand) e.handNew = knows && forService(user[i], e); e.handDay = day; e.hand = (e.hand || 0) + 1; }
-        if (e.handNew && e.hand <= T.REGULAR_DAYS) tag(c, 'service-by-hand', { remote: !!(w & REMOTE) });
+        if (e.handDay !== day) { if (!e.hand) e.handNew = knows ? forService(user[i], e) : 0; e.handDay = day; e.hand = (e.hand || 0) + 1; }
+        if (e.handNew && e.hand <= T.REGULAR_DAYS) {              // wherever it goes, it's one lead
+          let f = byHand.get(e); if (f === undefined) byHand.set(e, f = find('service-by-hand', i, {})); touch(f, i);
+          tag(c, 'service-by-hand', { remote: !!(w & REMOTE), sure: e.handNew > 1 }, f, e.handNew > 1 ? undefined : 20);
+        }
       } else if (w & 4) {
         if (e.autoDay !== day) { if (!e.auto) e.autoNew = knows && (e.hand || 0) >= T.KNOWN_DAYS; e.autoDay = day; e.auto = (e.auto || 0) + 1; }
         if (e.autoNew && e.auto === 1) tag(c, 'automated', { task: log.lt[i] === 4 });
