@@ -2,7 +2,7 @@
 
 [← README](../README.md)
 
-**In short:** the reading is well checked. The rules fire on the attacks they were written for. On the one real network they were tried and tuned on, they give about eight leads a day for 14,000 machines. How that carries over to another company is not known.
+**In short:** the reading is well checked. The rules fire on the attacks they were written for. On the one real network they were tried and tuned on, they give about 13 leads a day for 14,000 machines. How that carries over to another company is not known.
 
 ## Reading EVTX
 
@@ -264,6 +264,42 @@ Ordinary leads beside them went from 9 to 35, over 96 companies of 200 people fo
 **Still missed:** half of BlackCat, where an administrator's account moves from one server to the next in office hours, and anyone patient enough to sign in once every other day. The public clips can't test the new rules, because no clip is long enough to have a usual. PicoDomain is still one lead at 65.
 
 **Tried and dropped:** 25 points for `two-places`, which found 13 planted accounts and 13 ordinary people at a colleague's desk. Then 20, and then any points at all.
+
+### Service accounts by hand, and accounts that were asleep
+
+0.3.0 adds four rules: `service-by-hand`, `service-at-desk`, `woke-up` and `automated`. The ideas for the first and third came from two security people who commented on 0.2.0.
+
+`tools/roles_plant.mjs` planted intruders in 24 made-up companies, 45 days each, that also have the ordinary version of all this: holidays, contractors who drop in now and then, a monthly job, people's own scripts, and an administrator who uses one service account by hand and another from their own desk.
+
+| Planted, 48 of each | 0.2.0 at 40 or more | 0.3.0 at 40 or more | 0.3.0 at 10 to 39 |
+|---|---|---|---|
+| A service account, over remote desktop to a server it uses | 0 | 48 | 0 |
+| A service account, from somebody's computer | 0 | 48 | 0 |
+| An account asleep for a month, from somebody else's computer | 0 | 45 | 3 |
+| The same, from its own computer | 0 | 1 | 46 |
+| Somebody's account, as a scheduled task | 0 | 0 | 48 |
+
+**What it costs:** ordinary leads went from 47 to 96, about one more every three weeks for each company. Nearly all of them are the administrator, who does it for the first time and looks exactly like an intruder. 8 of 288 people back from holiday reached 40, from 3. How often any of this really happens is a guess.
+
+The 11 published break-ins come out as before: the same ones are found, as soon as before. No score changed on 571 public clips, which are too short to have a usual.
+
+**The real logs.** What counts as a pass was written down before the first run. rc.1 failed twice, so it was changed and run again with the same marks. Los Alamos' days have been looked at many times by now, so this is a check on noise and not a clean exam.
+
+| | 0.2.0 | Pass | rc.1 | 0.3.0 |
+|---|---|---|---|---|
+| Los Alamos, days 1 to 16: leads | 200 | 225 or fewer | 225 | 207 |
+| The same: red team paths at 40 or more | 392 of 434 | 392 or more | 392 | 392 |
+| Los Alamos, days 17 to 30: leads | 130 | 145 or fewer | **167** | 136 |
+| The same: red team paths at 40 or more | 34 of 45 | 34 or more | 34 | 34 |
+| Los Alamos, all 58 days, each path once a day: leads the four rules add | | 58 or fewer | **76** | 44 |
+| LMDG: the attackers' paths at 40 or more | 29 of 90 | 29 or more | 34 | 34 |
+| LMDG: everyone else's | 0 of 103 | 3 or fewer | 0 | 0 |
+
+**What was wrong with rc.1:** Los Alamos hides account names, so a service account could only be told by Windows starting it while nobody used it by hand. A person with a scheduled task who's away for a few days looks the same, and 18 accounts made 36 leads. That clue alone is now a hint (20), and one account is one lead, wherever it goes.
+
+**What it found:** nothing more of Los Alamos' red team, which had no use for service accounts or sleepers. In LMDG two stolen accounts with tickets of their own were used by hand, and `service-by-hand` is on both and on nobody else's lead. In the three quiet months after LMDG's attacks there's one false lead, where there were none: an administrator's account that came back after weeks, on a machine new to it.
+
+**What it can't say:** how noisy the 40-point version is in a real company. Los Alamos has no names to test it with, and LMDG is small.
 
 ## LMDG: Windows logs the rules hadn't seen
 
