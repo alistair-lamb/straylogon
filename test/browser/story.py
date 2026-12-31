@@ -20,7 +20,7 @@ with sync_playwright() as p:
     lead(page); check(panel(page) == 'Kerberoasting', 'a step opens its lead'); page.keyboard.press('Escape'); time.sleep(0.3)
     page.click('#detail .story'); page.click('[data-act=only-story]'); time.sleep(0.7); check(q(page) == 'src:10.20.41.77,WS-147' and {x['key'] for x in nodes(page, 's')} == {'10.20.41.77', 'WS-147'}, 'Show only these sources: ' + q(page))
     with page.expect_download() as d: page.click('#exportBtn'); page.click('[data-x=json]')
-    s = json.load(open(d.value.path()))['stories']; check(len(s) == 1 and s[0]['from'] == ['10.20.41.77', 'WS-147'] and [x['score'] for x in s[0]['steps']] == [45, 95, 100, 45, 85] and s[0]['steps'][1]['linked_because'] == 'from 10.20.41.77 as well', 'the JSON export has it'); check([x['to'] for x in s[0]['next']] == [['SCCM01'], ['WS-107']] and s[0]['next'][0]['score'] == 15, 'and what happened next')
+    s = json.load(open(d.value.path()))['stories']; check(len(s) == 1 and s[0]['from'] == ['10.20.41.77', 'WS-147'] and [x['score'] for x in s[0]['steps']] == [45, 95, 100, 70, 85] and s[0]['steps'][1]['linked_because'] == 'from 10.20.41.77 as well', 'the JSON export has it'); check([x['to'] for x in s[0]['next']] == [['SCCM01'], ['WS-107']] and s[0]['next'][0]['score'] == 15, 'and what happened next')
     typed(page, 'user:kelmore'); check(not page.query_selector('#detail .story'), 'an account with nothing against it has none')
     typed(page, 'src:WS-147'); check('2 leads' in text(page, '#detail .story'), 'a filter tells only the part it leaves')
     b.close(); finish(errs)

@@ -450,3 +450,48 @@ test('new-account: says nothing where many accounts turn up late', async () => {
   let r = await run(usual('ana', '10.0.0.5', 9).concat(crowd, burst(11))); assert.deepStrictEqual(r.tags(), [], 'eleven servers, by one of many newcomers');
   r = await run(usual('ana', '10.0.0.5', 9).concat(crowd, burst(21))); assert.deepStrictEqual([r.tags('itadm'), r.score('itadm')], [['fan-out'], 20], 'twenty, as for any account without a past');
 });
+// a service account's ordinary week: the server it runs on asks for it, and it reaches a file server
+const HAND = { LogonType: 10 }, atServer = (u, host, t, type) => logon(u, '-', host, t, { LogonType: type });
+test('service-by-hand: a service account at the keyboard or over remote desktop, which it never did', async () => {
+  const svc = (u) => days(6, (d) => [logon(u, '10.0.0.40', 'FILE01', d), logon(u, '10.0.0.40', 'APP01', d + 60)]), at = 5 * DAY + 2 * HOUR;
+  let r = await run(svc('svc_erp').concat([logon('svc_erp', '10.0.0.40', 'APP01', at, HAND)])); assert.deepStrictEqual([r.tags('APP01'), r.score('APP01'), r.tags('FILE01')], [['service-by-hand'], 40, []]);
+  r = await run(svc('svc_erp').concat([atServer('svc_erp', 'APP01', at, 2)])); assert.ok(r.tags().includes('service-by-hand'), 'typed at the server itself');
+  assert.ok(!(await run(svc('ana').concat([logon('ana', '10.0.0.40', 'APP01', at, HAND)]))).tags().includes('service-by-hand'), 'a person');
+  assert.ok(!(await run(svc('mservices').concat([logon('mservices', '10.0.0.40', 'APP01', at, HAND)]))).tags().includes('service-by-hand'), 'only has the word in it');
+  assert.ok(!(await run(svc('svc_erp').concat([logon('svc_erp', '10.0.0.40', 'APP01', at)]))).tags().length, 'over the network, as always');
+  assert.ok(!(await run(svc('svc_erp').concat([logon('svc_erp', '10.0.0.40', 'APP01', DAY, HAND), logon('svc_erp', '10.0.0.40', 'APP01', at, HAND)]))).tags().includes('service-by-hand'), 'done before');
+  assert.ok(!(await run([logon('svc_erp', '10.0.0.40', 'APP01', HOUR, HAND)])).tags().includes('service-by-hand'), 'an hour of log');
+  // known by its tickets, or by what Windows does with it, whatever it's called
+  r = await run(svc('erpuser').concat([ticket('ana', '10.0.0.5', 'erpuser', 60), logon('erpuser', '10.0.0.40', 'APP01', at, HAND)])); assert.ok(r.tags('> CORP\\erpuser').concat(r.tags('erpuser')).includes('service-by-hand'), 'has tickets of its own');
+  r = await run(days(6, (d) => [atServer('erpuser', 'APP01', d, 5), logon('erpuser', '10.0.0.40', 'FILE01', d + 9)]).concat([logon('erpuser', '10.0.0.40', 'FILE01', at, HAND)])); assert.ok(r.tags('FILE01').includes('service-by-hand'), 'started by Windows on five days');
+});
+test('service-by-hand: after three days it\'s a habit', async () => {
+  const base = days(12, (d) => [logon('svc_erp', '10.0.0.40', 'FILE01', d)]), rdp = (d) => logon('svc_erp', '10.0.0.40', 'S' + d, d * DAY + HOUR, HAND), r = await run(base.concat([5, 6, 7, 8, 9].map(rdp)));
+  assert.deepStrictEqual([5, 6, 7, 8, 9].map((d) => r.tags('> S' + d).includes('service-by-hand')), [true, true, true, false, false]);
+});
+test('service-at-desk: a service account from a computer one person uses', async () => {
+  const pc = (n, ip, t) => [4768, t, { TargetUserName: n + '$', TargetDomainName: 'CORP', ServiceName: 'krbtgt', Status: '0x0', IpAddress: '::ffff:' + ip }];
+  const base = days(6, (d) => [pc('WS1', '10.0.0.5', d), pc('APP01', '10.0.0.40', d), tgt('ana', '10.0.0.5', d + 9), ticket('ana', '10.0.0.5', 'FILE01$', d + 20), tgt('svc_erp', '10.0.0.40', d + 9), ticket('svc_erp', '10.0.0.40', 'FILE01$', d + 30)]), at = 5 * DAY + 2 * HOUR;
+  let r = await run(base.concat([tgt('svc_erp', '10.0.0.5', at), ticket('svc_erp', '10.0.0.5', 'FILE01$', at + 5)])); assert.deepStrictEqual([r.tags('WS1 > svc_erp > FILE01'), r.score('WS1 > svc_erp > FILE01')], [['new-machine', 'service-at-desk'], 40]);
+  assert.ok(!r.tags('APP01 > svc_erp').length, 'its own server');
+  assert.ok(!(await run(base.concat(days(6, (d) => [tgt('bob', '10.0.0.41', d)]), [tgt('bob', '10.0.0.5', at), ticket('bob', '10.0.0.5', 'FILE01$', at + 5)]))).tags().includes('service-at-desk'), 'another person');
+  assert.ok(!(await run(base.concat(days(6, (d) => [ticket('svc_erp', '10.0.0.5', 'FILE01$', d + 50)])))).tags().includes('service-at-desk'), 'does it every day');
+});
+test('woke-up: weeks of quiet, and more than it ever was away', async () => {
+  const ana = usual('ana', '10.0.0.5', 50), bob = (l) => l.map((d) => ticket('bob', '10.0.0.6', 'FILE01$', d * DAY + 300)), of = async (l, more) => { const r = await run(ana.concat(bob(l), more || [])), g = []; r.J.tags.forEach((x) => x.forEach((y) => { if (y.id === 'woke-up') g.push([y.points, y.d.days]); })); return g; };
+  assert.deepStrictEqual(await of([0, 1, 2, 3, 20]), [[10, 17]]); assert.deepStrictEqual(await of([0, 1, 2, 3, 40]), [[25, 37]]);
+  assert.deepStrictEqual(await of([0, 1, 2, 3, 13]), [], 'ten days'); assert.deepStrictEqual(await of([0, 10, 25]), [], 'it\'s often away'); assert.deepStrictEqual(await of([0, 30, 31, 32]), [[25, 30]]);
+  assert.deepStrictEqual(await of([0, 1, 2, 3, 40], many(9, (u, i) => [ticket(u, '10.0.3.' + (i + 1), 'FILE01$', i), ticket(u, '10.0.3.' + (i + 1), 'FILE01$', 39 * DAY + i)]).flat()), [], 'ten came back in the same days');
+  const hole = usual('ana', '10.0.0.5', 5).concat(bob([0, 1, 4, 40]), [tgt('ana', '10.0.0.5', 40 * DAY)]), r = await run(hole); assert.ok(!r.tags().includes('woke-up'), 'the log was empty, not the account quiet');
+});
+test('woke-up: a wrong password isn\'t a return, and an older log counts', async () => {
+  const { Collect, Rules } = await load(), old = build(Collect, usual('ana', '10.0.0.5', 30).concat([ticket('bob', '10.0.0.6', 'FILE01$', 60)])), first = Rules.judge(old, {});
+  const now = (x) => Rules.judge(build(Collect, days(3, (d) => [ticket('ana', '10.0.0.5', 'FILE01$', 30 * DAY + d)]).concat(x)), { state: first.state }), ids = (J) => J.tags.flat().map((g) => g.id);
+  assert.ok(ids(now([ticket('bob', '10.0.0.6', 'FILE01$', 31 * DAY)])).includes('woke-up')); assert.ok(!ids(now([badPassword('bob', '10.0.0.6', 31 * DAY)])).includes('woke-up'));
+});
+test('automated: a person\'s account as a scheduled task or a service', async () => {
+  const base = days(6, (d) => [atServer('ana', 'WS1', d, 2), logon('ana', '10.0.0.5', 'FILE01', d + 60)]), at = 5 * DAY + HOUR;
+  let r = await run(base.concat([atServer('ana', 'WS1', at, 4)])); assert.ok(r.tags().includes('automated')); assert.ok((await run(base.concat([atServer('ana', 'WS1', at, 5)]))).tags().includes('automated'));
+  assert.ok(!(await run(base.concat([atServer('ana', 'WS1', DAY, 4), atServer('ana', 'WS1', at, 4)]))).tags().includes('automated'), 'she has a script');
+  assert.ok(!(await run(days(6, (d) => [logon('svc_x', '10.0.0.5', 'FILE01', d)]).concat([atServer('svc_x', 'FILE01', at, 4)]))).tags().includes('automated'), 'nobody used it by hand');
+});

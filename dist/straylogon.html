@@ -5,8 +5,8 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>straylogon</title>
-<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'sha256-8glLv2FBs1lyLE/kVOtsSw8OQswQzHr5IfwVj864ZTk=' 'sha256-gobbXWqgScxuilRnCJQ7ed+02q77DM9Cr2dOwO5Mhr4=' 'sha256-OxL0IowUPHlHyYYhMKQnYsBZKC4DN65zdX+G+BBn7Xc=' 'sha256-bKJLteIc0kysCF5Huv0mCiCavTFUIb2ehXguljYQWXA=' 'sha256-8nFTKIbPcac3PETEAuc914DvHNVF+8DNQekeGC2B7RI=' blob:; worker-src blob:; style-src 'unsafe-inline'; img-src data: blob:; connect-src 'none'; form-action 'none'; base-uri 'none'">
-<meta name="version" content="0.2.0">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'sha256-8glLv2FBs1lyLE/kVOtsSw8OQswQzHr5IfwVj864ZTk=' 'sha256-gobbXWqgScxuilRnCJQ7ed+02q77DM9Cr2dOwO5Mhr4=' 'sha256-3eWsEObMrDPg79/aEB/LHdmo/JoFJulDr/NrJM2LYLA=' 'sha256-UW/IY56c2JVC8ac53xSGFf0vHr+7d6Zwu+TovBmbKsw=' 'sha256-A2zOAuxlyfD3u3mneLaC/kzjpZM+pBhlzT/sQL2bqQg=' blob:; worker-src blob:; style-src 'unsafe-inline'; img-src data: blob:; connect-src 'none'; form-action 'none'; base-uri 'none'">
+<meta name="version" content="0.3.0-rc.1">
 <meta name="description" content="Windows sign-in logs as an animated flow map. Drop in Security.evtx files and see who signed in to what, from where, with the odd ones first. Nothing leaves your browser.">
 <style>
 :root{color-scheme:light dark;
@@ -3105,13 +3105,16 @@ root.StraylogonWinevtx = { parseEvtxFileAsync };
     LATE: 5 * DAY,                                          // an account that first turns up this far into the log is new
     JOINED: 0.8, JOINED_MIN: 20, OFTEN_HERE: 3,             // most computers have a computer account in this log; one that comes this many days isn't a stranger
     WAY_HERE: 1,                                            // earlier days the account has been on a server, before a new way of signing in there means anything
+    ASLEEP: 14 * DAY, ASLEEP_LONG: 30 * DAY, NAPS: 2, WAKE_NEAR: 3 * DAY, WAKERS: 10,    // quiet this long, and this many times its longest quiet spell before; and how many others woke up in the same week
     SURGE: 50, SURGE_TIMES: 5,                              // sign-ins to one server in a clock hour, and against the busiest hour before
   };
   // How somebody signed in, by Windows' logon type. An unlock (7, 13) is logged at the desk and over remote desktop alike, so it says nothing
   const WAYS = { 2: 1, 11: 1, 3: 2, 4: 4, 5: 4, 8: 8, 9: 16, 10: 32, 12: 32 }, BY_HAND = 1 | 32, REMOTE = 32;
+  // What a service account tends to be called. The other two ways to know one: it has tickets of its own (an SPN), or Windows started it
+  const SERVICE_NAME = /(^|[^a-z])(svc|service)([^a-z]|$)/i;
   // Signs that say different things. A new machine and a new server are one thing, somebody somewhere new, so they're one kind
-  const SIGN = { 'new-machine': 'place', 'new-service': 'place', sideways: 'place', borrowed: 'place', 'odd-hours': 'time', 'logon-type': 'way', 'ntlm-switch': 'way', 'rc4-change': 'way', 'no-tgt': 'way', 'fan-out': 'amount', sweep: 'amount', 'many-places': 'amount', guessing: 'password', 'guessing-hit': 'password', 'spray-hit': 'password', 'new-account': 'who', stranger: 'machine', 'dc-remote': 'way' };
-  const SIGN_NAMES = { who: 'as an account nobody had seen', machine: 'from a computer that isn\'t in the domain', place: 'somewhere new', time: 'at an odd hour', way: 'in another way than usual', amount: 'far more than usual', password: 'after wrong passwords' };
+  const SIGN = { 'new-machine': 'place', 'new-service': 'place', sideways: 'place', borrowed: 'place', 'odd-hours': 'time', 'logon-type': 'way', 'ntlm-switch': 'way', 'rc4-change': 'way', 'no-tgt': 'way', 'fan-out': 'amount', sweep: 'amount', 'many-places': 'amount', guessing: 'password', 'guessing-hit': 'password', 'spray-hit': 'password', 'new-account': 'who', stranger: 'machine', 'dc-remote': 'way', 'woke-up': 'who', 'service-by-hand': 'way', 'service-at-desk': 'place', automated: 'way' };
+  const SIGN_NAMES = { who: 'as an account nobody had seen', machine: 'from a computer that isn\'t in the domain', place: 'somewhere new', time: 'at an odd hour', way: 'in another way than usual', amount: 'far more than usual', password: 'after wrong passwords' }, SIGN_SAYS = { 'woke-up': 'as an account that had been quiet for weeks' };
 
   const RULES = {
     'asrep-roast': { points: 40, name: 'AS-REP roasting', why: 'The account signed in without proving it knows its password first (pre-authentication type 0). Anyone can ask for such an account\'s ticket and crack its password offline.', limit: 'Accounts with pre-authentication switched off do this every time they sign in. List the ones you know under Settings. When the same account does it from the same place on four or more days, it only gets no-preauth.' },
@@ -3142,6 +3145,10 @@ root.StraylogonWinevtx = { parseEvtxFileAsync };
     'logon-type': { points: 20, name: 'Remote desktop, where it never used it', why: 'The account had been to this server before, but never over remote desktop, there or anywhere else. Somebody may be using the same account for the same server, by hand.', limit: 'Everybody uses remote desktop for the first time once, so even on a new machine this stays just under a lead by itself. Needs logon types, so the servers\' own logs, and three earlier days of them. Only judged on a server the account had been to on an earlier day: on a new one everything is new, and new-service says so. When the account does this elsewhere and it\'s only new for this server, it adds 10.' },
     'dc-remote': { points: 30, name: 'Remote desktop onto a domain controller', why: 'Somebody opened a remote desktop on a domain controller, from a machine that had never done that before. Few people have a reason to, and nearly every intruder ends up there.', limit: 'An administrator with a new computer does it too. Needs three days of history and the controller\'s own sign-in events (4624 with logon type 10). A jump server that\'s used for this isn\'t tagged after its first day.' },
     'new-account': { points: 10, name: 'An account nobody had seen', why: 'The account first turned up at least five days into the log. Every other rule compares an account with its own past, and this one has none. Intruders make accounts, and wake up old ones.', limit: 'New colleagues and people back from holiday look the same. Only says so for its first day. Where one account in fifty turns up late, and at least twenty do, people just don\'t come every day, and nothing is said. Otherwise, the same account reaching ten servers in an hour is a fan-out, without waiting for three days of history.' },
+    'woke-up': { points: 10, name: 'Quiet for weeks, and back', why: 'The account had done nothing for at least two weeks, and never been away half as long before. Intruders like accounts nobody is watching. It adds 25 after a month.', limit: 'People come back from long holidays, and a job that runs once a month looks like this the second time. Needs a log, or a log with an older one, longer than the gap. Only says so for the first day. Time in which the log itself is empty doesn\'t count, and nothing is said when ten accounts, or one in fifty, come back in the same few days.' },
+    'service-by-hand': { points: 40, name: 'A service account, used by hand', why: 'Somebody signed in at the keyboard or over remote desktop as an account that belongs to a service, which it had never done. Services don\'t sit down at a computer.', limit: 'An administrator who sets up or repairs a service may do it too. A service account is one with tickets of its own (an SPN), one called svc or service, or one that Windows started on three days. Needs logon types, so the logs of the machine it was done on: a domain controller\'s tickets don\'t say how somebody signed in. After three days of it, it\'s a habit and isn\'t tagged.' },
+    'service-at-desk': { points: 25, name: 'A service account, from somebody\'s computer', why: 'An account that belongs to a service was used for the first time from a computer that one person uses. Services run on servers. This much a domain controller\'s log does show.', limit: 'Somebody testing a service from their own desk looks the same. Whose computer it is comes from who signed in from it on most days, as for sideways.' },
+    automated: { points: 15, name: 'A person\'s account, started by Windows', why: 'An account that a person signs in with by hand was started as a scheduled task or a service, for the first time. Intruders do that to stay.', limit: 'People do schedule their own scripts. Needs logon types, so the log of the machine it runs on, with three days of the account signing in by hand. Only says so for its first day.' },
     stranger: { points: 15, name: 'A computer that isn\'t in the domain', why: 'This computer gave a name that has no computer account in the log, where nearly every other computer has one. An intruder\'s own machine shows its name when it signs in with NTLM or remote desktop.', limit: 'A contractor\'s laptop or somebody\'s own computer is the same. Only judged when at least 20 named computers, and four in five, have a computer account here. A computer that comes on three or more days isn\'t tagged.' },
     'piling-up': { points: 25, name: 'Several quiet signs together', why: 'One account gave three different kinds of quiet sign within a day, such as somewhere new, at an odd hour and in another way than usual. Each is ordinary by itself. An intruder has trouble keeping all of them ordinary at once.', limit: 'Somebody\'s first evening on a new project can do this. A new machine and a new server count as one kind, because one explains the other. What many accounts in the log do doesn\'t count. Only added when none of it is a lead already. An intruder who does one quiet thing a day, or changes account for each, stays under it.' },
     'no-tgt': { points: 15, name: 'Service ticket with no ticket-granting ticket', why: 'No ticket-granting ticket for this account from this machine in the ten hours before. A forged one (a golden ticket) never shows up in the log.', limit: 'Another domain controller may have issued it. Not judged in the first ten hours of the log, with fewer than ten accounts to compare, or when more than one in ten sign-ins lack one, which means a controller\'s log is missing.' },
@@ -3161,7 +3168,7 @@ root.StraylogonWinevtx = { parseEvtxFileAsync };
   const isRC4 = (e) => e === 23 || e === 24, isAES = (e) => e >= 17 && e <= 20;
 
   // What is remembered between logs. Plain maps of plain objects, so it can be copied.
-  function newState() { return { span: 0, cloudSpan: 0, from: 0, to: 0, ent: new Map(), pair: new Map(), svc: new Map(), g: { tickets: 0, rc4: 0 } }; }
+  function newState() { return { span: 0, cloudSpan: 0, from: 0, to: 0, ent: new Map(), pair: new Map(), svc: new Map(), g: { tickets: 0, rc4: 0 }, clock: { n: 0, t: 0 }, clockC: { n: 0, t: 0 }, spn: new Set() }; }
   const copyState = (s) => (typeof structuredClone === 'function' ? structuredClone(s) : JSON.parse(JSON.stringify(s)));
   const get = (map, key, make) => { let v = map.get(key); if (!v) map.set(key, v = make()); return v; };
   const newEnt = () => ({ days: 0, day: -1, aes: 0, rc4: 0, max: 0, today: 0, fanDays: 0 });
@@ -3210,7 +3217,11 @@ root.StraylogonWinevtx = { parseEvtxFileAsync };
     const fails = new Map(), roasts = new Map(), fans = new Map();
     const dcList = new Set(log.dcs), asrep = [], noTgt = [], roastBursts = [], fanBursts = [], sweepBursts = [], hopBursts = [], switched = [], hops = new Map(), guessBursts = [], guessHits = [], guesses = new Map();
     const both = new Map(), bothHits = [], placeBursts = [], surges = [], peak = new Map();
-    const late = [];
+    const late = [], wakes = new Map();
+    const bareName = (x) => x.slice(x.lastIndexOf('\\') + 1).split('@')[0].toLowerCase();
+    for (let v = 0; v < P.length; v++) if (log.svcType[v] === 2) st.spn.add(bareName(P[v]));
+    // whose account: a service's, if it has tickets of its own, is called one, or Windows starts it and nobody ever did by hand
+    const forService = (u, e) => { const x = bareName(A[u]); return SERVICE_NAME.test(x) || st.spn.has(x) || ((e.auto || 0) >= T.KNOWN_DAYS && !e.hand); };
     const tgtIP = new Map(), fwd = new Map(), checked = new Set(), missing = new Set();
     const ipKey = (i) => user[i] * log.ips.length + log.ip[i];
 
@@ -3303,8 +3314,30 @@ root.StraylogonWinevtx = { parseEvtxFileAsync };
         const r = get(st.pair, 'dr|' + P[src[i]], () => ({ first: t[i], day: day }));
         if (r.day === day && history(i) >= T.HISTORY) tag(c, 'dc-remote', { t: r.first });
       }
-      if (w & REMOTE && src[i] !== svc[i] && knownHere(m, day)) for (const [e, points] of [[m.u, undefined], [m.uv, 10]]) if (e.wayDays > T.KNOWN_DAYS && !(e.ways & w)) { tag(c, 'logon-type', { only: e === m.u }, undefined, points); break; }
+      if (w & REMOTE && src[i] !== svc[i] && knownHere(m, day) && !(tags[c] && tags[c].has('service-by-hand'))) for (const [e, points] of [[m.u, undefined], [m.uv, 10]]) if (e.wayDays > T.KNOWN_DAYS && !(e.ways & w)) { tag(c, 'logon-type', { only: e === m.u }, undefined, points); break; }
       m.u.waysNow |= w; m.uv.waysNow |= w;
+    }
+
+    // ---- by hand, or by Windows
+    function role(i, m, c, day) {
+      const w = WAYS[log.lt[i]], e = m.u; if (!w) return;
+      if (e.roleDay !== day) { e.roleDay = day; e.roleDays = (e.roleDays || 0) + 1; }
+      const knows = history(i) >= T.HISTORY && e.days > T.KNOWN_DAYS;
+      if (w & BY_HAND) {
+        if (e.handDay !== day) { if (!e.hand) e.handNew = knows && forService(user[i], e); e.handDay = day; e.hand = (e.hand || 0) + 1; }
+        if (e.handNew && e.hand <= T.REGULAR_DAYS) tag(c, 'service-by-hand', { remote: !!(w & REMOTE) });
+      } else if (w & 4) {
+        if (e.autoDay !== day) { if (!e.auto) e.autoNew = knows && (e.hand || 0) >= T.KNOWN_DAYS; e.autoDay = day; e.auto = (e.auto || 0) + 1; }
+        if (e.autoNew && e.auto === 1) tag(c, 'automated', { task: log.lt[i] === 4 });
+      }
+    }
+    // ---- away for weeks. Counted in time the log has something to say about, so a hole in the log isn't an account's silence
+    const tick = (k, at) => { if (k.t && at > k.t) k.n += Math.min(at - k.t, 4 * DAY); if (at > k.t) k.t = at; return k.n; };
+    function wake(i, m, c, at) {
+      const e = m.u, gap = e.lastOk === undefined ? 0 : at - e.lastOk; e.lastOk = at;
+      if (gap >= T.ASLEEP && gap >= T.NAPS * (e.nap || 0)) { e.woke = t[i]; e.slept = gap; }
+      if (gap > (e.nap || 0)) e.nap = gap;
+      if (t[i] - e.woke < DAY && !wakes.has(c)) wakes.set(c, { e, i, gap: e.slept });
     }
 
     const people0 = (c) => M[c] && !isCloud(c) && !log.isMachine[log.convUser[c]] && !log.isSystem[log.convUser[c]] && A[log.convUser[c]] !== '(no name)' && P[log.convSrc[c]] !== '(unknown)';
@@ -3314,7 +3347,7 @@ root.StraylogonWinevtx = { parseEvtxFileAsync };
     for (let i = 0; i < n; i++) {
       if (t[i] >= until) break;
       last = i; now = t[i];
-      const k = kind[i], token = k === KIND.CLOUD; if (token) lastC = t[i]; else lastW = i;
+      const k = kind[i], token = k === KIND.CLOUD; if (token) lastC = t[i]; else lastW = i; const beat = tick(token ? st.clockC : st.clock, t[i]);
       const c = conv[i], u = user[i], s = src[i], v = svc[i], fl = flags[i];
       if (hide[i] === HIDE.NEVER && k !== KIND.RENEW) continue;
       const m = mem(c), day = Math.floor(t[i] / DAY), machine = log.isMachine[u] === 1, system = log.isSystem[u] === 1, named = A[u] !== '(no name)';
@@ -3394,7 +3427,7 @@ root.StraylogonWinevtx = { parseEvtxFileAsync };
           }
         } else if (w && w.burst && (!(fl & FLAG.FAIL) || right) && t[i] - w.burst.last <= T.GUESS_HIT && !m.su.seen && w.burst.src.has(s)) w.burst.hits.push([c, i, right]);
       }
-      if (token) { cloud.row(i, m, day); continue; }
+      if (token) { cloud.row(i, m, day); if (!(fl & FLAG.FAIL) && !machine && named && log.id[i] <= 2) wake(i, m, c, beat); continue; }
       if (fl & FLAG.ABSORBED) {                             // counted once, below, as the server's own record
         if (k === KIND.TICKET) kerberos(i, m, day);
         continue;
@@ -3410,6 +3443,8 @@ root.StraylogonWinevtx = { parseEvtxFileAsync };
 
       // ---- never before
       if (ok && named) {
+        if (hide[i] !== HIDE.MACHINE) wake(i, m, c, beat); else m.u.lastOk = beat;
+        if (k === KIND.LOGON) role(i, m, c, day);
         if (m.u.since === undefined) { m.u.since = t[i]; m.u.late = history(i) >= T.LATE && s !== v; }
         if (m.u.late && t[i] - m.u.since < DAY && s !== v) late.push([c, i]);
         if (history(i) >= T.HISTORY && m.u.days > T.KNOWN_DAYS) {
@@ -3461,7 +3496,7 @@ root.StraylogonWinevtx = { parseEvtxFileAsync };
         if (closed.has(s) || s === '(unknown)' || /^[\d.]+$|:/.test(s)) continue;
         const top = l.reduce((a, x) => (x[1] > a[1] ? x : a));
         if (top[1] < T.SEAT_DAYS || top[1] < T.SEAT_SHARE * l.reduce((a, x) => a + x[1], 0)) continue;
-        owner.set(s, top); let h = homes.get(top[0]); if (!h) homes.set(top[0], h = new Set()); h.add(s);
+        top[3] = SERVICE_NAME.test(bareName(top[0])) || st.spn.has(bareName(top[0])); owner.set(s, top); let h = homes.get(top[0]); if (!h) homes.set(top[0], h = new Set()); h.add(s);
       }
       for (const [s, [u]] of owner) if (homes.get(u).size > T.SEATS) owner.delete(s);          // a service account, or an administrator with a dozen servers
       const theirs = (v) => { const o = log.svcType[v] === 1 && owner.get(P[v]); return o && (visits.get(P[v]) || 0) <= T.VISITORS ? o : null; };
@@ -3497,6 +3532,13 @@ root.StraylogonWinevtx = { parseEvtxFileAsync };
         const r = top(x); let f = found.get(r); if (f === undefined) { findings.push({ rule: 'stepping-stone', t0: x.at, t1: x.at, src: x.s, user: x.u, convs: new Set(), d: { route: [], accounts: new Set() } }); found.set(r, f = findings.length - 1); }
         const y = findings[f]; y.t1 = Math.max(y.t1, x.at); y.convs.add(x.c); y.d.accounts.add(x.u); y.d.route.push([P[x.s], A[x.u], P[x.v]]); tag(x.c, 'stepping-stone', null, f, undefined, x.at);
       }
+      const loud = new Set(), burst = (c) => !!tags[c] && (tags[c].has('fan-out') || tags[c].has('sweep')); for (let c = 0; c < nC; c++) if (burst(c)) loud.add(log.convSrc[c] * A.length + log.convUser[c]);
+      for (let c = 0; c < nC; c++) {
+        const s = log.convSrc[c], u = log.convUser[c], o = owner.get(P[s]); if (!o || o[0] === A[u] || s === log.convSvc[c] || !people(c) || (tags[c] && tags[c].has('borrowed'))) continue;
+        const { su, u: e } = M[c], at = firstOf(c); if (at < 0 || !(su.first > o[2]) || at - su.first >= DAY || before + (su.first - t0) < T.HISTORY || e.days <= T.KNOWN_DAYS || su.days > T.KNOWN_DAYS || !forService(u, e)) continue;
+        if (o[3] || (loud.has(s * A.length + u) && !burst(c))) continue;             // its burst says it for the rest
+        tag(c, 'service-at-desk', { owner: o[0] }, undefined, undefined, at);
+      }
       return Array.from(owner.keys()).filter((p) => (visits.get(p) || 0) <= T.VISITORS);
     }
 
@@ -3520,7 +3562,7 @@ root.StraylogonWinevtx = { parseEvtxFileAsync };
       const by = new Map();
       for (let c = 0; c < nC; c++) {
         if (!tags[c] || !people(c)) continue; const k = T.PILE_MACHINE ? log.convSrc[c] * A.length + log.convUser[c] : log.convUser[c];
-        for (const g of tags[c].values()) { const kind = SIGN[g.id]; if (!kind || g.d.common) continue; let l = by.get(k); if (!l) by.set(k, l = []); for (const at of g.at) l.push({ at, kind, c }); }
+        for (const g of tags[c].values()) { const kind = SIGN[g.id]; if (!kind || g.d.common) continue; let l = by.get(k); if (!l) by.set(k, l = []); for (const at of g.at) l.push({ at, kind, c, id: g.id }); }
       }
       for (const l of by.values()) {
         if (new Set(l.map((x) => x.kind)).size < T.PILE) continue;
@@ -3532,7 +3574,7 @@ root.StraylogonWinevtx = { parseEvtxFileAsync };
         }
         if (!in_.size || Array.from(in_).some((x) => score[x.c] >= MEDIUM)) continue;          // it's a lead already
         const first = Array.from(in_).reduce((a, x) => (x.at < a.at ? x : a)), f = findings.length; findings.push({ rule: 'piling-up', t0: first.at, t1: first.at, src: log.convSrc[first.c], user: log.convUser[first.c], convs: new Set(), d: { kinds: new Set() } });
-        for (const x of in_) { const y = findings[f]; y.t1 = Math.max(y.t1, x.at); y.convs.add(x.c); y.d.kinds.add(SIGN_NAMES[x.kind]); tag(x.c, 'piling-up', null, f, undefined, x.at); }
+        for (const x of in_) { const y = findings[f]; y.t1 = Math.max(y.t1, x.at); y.convs.add(x.c); y.d.kinds.add(SIGN_SAYS[x.id] || SIGN_NAMES[x.kind]); tag(x.c, 'piling-up', null, f, undefined, x.at); }
         for (const x of in_) add(x.c);
       }
     }
@@ -3633,6 +3675,12 @@ root.StraylogonWinevtx = { parseEvtxFileAsync };
       for (const [c, i, mfa] of b.hits) { touch(f, i); tag(c, 'guessing-hit', { mfa }, f, front(src[i]) ? 15 : undefined, t[i]); }
     }
     if (!patchy) for (const [c, i] of late) tag(c, 'new-account', { t: M[c].u.since }, undefined, undefined, t[i]);
+    // who came back when: after a holiday it's everybody, and then it says nothing
+    const woken = new Map(); for (const w of wakes.values()) if (!woken.has(w.e)) woken.set(w.e, t[w.i]);
+    const wokeAt = Float64Array.from(woken.values()).sort(), fewer = Math.max(T.WAKERS, T.COMMON * new Set(log.convUser).size), upTo = (x) => { let a = 0, b = wokeAt.length; while (a < b) { const q = (a + b) >> 1; if (wokeAt[q] <= x) a = q + 1; else b = q; } return a; };
+    for (const [c, w] of wakes) {
+      if (upTo(t[w.i] + T.WAKE_NEAR) - upTo(t[w.i] - T.WAKE_NEAR - 1) < fewer) tag(c, 'woke-up', { days: Math.floor(w.gap / DAY) }, undefined, w.gap >= T.ASLEEP_LONG ? 25 : undefined, t[w.i]);
+    }
     strangers();
     // a second place: not for those who do it all the time
     const twos = bothHits.filter((b) => b.ent.both < T.REGULAR_DAYS && (mem(b.c).s.accounts || 0) < T.BOTH_SHARED);
@@ -4398,7 +4446,7 @@ root.StraylogonWinevtx = { parseEvtxFileAsync };
       'mfa-push': () => 'MFA prompts to ' + who + ' were turned down ' + d.n + ' times', 'mfa-probe': () => 'was stopped as ' + who + ', then tried ' + n(d.apps, 'app'), 'device-code': () => 'signed in as ' + who + ' with a device code', 'session-moved': () => who + '\'s session was used here too',
       'stepping-stone': () => 'went from ' + d.route[0][0] + ' to ' + list(places(d.route).slice(1)) + ', one computer to the next, as ' + list(new Set(d.route.map((r) => r[1]))), 'bad-company': () => n(d.accounts.size, 'account') + ' new to this machine did something quietly',
       sideways: () => who + ' signed in to somebody else\'s computer', borrowed: () => who + ' was used from somebody else\'s computer',
-      'many-accounts': () => n(d.accounts.size, 'account') + ' signed in from here for the first time, one after another', 'new-machine': () => who + ' signed in from here for the first time', 'ntlm-switch': () => who + ' used NTLM instead of Kerberos', 'two-places': () => who + ' was used here while still busy on its usual machine', 'many-places': () => who + ' was used from ' + n(d.places.size, 'machine') + ' at once', 'odd-hours': () => who + ' signed in at an hour it never keeps', surge: () => who + ' signed in to one server far more than usual', 'logon-type': () => who + ' used remote desktop, which it never had', 'dc-remote': () => who + ' opened a remote desktop on a domain controller', 'new-account': () => who + ' appeared for the first time', stranger: () => who + ' signed in from a computer that isn\'t in the domain', 'piling-up': () => who + ' signed in ' + Array.from(d.kinds).join(', '),
+      'many-accounts': () => n(d.accounts.size, 'account') + ' signed in from here for the first time, one after another', 'new-machine': () => who + ' signed in from here for the first time', 'ntlm-switch': () => who + ' used NTLM instead of Kerberos', 'two-places': () => who + ' was used here while still busy on its usual machine', 'many-places': () => who + ' was used from ' + n(d.places.size, 'machine') + ' at once', 'odd-hours': () => who + ' signed in at an hour it never keeps', surge: () => who + ' signed in to one server far more than usual', 'logon-type': () => who + ' used remote desktop, which it never had', 'dc-remote': () => who + ' opened a remote desktop on a domain controller', 'new-account': () => who + ' appeared for the first time', 'woke-up': () => who + ' came back after weeks of quiet', 'service-by-hand': () => who + ' is a service account, and was used by hand', 'service-at-desk': () => who + ' is a service account, and was used from somebody\'s computer', automated: () => who + ' was started by Windows for the first time', stranger: () => who + ' signed in from a computer that isn\'t in the domain', 'piling-up': () => who + ' signed in ' + Array.from(d.kinds).join(', '),
       'rc4-change': () => who + ' got an RC4 ticket where AES is normal', 'entra-risk': () => 'Entra ID called ' + who + '\'s sign-in risky',
     }[x.rule];
     return (s ? s() : who + ': ' + RULES[x.rule].name.toLowerCase()) + (x.in.size ? ', then got in' + (x.who && x.in.has(x.who) ? '' : ' as ' + list(x.in)) : '') + (x.right.size ? (x.in.size ? ' and' : ', and') + ' had the right password for ' + list(x.right) : '') + (x.took.size && x.rule !== 'asrep-roast' ? ', and took a ticket to crack for ' + list(x.took) : '');
@@ -6021,6 +6069,10 @@ root.StraylogonWinevtx = { parseEvtxFileAsync };
     'logon-type': (d) => 'remote desktop to a server it knows, for the first time ' + (d.only ? 'anywhere' : 'here'),
     'dc-remote': () => 'remote desktop onto a domain controller, from a machine that never did that',
     'new-account': (d) => 'an account nobody had seen before ' + fmtWhen(d.t),
+    'woke-up': (d) => 'back after ' + d.days + ' quiet days',
+    'service-by-hand': (d) => 'a service account, used ' + (d.remote ? 'over remote desktop' : 'at the keyboard') + ' for the first time',
+    'service-at-desk': (d) => 'a service account, from a computer that ' + d.owner + ' uses',
+    automated: (d) => 'a person\'s account, started as a ' + (d.task ? 'scheduled task' : 'service') + ' for the first time',
     stranger: () => 'a computer with no computer account in these logs',
     'piling-up': (d, f) => f.d.kinds.size + ' quiet signs within a day: ' + Array.from(f.d.kinds).join(', '),
     'no-tgt': () => 'no ticket-granting ticket in the 10 hours before',

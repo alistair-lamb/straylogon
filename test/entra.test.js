@@ -72,3 +72,8 @@ test('the filter knows apps, countries and Entra\'s own failures', async () => {
   const count = (q) => { const x = M.Query.compile(q, ctx); assert.deepStrictEqual(x.errors, [], q); let n = 0; for (let i = 0; i < L.n; i++) if ((!x.row || x.row(i)) && (!x.path || x.path(L.conv[i]))) n++; return n; };
   assert.strictEqual(count('auth:entra'), L.n); assert.strictEqual(count('country:NL'), 40 + 3 + 9 + 6 + 6); assert.ok(count('app:"Azure Active Directory PowerShell"') === 40); assert.ok(count('logon:noninteractive') + count('logon:interactive') + count('logon:app') + count('logon:managed') === L.n); assert.ok(count('status:mfa country:NL') === 12); assert.strictEqual(count('event:1'), 0);
 });
+test('an Entra account that comes back after weeks', async () => {
+  const { M, F, open } = await setup(), on = (u, d, x) => one({ id: '11111111-2222-4333-8444-' + String(d * 10 + u.length).padStart(12, '0'), createdDateTime: new Date(Date.UTC(2026, 10, 1 + d, 10)).toISOString(), userPrincipalName: u, userId: u, ...x }), rows = Array.from({ length: 28 }, (_, d) => on('ana@corp.example', d));
+  const tags = async (more) => { const { log } = await open([F('a.json', JSON.stringify({ value: rows.concat(more) }))]), J = M.Rules.judge(log, {}); return J.tags.flat().filter((g) => g.id === 'woke-up').length; };
+  assert.strictEqual(await tags([on('bob.b@corp.example', 1), on('bob.b@corp.example', 24)]), 1); assert.strictEqual(await tags([on('bob.b@corp.example', 1), on('bob.b@corp.example', 9)]), 0);
+});
